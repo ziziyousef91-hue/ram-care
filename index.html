@@ -59,9 +59,9 @@
 
     .brand-row { display: flex; align-items: center; gap: 12px; }
     .hamburger-btn {
-      font-size: 1.25rem; line-height: 1; padding: 8px 12px;
-      border-radius: 10px; background: var(--card-2); color: var(--text);
-      border: 1px solid var(--border);
+      font-size: 1.35rem; line-height: 1; padding: 10px 14px;
+      border-radius: 10px; background: var(--primary); color: #fff;
+      border: 1px solid var(--border); cursor: pointer; touch-action: manipulation;
     }
 
     .brand h1 { margin: 0; font-size: 1.25rem; color: var(--primary); }
@@ -76,15 +76,15 @@
     /* القائمة الجانبية (Drawer) */
     .drawer-backdrop {
       display: none; position: fixed; inset: 0;
-      background: rgba(2, 6, 23, 0.65); z-index: 90;
+      background: rgba(2, 6, 23, 0.65); z-index: 990;
     }
     .drawer-backdrop.open { display: block; }
 
     .side-drawer {
-      position: fixed; top: 0; right: -300px; width: 285px; max-width: 82vw;
+      position: fixed; top: 0; right: -310px; width: 285px; max-width: 82vw;
       height: 100vh; background: var(--card); border-left: 1px solid var(--border);
-      z-index: 100; padding: 18px 14px; display: flex; flex-direction: column; gap: 8px;
-      overflow-y: auto; transition: right 0.25s ease;
+      z-index: 1000; padding: 18px 14px; display: flex; flex-direction: column; gap: 8px;
+      overflow-y: auto; transition: right 0.25s ease; box-shadow: -8px 0 24px rgba(0,0,0,0.4);
     }
     .side-drawer.open { right: 0; }
 
@@ -97,7 +97,7 @@
     .drawer-item {
       width: 100%; text-align: right; padding: 11px 13px; border-radius: 12px;
       background: var(--card-2); color: var(--text); border: 1px solid var(--border);
-      font-weight: 600; font-size: 0.9rem;
+      font-weight: 600; font-size: 0.9rem; cursor: pointer;
     }
     .drawer-item.active {
       background: var(--primary); color: #fff; border-color: var(--primary);
@@ -655,6 +655,90 @@
     </div>
   </div>
 
+  <!-- سكربت مستقل لضمان عمل زر القائمة الجانبية (☰) والتنقل فوراً -->
+  <script>
+    (function () {
+      const sideDrawer = document.getElementById("sideDrawer");
+      const drawerBackdrop = document.getElementById("drawerBackdrop");
+      const openBtn = document.getElementById("openDrawerBtn");
+      const closeBtn = document.getElementById("closeDrawerBtn");
+      const sectionLabel = document.getElementById("currentSectionLabel");
+
+      function openMenu() {
+        if (!sideDrawer || !drawerBackdrop) return;
+        sideDrawer.style.right = "0px";
+        sideDrawer.classList.add("open");
+        drawerBackdrop.style.display = "block";
+        drawerBackdrop.classList.add("open");
+      }
+
+      function closeMenu() {
+        if (!sideDrawer || !drawerBackdrop) return;
+        sideDrawer.style.right = "-310px";
+        sideDrawer.classList.remove("open");
+        drawerBackdrop.style.display = "none";
+        drawerBackdrop.classList.remove("open");
+      }
+
+      if (openBtn) {
+        openBtn.addEventListener("click", function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          openMenu();
+        });
+      }
+
+      if (closeBtn) {
+        closeBtn.addEventListener("click", function (e) {
+          e.preventDefault();
+          closeMenu();
+        });
+      }
+
+      if (drawerBackdrop) {
+        drawerBackdrop.addEventListener("click", closeMenu);
+      }
+
+      document.querySelectorAll(".drawer-item[data-tab]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          const targetId = btn.getAttribute("data-tab");
+          document.querySelectorAll(".drawer-item[data-tab]").forEach(function (b) {
+            b.classList.remove("active");
+          });
+          document.querySelectorAll(".tab-section").forEach(function (sec) {
+            sec.classList.remove("active");
+            sec.style.display = "none";
+          });
+
+          btn.classList.add("active");
+          const targetSec = document.getElementById(targetId);
+          if (targetSec) {
+            targetSec.classList.add("active");
+            targetSec.style.display = "block";
+          }
+
+          if (sectionLabel) {
+            sectionLabel.textContent = "السكشن الحالي: " + btn.textContent.trim();
+          }
+
+          if (targetId === "tabReports" && typeof window.renderReports === "function") {
+            window.renderReports();
+          }
+
+          closeMenu();
+        });
+      });
+
+      document.querySelectorAll(".tab-section").forEach(function (sec, index) {
+        if (index === 0 || sec.classList.contains("active")) {
+          sec.style.display = "block";
+        } else {
+          sec.style.display = "none";
+        }
+      });
+    })();
+  </script>
+
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
     import {
@@ -701,38 +785,6 @@
 
     let currentRole = "admin";
     const syncStatusEl = document.getElementById("syncStatus");
-
-    // ========== فتح وإغلاق القائمة الجانبية (☰) ==========
-    const sideDrawer = document.getElementById("sideDrawer");
-    const drawerBackdrop = document.getElementById("drawerBackdrop");
-    const currentSectionLabel = document.getElementById("currentSectionLabel");
-
-    function openDrawer() {
-      sideDrawer.classList.add("open");
-      drawerBackdrop.classList.add("open");
-    }
-
-    function closeDrawer() {
-      sideDrawer.classList.remove("open");
-      drawerBackdrop.classList.remove("open");
-    }
-
-    document.getElementById("openDrawerBtn").addEventListener("click", openDrawer);
-    document.getElementById("closeDrawerBtn").addEventListener("click", closeDrawer);
-    drawerBackdrop.addEventListener("click", closeDrawer);
-
-    document.querySelectorAll(".drawer-item[data-tab]").forEach(btn => {
-      btn.addEventListener("click", () => {
-        const targetTab = btn.dataset.tab;
-        document.querySelectorAll(".drawer-item[data-tab]").forEach(b => b.classList.remove("active"));
-        document.querySelectorAll(".tab-section").forEach(s => s.classList.remove("active"));
-        btn.classList.add("active");
-        document.getElementById(targetTab).classList.add("active");
-        currentSectionLabel.textContent = `السكشن الحالي: ${btn.textContent.trim()}`;
-        if (targetTab === "tabReports") renderReports();
-        closeDrawer();
-      });
-    });
 
     // ========== تبديل الوضع الليلي/النهاري ==========
     const themeBtn = document.getElementById("themeBtn");
@@ -1079,37 +1131,4 @@
           <div class="meta">القيمة: <strong>${s.price} ج.م</strong> | الدكتور: ${esc(s.doctor)} (${s.docPercent}% = <strong>${s.docShare} ج.م</strong>)</div>
           <div class="card-actions no-print">
             ${(currentRole !== "patient" && currentRole !== "intern") ? `
-              <button type="button" class="success sm" data-toggle-ses="${s.id}">${s.status === "تمت" ? "إعادة لغير منفذة" : "تأكيد تنفيذ الجلسة"}</button>
-            ` : ""}
-            ${currentRole === "admin" ? `<button type="button" class="danger sm" data-del-ses="${s.id}">حذف</button>` : ""}
-          </div>
-        </article>
-      `).join("");
-
-      container.querySelectorAll("[data-toggle-ses]").forEach(btn => {
-        btn.onclick = async () => {
-          const s = state.sessions.find(x => x.id === btn.dataset.toggleSes);
-          if (!s) return;
-          s.status = s.status === "تمت" ? "لم تتم بعد" : "تمت";
-          s.updatedAt = new Date().toISOString();
-          await saveRecord("sessions", s);
-        };
-      });
-
-      container.querySelectorAll("[data-del-ses]").forEach(btn => {
-        btn.onclick = () => deleteRecord("sessions", btn.dataset.delSes);
-      });
-    }
-
-    // ========== 4. الاشتراكات وجدول الجلسات والتنبيهات ==========
-    document.getElementById("subForm").addEventListener("submit", async e => {
-      e.preventDefault();
-      const count = Number(document.getElementById("subCount").value || 1);
-      const total = Number(document.getElementById("subTotal").value || 0);
-      const paid = Number(document.getElementById("subPaid").value || 0);
-      const staff = document.getElementById("subStaff").value.trim();
-      const percent = Number(document.getElementById("subStaffPercent").value || 0);
-
-      const slots = Array.from({ length: count }, (_, i) => ({
-        num: i + 1,
-        done: fal
+              <button type="button" class="success sm" data-toggle-ses="${s.id}">${s.status === "تمت" ? "إ
