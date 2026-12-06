@@ -761,10 +761,10 @@
   </script>
 
   <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import {
       getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot
-    } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyDRxpc9fLbB0NfZ7xrOpyjCdcHbFSbWIrU",
@@ -1143,4 +1143,307 @@
         btn.onclick = async () => {
           const s = state.sessions.find(x => x.id === btn.dataset.toggleSes);
           if (!s) return;
-          s.status = s.status === "تمت" ? "لم تتم بعد"
+          s.status = s.status === "تمت" ? "لم تتم بعد" : "تمت";
+          s.updatedAt = new Date().toISOString();
+          await saveRecord("sessions", s);
+        };
+      });
+
+      container.querySelectorAll("[data-del-ses]").forEach(btn => {
+        btn.onclick = () => deleteRecord("sessions", btn.dataset.delSes);
+      });
+    }
+
+    // ========== 4. الاشتراكات ==========
+    document.getElementById("subForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const count = Math.max(1, Number(document.getElementById("subCount").value || 1));
+      const total = Number(document.getElementById("subTotal").value || 0);
+      const paid = Number(document.getElementById("subPaid").value || 0);
+      const staff = document.getElementById("subStaff").value.trim();
+      const staffPercent = Number(document.getElementById("subStaffPercent").value || 0);
+
+      const slots = Array.from({ length: count }, (_, i) => ({
+        index: i + 1,
+        done: false,
+        date: ""
+      }));
+
+      const item = {
+        id: "sub_" + Date.now(),
+        patientName: document.getElementById("subPatientName").value.trim(),
+        type: document.getElementById("subType").value.trim(),
+        count,
+        total,
+        paid,
+        remaining: Math.max(0, total - paid),
+        staff,
+        staffPercent,
+        staffShare: Math.round((total * staffPercent) / 100),
+        slots,
+        updatedAt: new Date().toISOString()
+      };
+
+      await saveRecord("subs", item);
+      e.target.reset();
+    });
+
+    function renderSubs() {
+      const container = document.getElementById("subsList");
+      if (!state.subs.length) {
+        container.innerHTML = `<p class="meta">لا توجد اشتراكات مسجلة بعد.</p>`;
+        return;
+      }
+
+      container.innerHTML = state.subs.map(sub => {
+        const doneCount = (sub.slots || []).filter(x => x.done).length;
+        const remainingSessions = sub.count - doneCount;
+        const slotsHtml = (sub.slots || []).map((slot, idx) => `
+          <div class="session-slot ${slot.done ? "done" : ""}">
+            <div><strong>جلسة ${slot.index}</strong></div>
+            <div>${slot.done ? `تمت (${esc(slot.date || "اليوم")})` : "لم تتم"}</div>
+            ${(currentRole !== "patient" && currentRole !== "intern") ? `
+              <button type="button" class="secondary sm" style="margin-top:4px; width:100%;" data-toggle-slot="${sub.id}|${idx}">
+                ${slot.done ? "إلغاء التنفيذ" : "تم تنفيذها"}
+              </button>
+            ` : ""}
+          </div>
+        `).join("");
+
+        return `
+          <article class="item-card">
+            <div class="card-top">
+              <h3 class="card-title">${esc(sub.patientName)} — ${esc(sub.type)}</h3>
+              <span class="tag ${remainingSessions <= 1 ? "danger" : "ok"}">متبقي ${remainingSessions} من ${sub.count}</span>
+            </div>
+            <div class="meta">الإجمالي: <strong>${sub.total} ج.م</strong> | المدفوع: <strong>${sub.paid} ج.م</strong> | المتبقي: <strong>${sub.remaining} ج.م</strong></div>
+            <div class="meta">المسؤول: ${esc(sub.staff || "-")} (${sub.staffPercent || 0}% = <strong>${sub.staffShare || 0} ج.م</strong>)</div>
+            ${sub.remaining > 0 ? `<div class="meta"><span class="tag warn">تنبيه: يوجد رصيد متبقي ${sub.remaining} ج.م</span></div>` : ""}
+            ${remainingSessions <= 1 ? `<div class="meta"><span class="tag danger">تنبيه: الاشتراك أوشك على الانتهاء أو انتهى</span></div>` : ""}
+            <div class="sessions-grid">${slotsHtml}</div>
+            <div class="card-actions no-print">
+              ${currentRole === "admin" ? `<button type="button" class="danger sm" data-del-sub="${sub.id}">حذف الاشتراك</button>` : ""}
+            </div>
+          </article>
+        `;
+      }).join("");
+
+      container.querySelectorAll("[data-toggle-slot]").forEach(btn => {
+        btn.onclick = async () => {
+          const [subId, idxStr] = btn.dataset.toggleSlot.split("|");
+          const sub = state.subs.find(x => x.id === subId);
+          const idx = Number(idxStr);
+          if (!sub || !sub.slots || !sub.slots[idx]) return;
+          const nextDone = !sub.slots[idx].done;
+          sub.slots[idx].done = nextDone;
+          sub.slots[idx].date = nextDone ? new Date().toISOString().slice(0, 10) : "";
+          sub.updatedAt = new Date().toISOString();
+          await saveRecord("subs", sub);
+        };
+      });
+
+      container.querySelectorAll("[data-del-sub]").forEach(btn => {
+        btn.onclick = () => deleteRecord("subs", btn.dataset.delSub);
+      });
+    }
+
+    // ========== 5. الصيدلية والأجهزة والتسعير ==========
+    document.getElementById("invForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const item = {
+        id: "inv_" + Date.now(),
+        category: document.getElementById("invCategory").value,
+        name: document.getElementById("invName").value.trim(),
+        price: Number(document.getElementById("invPrice").value || 0),
+        qty: Number(document.getElementById("invQty").value || 0),
+        updatedAt: new Date().toISOString()
+      };
+      await saveRecord("inventory", item);
+      e.target.reset();
+    });
+
+    function renderInventory() {
+      const container = document.getElementById("inventoryList");
+      if (!state.inventory.length) {
+        container.innerHTML = `<p class="meta">لا توجد أصناف أو أجهزة مسجلة بعد.</p>`;
+        return;
+      }
+      container.innerHTML = state.inventory.map(item => `
+        <article class="item-card">
+          <div class="card-top">
+            <h3 class="card-title">${esc(item.name)}</h3>
+            <span class="tag">${esc(item.category)}</span>
+          </div>
+          <div class="meta">القيمة السعرية: <strong>${item.price} ج.م</strong> | الكمية: <strong>${item.qty}</strong></div>
+          <div class="card-actions no-print">
+            ${currentRole === "admin" ? `<button type="button" class="danger sm" data-del-inv="${item.id}">حذف</button>` : ""}
+          </div>
+        </article>
+      `).join("");
+
+      container.querySelectorAll("[data-del-inv]").forEach(btn => {
+        btn.onclick = () => deleteRecord("inventory", btn.dataset.delInv);
+      });
+    }
+
+    // ========== 6. التقارير والإحصائيات ==========
+    function inPeriod(dateStr, period) {
+      if (period === "all" || !dateStr) return true;
+      const d = new Date(dateStr);
+      if (isNaN(d.getTime())) return true;
+      const now = new Date();
+      const diffDays = (now - d) / (1000 * 60 * 60 * 24);
+      if (period === "daily") return d.toDateString() === now.toDateString();
+      if (period === "weekly") return diffDays <= 7;
+      if (period === "monthly") return diffDays <= 30;
+      return true;
+    }
+
+    window.renderReports = function renderReports() {
+      const period = document.getElementById("repPeriod").value;
+      const docFilter = (document.getElementById("repDoctorFilter").value || "").trim().toLowerCase();
+      const patFilter = (document.getElementById("repPatientFilter").value || "").trim().toLowerCase();
+
+      const filteredPatients = state.patients.filter(p =>
+        inPeriod(p.updatedAt, period) &&
+        (!docFilter || (p.doctor || "").toLowerCase().includes(docFilter)) &&
+        (!patFilter || (p.name || "").toLowerCase().includes(patFilter))
+      );
+
+      const filteredSessions = state.sessions.filter(s =>
+        inPeriod(s.date || s.updatedAt, period) &&
+        (!docFilter || (s.doctor || "").toLowerCase().includes(docFilter)) &&
+        (!patFilter || (s.patientName || "").toLowerCase().includes(patFilter))
+      );
+
+      const filteredSubs = state.subs.filter(s =>
+        inPeriod(s.updatedAt, period) &&
+        (!docFilter || (s.staff || "").toLowerCase().includes(docFilter)) &&
+        (!patFilter || (s.patientName || "").toLowerCase().includes(patFilter))
+      );
+
+      const examSum = filteredPatients.reduce((acc, p) => acc + Number(p.examFee || 0), 0);
+      const medsSum = filteredPatients.reduce((acc, p) => acc + Number(p.medsCost || 0), 0);
+      const sesSum = filteredSessions.reduce((acc, s) => acc + Number(s.price || 0), 0);
+      const subPaidSum = filteredSubs.reduce((acc, s) => acc + Number(s.paid || 0), 0);
+      const totalCollected = examSum + medsSum + sesSum + subPaidSum;
+
+      document.getElementById("reportSummaryBox").innerHTML =
+        `عدد المرضى المطابقين: <strong>${filteredPatients.length}</strong> | عدد الجلسات: <strong>${filteredSessions.length}</strong> | عدد الاشتراكات: <strong>${filteredSubs.length}</strong>\n` +
+        `إيرادات الكشوفات: <strong>${examSum} ج.م</strong> | الأدوية: <strong>${medsSum} ج.م</strong> | الجلسات الفردية: <strong>${sesSum} ج.م</strong> | مدفوعات الاشتراكات: <strong>${subPaidSum} ج.م</strong>\n` +
+        `الإجمالي المحصل للفترة: <strong>${totalCollected} ج.م</strong>`;
+
+      const docMap = {};
+      filteredSessions.forEach(s => {
+        const key = s.doctor || "غير محدد";
+        if (!docMap[key]) docMap[key] = { count: 0, total: 0, share: 0 };
+        docMap[key].count += 1;
+        docMap[key].total += Number(s.price || 0);
+        docMap[key].share += Number(s.docShare || 0);
+      });
+
+      const tbody = document.getElementById("doctorsReportBody");
+      const entries = Object.entries(docMap);
+      tbody.innerHTML = entries.length
+        ? entries.map(([name, info]) => `
+            <tr>
+              <td>${esc(name)}</td>
+              <td>${info.count}</td>
+              <td>${info.total} ج.م</td>
+              <td><strong>${info.share} ج.م</strong></td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="4" class="meta">لا توجد بيانات جلسات للأطباء ضمن التصفية الحالية.</td></tr>`;
+    };
+
+    ["repPeriod", "repDoctorFilter", "repPatientFilter"].forEach(id => {
+      document.getElementById(id).addEventListener("input", window.renderReports);
+      document.getElementById(id).addEventListener("change", window.renderReports);
+    });
+
+    // تصدير CSV ونسخ احتياطي JSON
+    document.getElementById("exportExcelBtn").onclick = () => {
+      const rows = [
+        ["النوع", "الاسم", "الهاتف/التفاصيل", "القيمة/الحالة", "التاريخ"],
+        ...state.patients.map(p => ["مريض", p.name, p.phone, p.stage, p.updatedAt || ""]),
+        ...state.sessions.map(s => ["جلسة", s.patientName, s.type, s.price, s.date || ""]),
+        ...state.subs.map(s => ["اشتراك", s.patientName, s.type, s.paid, s.updatedAt || ""])
+      ];
+      const csv = "\uFEFF" + rows.map(r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "ram-care-report.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    document.getElementById("backupJsonBtn").onclick = () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "ram-care-backup.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    document.getElementById("importJsonInput").addEventListener("change", async e => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        ["patients", "bookings", "sessions", "subs", "inventory"].forEach(k => {
+          if (Array.isArray(parsed[k])) {
+            state[k] = parsed[k];
+            localStorage.setItem(STORE_KEYS[k], JSON.stringify(state[k]));
+          }
+        });
+        renderAll();
+        alert("تم استيراد النسخة الاحتياطية بنجاح.");
+      } catch (err) {
+        alert("تعذر قراءة ملف النسخة الاحتياطية.");
+      }
+      e.target.value = "";
+    });
+
+    // ========== تحديث الإحصائيات والواجهة ==========
+    function renderStats() {
+      document.getElementById("statTotalPatients").textContent = state.patients.length;
+      document.getElementById("statPendingBookings").textContent = state.bookings.filter(b => !b.arrived && b.status !== "ملغي").length;
+
+      const doneSes = state.sessions.filter(s => s.status === "تمت").length;
+      const doneSubSlots = state.subs.reduce((acc, sub) => acc + (sub.slots || []).filter(x => x.done).length, 0);
+      const totalSubSlots = state.subs.reduce((acc, sub) => acc + Number(sub.count || 0), 0);
+      document.getElementById("statSessionsCount").textContent = `${doneSes + doneSubSlots} / ${state.sessions.length + totalSubSlots}`;
+
+      const activeSubs = state.subs.filter(sub => {
+        const done = (sub.slots || []).filter(x => x.done).length;
+        return done < Number(sub.count || 0);
+      }).length;
+      document.getElementById("statActiveSubs").textContent = activeSubs;
+
+      const examRev = state.patients.reduce((a, p) => a + Number(p.examFee || 0), 0);
+      const medsRev = state.patients.reduce((a, p) => a + Number(p.medsCost || 0), 0);
+      const sesRev = state.sessions.reduce((a, s) => a + Number(s.price || 0), 0);
+      const subRev = state.subs.reduce((a, s) => a + Number(s.paid || 0), 0);
+      document.getElementById("statTotalRevenue").textContent = examRev + medsRev + sesRev + subRev;
+    }
+
+    function renderAll() {
+      renderStats();
+      renderPatients();
+      renderBookings();
+      renderSessions();
+      renderSubs();
+      renderInventory();
+      if (typeof window.renderReports === "function") {
+        window.renderReports();
+      }
+    }
+
+    applyPermissions();
+  </script>
+</body>
+</html>
