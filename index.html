@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RAM Care | رام كير لإدارة العيادات</title>
+  <meta name="theme-color" content="#0d9488" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #0b1324;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: rgba(148, 163, 184, 0.18);
+      --primary: #0d9488;
+      --primary-hover: #0f766e;
+      --accent: #38bdf8;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+    }
+
+    [data-theme="light"] {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --card-2: #f8fafc;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: rgba(15, 23, 42, 0.12);
+      --primary: #0d9488;
+      --primary-hover: #0f766e;
+      --accent: #0284c7;
+      --success: #059669;
+      --warning: #d97706;
+      --danger: #dc2626;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      transition: background 0.25s ease, color 0.25s ease;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 18px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 16px 20px;
+      margin-bottom: 18px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      color: var(--primary);
+    }
+
+    .brand p {
+      margin: 2px 0 0;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .sync-badge {
+      font-size: 0.8rem;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(13, 148, 136, 0.14);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    button, select, input, textarea {
+      font-family: inherit;
+      font-size: 0.92rem;
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      border-radius: 10px;
+      padding: 9px 14px;
+      background: var(--primary);
+      color: #fff;
+      font-weight: 600;
+      transition: background 0.2s ease, opacity 0.2s ease;
+    }
+
+    button:hover { background: var(--primary-hover); }
+    button.secondary {
+      background: var(--card-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    button.danger { background: var(--danger); }
+    button.success { background: var(--success); }
+
+    .grid-stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .stat-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+    }
+
+    .stat-card .label { font-size: 0.85rem; color: var(--muted); }
+    .stat-card .value { font-size: 1.5rem; font-weight: 700; margin-top: 4px; color: var(--accent); }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px;
+      margin-bottom: 18px;
+    }
+
+    .panel h2 {
+      margin: 0 0 14px;
+      font-size: 1.1rem;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field label {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    input, select, textarea {
+      background: var(--card-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 12px;
+      width: 100%;
+    }
+
+    textarea { min-height: 76px; resize: vertical; }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .cards-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 14px;
+    }
+
+    .patient-card {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .patient-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .patient-name { font-weight: 700; font-size: 1.05rem; margin: 0; }
+    .tag {
+      font-size: 0.78rem;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent);
+      white-space: nowrap;
+    }
+
+    .meta { font-size: 0.86rem; color: var(--muted); }
+    .plan-box {
+      background: var(--card);
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-size: 0.88rem;
+      white-space: pre-line;
+    }
+
+    .card-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-top: 6px;
+    }
+
+    .card-actions button {
+      padding: 6px 10px;
+      font-size: 0.82rem;
+    }
+
+    .footer-note {
+      text-align: center;
+      font-size: 0.84rem;
+      color: var(--muted);
+      padding: 12px 0 24px;
+    }
+
+    .footer-note a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>RAM Care | رام كير</h1>
+        <p>إدارة العيادة ومتابعة المرضى — التغذية العلاجية والعلاج الطبيعي (د. رامز يسري)</p>
+      </div>
+
+      <div class="header-actions">
+        <span id="syncStatus" class="sync-badge">جاري الاتصال بـ Firebase...</span>
+        <select id="roleSelect" aria-label="الدور الوظيفي">
+          <option value="admin">Admin (إدارة العيادة)</option>
+          <option value="doctor">دكتور العيادة</option>
+          <option value="reception">الريسبشن</option>
+          <option value="nursing">التمريض</option>
+          <option value="intern">دكتور الامتياز</option>
+          <option value="patient">بوابة المريض</option>
+        </select>
+        <button id="themeBtn" class="secondary" type="button">الوضع النهاري</button>
+      </div>
+    </header>
+
+    <section class="grid-stats">
+      <div class="stat-card">
+        <div class="label">إجمالي ملفات المرضى</div>
+        <div id="statTotal" class="value">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">اشتراكات نشطة</div>
+        <div id="statActive" class="value">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">تغذية علاجية</div>
+        <div id="statNutrition" class="value">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">علاج طبيعي</div>
+        <div id="statPhysio" class="value">0</div>
+      </div>
+    </section>
+
+    <section id="formPanel" class="panel">
+      <h2>إضافة أو تحديث ملف مريض / خطة علاجية</h2>
+      <form id="patientForm">
+        <input type="hidden" id="editId" />
+        <div class="form-grid">
+          <div class="field">
+            <label for="patientName">اسم المريض *</label>
+            <input id="patientName" type="text" required placeholder="مثال: أحمد محمود" />
+          </div>
+          <div class="field">
+            <label for="patientPhone">رقم الهاتف / واتساب *</label>
+            <input id="patientPhone" type="tel" required placeholder="01xxxxxxxxx" />
+          </div>
+          <div class="field">
+            <label for="specialty">التخصص</label>
+            <select id="specialty">
+              <option value="تغذية علاجية">تغذية علاجية</option>
+              <option value="علاج طبيعي">علاج طبيعي</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="subscriptionStatus">حالة الاشتراك</label>
+            <select id="subscriptionStatus">
+              <option value="نشط">نشط</option>
+              <option value="قارب على الانتهاء">قارب على الانتهاء</option>
+              <option value="منتهي">منتهي</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="sessionsRemaining">الجلسات / المتابعات المتبقية</label>
+            <input id="sessionsRemaining" type="number" min="0" value="8" />
+          </div>
+          <div class="field">
+            <label for="nextVisit">موعد المتابعة القادم</label>
+            <input id="nextVisit" type="date" />
+          </div>
+        </div>
+
+        <div class="field" style="margin-top: 12px;">
+          <label for="carePlan">الخطة الغذائية أو جلسات العلاج الطبيعي والتوصيات</label>
+          <textarea id="carePlan" placeholder="اكتب تفاصيل النظام الغذائي أو برنامج الجلسات والتوصيات..."></textarea>
+        </div>
+
+        <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:14px;">
+          <button type="submit" id="saveBtn">حفظ ومزامنة سحابية</button>
+          <button type="button" id="cancelEditBtn" class="secondary" style="display:none;">إلغاء التعديل</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel">
+      <div class="toolbar">
+        <h2 style="margin:0;">سجل المرضى والمتابعة</h2>
+        <div style="display:flex; flex-wrap:wrap; gap:8px; min-width:240px;">
+          <input id="searchInput" type="search" placeholder="بحث بالاسم أو الهاتف أو التخصص..." />
+        </div>
+      </div>
+
+      <div id="patientsList" class="cards-list"></div>
+    </section>
+
+    <div class="footer-note">
+      RAM Care Clinic System — <a href="./privacy.html">سياسة الخصوصية</a>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+    import {
+      getFirestore,
+      collection,
+      doc,
+      setDoc,
+      deleteDoc,
+      onSnapshot,
+      query,
+      orderBy
+    } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDRxpc9fLbB0NfZ7xrOpyjCdcHbFSbWIrU",
+      authDomain: "ram-care-clinic-7496f.firebaseapp.com",
+      projectId: "ram-care-clinic-7496f",
+      storageBucket: "ram-care-clinic-7496f.firebasestorage.app",
+      messagingSenderId: "71896035577",
+      appId: "1:71896035577:web:ce973624720d1e46efb228",
+      measurementId: "G-ZZL5LKJS93"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const patientsCol = collection(db, "ram_care_patients");
+
+    const LOCAL_KEY = "ram_care_patients_cache_v1";
+    const THEME_KEY = "ram_care_theme_v1";
+
+    let patients = JSON.parse(localStorage.getItem(LOCAL_KEY) || "[]");
+    let currentRole = "admin";
+
+    const syncStatusEl = document.getElementById("syncStatus");
+    const roleSelectEl = document.getElementById("roleSelect");
+    const themeBtnEl = document.getElementById("themeBtn");
+    const formPanelEl = document.getElementById("formPanel");
+    const patientFormEl = document.getElementById("patientForm");
+    const editIdEl = document.getElementById("editId");
+    const cancelEditBtnEl = document.getElementById("cancelEditBtn");
+    const searchInputEl = document.getElementById("searchInput");
+    const patientsListEl = document.getElementById("patientsList");
+
+    // تفعيل الوضع الليلي/النهاري
+    function applyTheme(theme) {
+      document.documentElement.setAttribute("data-theme", theme);
+      localStorage.setItem(THEME_KEY, theme);
+      themeBtnEl.textContent = theme === "dark" ? "الوضع النهاري" : "الوضع الليلي";
+    }
+    applyTheme(localStorage.getItem(THEME_KEY) || "dark");
+
+    themeBtnEl.addEventListener("click", () => {
+      const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      applyTheme(next);
+    });
+
+    // التحكم في الأدوار
+    roleSelectEl.addEventListener("change", (e) => {
+      currentRole = e.target.value;
+      formPanelEl.style.display = currentRole === "patient" ? "none" : "block";
+      render();
+    });
+
+    function updateStats(list) {
+      document.getElementById("statTotal").textContent = list.length;
+      document.getElementById("statActive").textContent = list.filter(p => p.subscriptionStatus === "نشط").length;
+      document.getElementById("statNutrition").textContent = list.filter(p => p.specialty === "تغذية علاجية").length;
+      document.getElementById("statPhysio").textContent = list.filter(p => p.specialty === "علاج طبيعي").length;
+    }
+
+    function formatWhatsAppLink(patient) {
+      const cleanPhone = String(patient.phone || "").replace(/\D/g, "");
+      const intlPhone = cleanPhone.startsWith("0") ? "20" + cleanPhone.slice(1) : cleanPhone;
+      const text = encodeURIComponent(
+        `مرحباً ${patient.name}، متابعة عيادة RAM Care (${patient.specialty}):\n` +
+        `حالة الاشتراك: ${patient.subscriptionStatus}\n` +
+        `المتبقي: ${patient.sessionsRemaining ?? 0}\n` +
+        `الموعد القادم: ${patient.nextVisit || "يُحدد لاحقاً"}\n` +
+        (patient.carePlan ? `التوصيات/الخطة:\n${patient.carePlan}` : "")
+      );
+      return `https://wa.me/${intlPhone}?text=${text}`;
+    }
+
+    function render() {
+      const term = (searchInputEl.value || "").trim().toLowerCase();
+      const filtered = patients.filter(p => {
+        if (!term) return true;
+        return (
+          String(p.name || "").toLowerCase().includes(term) ||
+          String(p.phone || "").toLowerCase().includes(term) ||
+          String(p.specialty || "").toLowerCase().includes(term)
+        );
+      });
+
+      updateStats(patients);
+
+      if (!filtered.length) {
+        patientsListEl.innerHTML = `<p class="meta">لا توجد سجلات مطابقة حالياً.</p>`;
+        return;
+      }
+
+      patientsListEl.innerHTML = filtered.map(p => {
+        const canEdit = currentRole !== "patient";
+        const canDelete = currentRole === "admin" || currentRole === "doctor";
+        return `
+          <article class="patient-card">
+            <div class="patient-top">
+              <h3 class="patient-name">${escapeHtml(p.name)}</h3>
+              <span class="tag">${escapeHtml(p.specialty || "عام")}</span>
+            </div>
+            <div class="meta">الهاتف: ${escapeHtml(p.phone || "-")}</div>
+            <div class="meta">الاشتراك: <strong>${escapeHtml(p.subscriptionStatus || "نشط")}</strong> | المتبقي: <strong>${Number(p.sessionsRemaining ?? 0)}</strong></div>
+            <div class="meta">الموعد القادم: ${escapeHtml(p.nextVisit || "غير محدد")}</div>
+            <div class="plan-box">${escapeHtml(p.carePlan || "لا توجد تفاصيل خطة مسجلة بعد.")}</div>
+            <div class="card-actions">
+              <a href="${formatWhatsAppLink(p)}" target="_blank" rel="noopener">
+                <button type="button" class="success">واتساب</button>
+              </a>
+              ${canEdit ? `<button type="button" class="secondary" data-edit="${p.id}">تعديل</button>` : ""}
+              ${canDelete ? `<button type="button" class="danger" data-del="${p.id}">حذف</button>` : ""}
+            </div>
+          </article>
+        `;
+      }).join("");
+
+      patientsListEl.querySelectorAll("[data-edit]").forEach(btn => {
+        btn.addEventListener("click", () => startEdit(btn.getAttribute("data-edit")));
+      });
+
+      patientsListEl.querySelectorAll("[data-del]").forEach(btn => {
+        btn.addEventListener("click", () => removePatient(btn.getAttribute("data-del")));
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function startEdit(id) {
+      const item = patients.find(p => p.id === id);
+      if (!item) return;
+      editIdEl.value = item.id;
+      document.getElementById("patientName").value = item.name || "";
+      document.getElementById("patientPhone").value = item.phone || "";
+      document.getElementById("specialty").value = item.specialty || "تغذية علاجية";
+      document.getElementById("subscriptionStatus").value = item.subscriptionStatus || "نشط";
+      document.getElementById("sessionsRemaining").value = item.sessionsRemaining ?? 0;
+      document.getElementById("nextVisit").value = item.nextVisit || "";
+      document.getElementById("carePlan").value = item.carePlan || "";
+      cancelEditBtnEl.style.display = "inline-block";
+      formPanelEl.scrollIntoView({ behavior: "smooth" });
+    }
+
+    cancelEditBtnEl.addEventListener("click", () => {
+      patientFormEl.reset();
+      editIdEl.value = "";
+      cancelEditBtnEl.style.display = "none";
+    });
+
+    patientFormEl.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = editIdEl.value || ("pat_" + Date.now());
+      const payload = {
+        id,
+        name: document.getElementById("patientName").value.trim(),
+        phone: document.getElementById("patientPhone").value.trim(),
+        specialty: document.getElementById("specialty").value,
+        subscriptionStatus: document.getElementById("subscriptionStatus").value,
+        sessionsRemaining: Number(document.getElementById("sessionsRemaining").value || 0),
+        nextVisit: document.getElementById("nextVisit").value,
+        carePlan: document.getElementById("carePlan").value.trim(),
+        updatedAt: new Date().toISOString()
+      };
+
+      // تحديث محلي فوري
+      const idx = patients.findIndex(p => p.id === id);
+      if (idx >= 0) patients[idx] = payload;
+      else patients.unshift(payload);
+      localStorage.setItem(LOCAL_KEY, JSON.stringify(patients));
+      render();
+
+      patientFormEl.reset();
+      editIdEl.value = "";
+      cancelEditBtnEl.style.display = "none";
+
+      // حفظ ومزامنة في Firestore
+      try {
+        syncStatusEl.textContent = "جاري الحفظ سحابياً...";
+        await setDoc(doc(patientsCol, id), payload, { merge: true });
+        syncStatusEl.textContent = "متصل ومزامن سحابياً (Firestore)";
+      } catch (err) {
+        console.error(err);
+        syncStatusEl.textContent = "محفوظ محلياً (سيتم المزامنة عند توفر الاتصال)";
+      }
+    });
+
+    async function removePatient(id) {
+      patients = patients.filter(p => p.id !== id);
+      localStorage.setItem(LOCAL_KEY, JSON.stringify(patients));
+      render();
+      try {
+        await deleteDoc(doc(patientsCol, id));
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    searchInputEl.addEventListener("input", render);
+
+    // الاستماع اللحظي لتحديثات Firestore من أي جهاز
+    const q = query(patientsCol, orderBy("updatedAt", "desc"));
+    onSnapshot(
+      q,
+      (snapshot) => {
+        patients = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        localStorage.setItem(LOCAL_KEY, JSON.stringify(patients));
+        syncStatusEl.textContent = "متصل ومزامن سحابياً (Firestore)";
+        render();
+      },
+      (error) => {
+        console.error(error);
+        syncStatusEl.textContent = "وضع محلي احتياطي";
+        render();
+      }
+    );
+
+    render();
+
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>
