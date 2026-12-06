@@ -49,208 +49,137 @@
       transition: background 0.25s ease, color 0.25s ease;
     }
 
-    .container {
-      max-width: 1120px;
-      margin: 0 auto;
-      padding: 18px;
-    }
+    .container { max-width: 1200px; margin: 0 auto; padding: 16px; }
 
     header {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 16px 20px;
-      margin-bottom: 18px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 12px; background: var(--card); border: 1px solid var(--border);
+      border-radius: 18px; padding: 16px 20px; margin-bottom: 14px;
     }
 
-    .brand h1 {
-      margin: 0;
-      font-size: 1.35rem;
-      color: var(--primary);
-    }
+    .brand h1 { margin: 0; font-size: 1.35rem; color: var(--primary); }
+    .brand p { margin: 2px 0 0; font-size: 0.86rem; color: var(--muted); }
 
-    .brand p {
-      margin: 2px 0 0;
-      font-size: 0.88rem;
-      color: var(--muted);
-    }
-
-    .header-actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-    }
-
+    .header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .sync-badge {
-      font-size: 0.8rem;
-      padding: 6px 12px;
-      border-radius: 999px;
-      background: rgba(13, 148, 136, 0.14);
-      color: var(--text);
-      border: 1px solid var(--border);
+      font-size: 0.8rem; padding: 6px 12px; border-radius: 999px;
+      background: rgba(13, 148, 136, 0.14); color: var(--text); border: 1px solid var(--border);
     }
 
-    button, select, input, textarea {
-      font-family: inherit;
-      font-size: 0.92rem;
-    }
-
+    button, select, input, textarea { font-family: inherit; font-size: 0.9rem; }
     button {
-      cursor: pointer;
-      border: none;
-      border-radius: 10px;
-      padding: 9px 14px;
-      background: var(--primary);
-      color: #fff;
-      font-weight: 600;
-      transition: background 0.2s ease, opacity 0.2s ease;
+      cursor: pointer; border: none; border-radius: 10px; padding: 8px 14px;
+      background: var(--primary); color: #fff; font-weight: 600; transition: 0.2s;
     }
-
     button:hover { background: var(--primary-hover); }
-    button.secondary {
-      background: var(--card-2);
-      color: var(--text);
-      border: 1px solid var(--border);
-    }
+    button.secondary { background: var(--card-2); color: var(--text); border: 1px solid var(--border); }
     button.danger { background: var(--danger); }
     button.success { background: var(--success); }
+    button.warning { background: var(--warning); color: #0f172a; }
+    button.sm { padding: 5px 10px; font-size: 0.8rem; }
+
+    .nav-tabs {
+      display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px;
+      background: var(--card); padding: 10px; border-radius: 16px; border: 1px solid var(--border);
+    }
+    .tab-btn {
+      background: var(--card-2); color: var(--muted); border: 1px solid var(--border);
+      padding: 8px 14px; border-radius: 10px; font-weight: 600;
+    }
+    .tab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
 
     .grid-stats {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-      gap: 12px;
-      margin-bottom: 18px;
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px; margin-bottom: 16px;
     }
-
     .stat-card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 16px;
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 14px;
     }
-
-    .stat-card .label { font-size: 0.85rem; color: var(--muted); }
-    .stat-card .value { font-size: 1.5rem; font-weight: 700; margin-top: 4px; color: var(--accent); }
+    .stat-card .label { font-size: 0.82rem; color: var(--muted); }
+    .stat-card .value { font-size: 1.4rem; font-weight: 700; margin-top: 4px; color: var(--accent); }
 
     .panel {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 18px;
-      margin-bottom: 18px;
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 18px; padding: 18px; margin-bottom: 16px;
     }
-
-    .panel h2 {
-      margin: 0 0 14px;
-      font-size: 1.1rem;
-    }
+    .panel h2 { margin: 0 0 12px; font-size: 1.08rem; color: var(--primary); }
+    .panel h3 { margin: 14px 0 8px; font-size: 0.98rem; }
 
     .form-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 12px;
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 12px;
     }
-
-    .field {
-      display: flex;
-      flex-direction: column;
-      gap: 5px;
-    }
-
-    .field label {
-      font-size: 0.85rem;
-      color: var(--muted);
-    }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 0.82rem; color: var(--muted); }
 
     input, select, textarea {
-      background: var(--card-2);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 9px 12px;
-      width: 100%;
+      background: var(--card-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 10px; padding: 8px 11px; width: 100%;
     }
-
-    textarea { min-height: 76px; resize: vertical; }
+    input:disabled, select:disabled, textarea:disabled { opacity: 0.6; cursor: not-allowed; }
+    textarea { min-height: 68px; resize: vertical; }
 
     .toolbar {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 14px;
+      display: flex; flex-wrap: wrap; justify-content: space-between;
+      align-items: center; gap: 10px; margin-bottom: 14px;
     }
 
     .cards-list {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
-      gap: 14px;
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(305px, 1fr)); gap: 14px;
     }
-
-    .patient-card {
-      background: var(--card-2);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 15px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
+    .item-card {
+      background: var(--card-2); border: 1px solid var(--border);
+      border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 7px;
     }
+    .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .card-title { font-weight: 700; font-size: 1.02rem; margin: 0; }
 
-    .patient-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 8px;
-    }
-
-    .patient-name { font-weight: 700; font-size: 1.05rem; margin: 0; }
     .tag {
-      font-size: 0.78rem;
-      padding: 3px 9px;
-      border-radius: 999px;
-      background: rgba(56, 189, 248, 0.15);
-      color: var(--accent);
-      white-space: nowrap;
+      font-size: 0.76rem; padding: 3px 9px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.15); color: var(--accent); white-space: nowrap;
+    }
+    .tag.warn { background: rgba(245, 158, 11, 0.18); color: var(--warning); }
+    .tag.danger { background: rgba(239, 68, 68, 0.18); color: var(--danger); }
+    .tag.ok { background: rgba(16, 185, 129, 0.18); color: var(--success); }
+
+    .meta { font-size: 0.84rem; color: var(--muted); }
+    .box-detail {
+      background: var(--card); border: 1px dashed var(--border);
+      border-radius: 10px; padding: 8px 10px; font-size: 0.85rem; white-space: pre-line;
     }
 
-    .meta { font-size: 0.86rem; color: var(--muted); }
-    .plan-box {
-      background: var(--card);
-      border: 1px dashed var(--border);
-      border-radius: 10px;
-      padding: 9px 11px;
-      font-size: 0.88rem;
-      white-space: pre-line;
+    .card-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+
+    .sessions-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+      gap: 6px; margin-top: 6px;
+    }
+    .session-slot {
+      border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px;
+      font-size: 0.78rem; background: var(--card);
+    }
+    .session-slot.done { border-color: var(--success); background: rgba(16, 185, 129, 0.12); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; margin-top: 8px; }
+    th, td { border: 1px solid var(--border); padding: 8px; text-align: right; }
+    th { background: var(--card-2); color: var(--accent); }
+
+    .tab-section { display: none; }
+    .tab-section.active { display: block; }
+
+    .alert-banner {
+      padding: 10px 14px; border-radius: 12px; margin-bottom: 12px;
+      background: rgba(245, 158, 11, 0.14); border: 1px solid var(--warning);
+      color: var(--text); font-size: 0.86rem;
     }
 
-    .card-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 7px;
-      margin-top: 6px;
-    }
-
-    .card-actions button {
-      padding: 6px 10px;
-      font-size: 0.82rem;
-    }
-
-    .footer-note {
-      text-align: center;
-      font-size: 0.84rem;
-      color: var(--muted);
-      padding: 12px 0 24px;
-    }
-
+    .footer-note { text-align: center; font-size: 0.84rem; color: var(--muted); padding: 14px 0 24px; }
     .footer-note a { color: var(--accent); text-decoration: none; }
+
+    @media print {
+      header, .nav-tabs, button, .no-print { display: none !important; }
+      body { background: #fff; color: #000; }
+      .panel, .item-card { border: 1px solid #ccc; background: #fff; }
+    }
   </style>
 </head>
 <body>
@@ -258,119 +187,443 @@
     <header>
       <div class="brand">
         <h1>RAM Care | رام كير</h1>
-        <p>إدارة العيادة ومتابعة المرضى — التغذية العلاجية والعلاج الطبيعي (د. رامز يسري)</p>
+        <p>إدارة عيادة العلاج الطبيعي والتغذية العلاجية وحجوزات المرضى (د. رامز يسري)</p>
       </div>
 
       <div class="header-actions">
         <span id="syncStatus" class="sync-badge">جاري الاتصال بـ Firebase...</span>
-        <select id="roleSelect" aria-label="الدور الوظيفي">
-          <option value="admin">Admin (إدارة العيادة)</option>
-          <option value="doctor">دكتور العيادة</option>
-          <option value="reception">الريسبشن</option>
-          <option value="nursing">التمريض</option>
-          <option value="intern">دكتور الامتياز</option>
-          <option value="patient">بوابة المريض</option>
+        <select id="roleSelect" aria-label="الصلاحية">
+          <option value="admin">مدير / إدارة (صلاحيات كاملة)</option>
+          <option value="doctor">طبيب بالمركز (التشخيص والعلاج)</option>
+          <option value="reception">الريسبشن (حجز ومتابعة وملاحظات)</option>
+          <option value="nursing">التمريض (صرف العلاج والجلسات)</option>
+          <option value="intern">طبيب امتياز (استعراض فقط)</option>
+          <option value="patient">بوابة المريض (حجز وكارت المتابعة)</option>
         </select>
         <button id="themeBtn" class="secondary" type="button">الوضع النهاري</button>
       </div>
     </header>
 
+    <div id="roleNotice" class="alert-banner"></div>
+
+    <!-- شريط الأقسام -->
+    <nav class="nav-tabs no-print">
+      <button type="button" class="tab-btn active" data-tab="tabPatients">1. المرضى والكشوفات</button>
+      <button type="button" class="tab-btn" data-tab="tabBookings">2. الحجز أونلاين والمواعيد</button>
+      <button type="button" class="tab-btn" data-tab="tabSessions">3. الجلسات</button>
+      <button type="button" class="tab-btn" data-tab="tabSubscriptions">4. الاشتراكات</button>
+      <button type="button" class="tab-btn" data-tab="tabInventory">5. الصيدلية والأجهزة والتسعير</button>
+      <button type="button" class="tab-btn" data-tab="tabReports">6. التقارير والإحصائيات</button>
+    </nav>
+
+    <!-- إحصائيات عامة -->
     <section class="grid-stats">
       <div class="stat-card">
-        <div class="label">إجمالي ملفات المرضى</div>
-        <div id="statTotal" class="value">0</div>
+        <div class="label">إجمالي المرضى</div>
+        <div id="statTotalPatients" class="value">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">حجوزات أونلاين معلقة</div>
+        <div id="statPendingBookings" class="value">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">جلسات منفذة / إجمالي</div>
+        <div id="statSessionsCount" class="value">0 / 0</div>
       </div>
       <div class="stat-card">
         <div class="label">اشتراكات نشطة</div>
-        <div id="statActive" class="value">0</div>
+        <div id="statActiveSubs" class="value">0</div>
       </div>
       <div class="stat-card">
-        <div class="label">تغذية علاجية</div>
-        <div id="statNutrition" class="value">0</div>
-      </div>
-      <div class="stat-card">
-        <div class="label">علاج طبيعي</div>
-        <div id="statPhysio" class="value">0</div>
+        <div class="label">إجمالي المدفوعات (ج.م)</div>
+        <div id="statTotalRevenue" class="value">0</div>
       </div>
     </section>
 
-    <section id="formPanel" class="panel">
-      <h2>إضافة أو تحديث ملف مريض / خطة علاجية</h2>
-      <form id="patientForm">
-        <input type="hidden" id="editId" />
-        <div class="form-grid">
-          <div class="field">
-            <label for="patientName">اسم المريض *</label>
-            <input id="patientName" type="text" required placeholder="مثال: أحمد محمود" />
+    <!-- ==================== 1. سكشن المرضى والكشوفات ==================== -->
+    <div id="tabPatients" class="tab-section active">
+      <section id="patientFormPanel" class="panel no-print">
+        <h2>تسجيل بيانات المريض والكشف الطبي (مسار: ريسبشن ← طبيب ← تمريض/ريسبشن)</h2>
+        <form id="patientForm">
+          <input type="hidden" id="patId" />
+          <h3>بيانات المريض الأساسية (الريسبشن / الإدارة)</h3>
+          <div class="form-grid">
+            <div class="field">
+              <label>اسم المريض *</label>
+              <input id="patName" type="text" required placeholder="الاسم ثلاثي" />
+            </div>
+            <div class="field">
+              <label>رقم التليفون / واتساب *</label>
+              <input id="patPhone" type="tel" required placeholder="01xxxxxxxxx" />
+            </div>
+            <div class="field">
+              <label>العنوان</label>
+              <input id="patAddress" type="text" placeholder="المدينة / المنطقة" />
+            </div>
+            <div class="field">
+              <label>العمر</label>
+              <input id="patAge" type="number" min="1" max="120" placeholder="مثال: 32" />
+            </div>
+            <div class="field">
+              <label>الوظيفة</label>
+              <input id="patJob" type="text" placeholder="المهنة" />
+            </div>
+            <div class="field">
+              <label>الفرع الذي يتوجه إليه المريض</label>
+              <select id="patBranch">
+                <option value="الفرع الرئيسي">الفرع الرئيسي</option>
+                <option value="فرع التغذية العلاجية">فرع التغذية العلاجية</option>
+                <option value="فرع العلاج الطبيعي">فرع العلاج الطبيعي</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>نوع الحالة / التخصص</label>
+              <select id="patType">
+                <option value="تغذية علاجية">تغذية علاجية (تخسيس / نحافة)</option>
+                <option value="علاج طبيعي">علاج طبيعي</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>اسم الطبيب المختص بالكشف</label>
+              <input id="patDoctor" type="text" value="د. رامز يسري" />
+            </div>
+            <div class="field">
+              <label>قيمة الكشف المدفوعة (ج.م)</label>
+              <input id="patExamFee" type="number" min="0" value="0" />
+            </div>
+            <div class="field">
+              <label>مرحلة الملف الحالية</label>
+              <select id="patStage">
+                <option value="موجّه للطبيب للكشف">موجّه للطبيب للكشف</option>
+                <option value="تم الكشف — موجّه للريسبشن/التمريض">تم الكشف — موجّه للريسبشن/التمريض</option>
+                <option value="تم صرف العلاج وجدولة الجلسات">تم صرف العلاج وجدولة الجلسات</option>
+              </select>
+            </div>
           </div>
-          <div class="field">
-            <label for="patientPhone">رقم الهاتف / واتساب *</label>
-            <input id="patientPhone" type="tel" required placeholder="01xxxxxxxxx" />
+
+          <div class="field" style="margin-top:10px;">
+            <label>التاريخ المرضي</label>
+            <textarea id="patHistory" placeholder="أمراض مزمنة، عمليات سابقة، حساسية أدوية..."></textarea>
           </div>
+
+          <h3>بيانات الطبيب (التشخيص والبرنامج العلاجي والأدوية والجلسات)</h3>
+          <div class="form-grid">
+            <div class="field">
+              <label>التشخيص الطبي</label>
+              <input id="patDiagnosis" type="text" placeholder="التشخيص" />
+            </div>
+            <div class="field">
+              <label>الأدوية وقيمتها (ج.م)</label>
+              <input id="patMedsCost" type="number" min="0" value="0" />
+            </div>
+            <div class="field">
+              <label>نوع الجلسات المقررة وقيمتها</label>
+              <input id="patSessionsPlan" type="text" placeholder="مثال: 6 جلسات ليزر + تأهيل (1200 ج)" />
+            </div>
+          </div>
+
+          <div class="form-grid" style="margin-top:10px;">
+            <div class="field">
+              <label>البرنامج العلاجي / الغذائي وتفاصيل الأدوية</label>
+              <textarea id="patTreatment" placeholder="يكتبه الطبيب: الروشتة والنظام الغذائي/العلاجي..."></textarea>
+            </div>
+            <div class="field">
+              <label>ملاحظات الريسبشن / التمريض (متاحة للريسبشن بدون تعديل العلاج)</label>
+              <textarea id="patReceptionNotes" placeholder="ملاحظات المتابعة، مواعيد الحضور، استلام العلاج..."></textarea>
+            </div>
+          </div>
+
+          <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:12px;">
+            <button type="submit">Submit — حفظ وتوجيه الملف</button>
+            <button type="button" id="cancelPatEdit" class="secondary" style="display:none;">إلغاء التعديل</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel">
+        <div class="toolbar">
+          <h2 style="margin:0;">كروت وسجلات المرضى (تظهر للطبيب والريسبشن والتمريض والمريض)</h2>
+          <div style="display:flex; flex-wrap:wrap; gap:8px;">
+            <input id="patSearch" type="search" placeholder="بحث بالاسم أو الهاتف أو الفرع..." style="width:230px;" />
+            <button type="button" class="secondary no-print" onclick="window.print()">طباعة السجل</button>
+          </div>
+        </div>
+        <div id="patientsList" class="cards-list"></div>
+      </section>
+    </div>
+
+    <!-- ==================== 2. سكشن الحجز أونلاين والمواعيد ==================== -->
+    <div id="tabBookings" class="tab-section">
+      <section class="panel no-print">
+        <h2>حجز موعد أونلاين أو تسجيل موعد مسبق</h2>
+        <p class="meta">يختار المريض الفرع والموعد المتاح، ويؤكده الريسبشن لتجنب تداخل المواعيد، مع إمكانية إرسال تذكير واتساب قبل الموعد بيوم على الأقل.</p>
+        <form id="bookingForm">
+          <div class="form-grid">
+            <div class="field">
+              <label>اسم المريض *</label>
+              <input id="bkName" type="text" required placeholder="اسم المريض" />
+            </div>
+            <div class="field">
+              <label>رقم الهاتف / واتساب *</label>
+              <input id="bkPhone" type="tel" required placeholder="01xxxxxxxxx" />
+            </div>
+            <div class="field">
+              <label>الفرع *</label>
+              <select id="bkBranch">
+                <option value="الفرع الرئيسي">الفرع الرئيسي</option>
+                <option value="فرع التغذية العلاجية">فرع التغذية العلاجية</option>
+                <option value="فرع العلاج الطبيعي">فرع العلاج الطبيعي</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>نوع الزيارة</label>
+              <select id="bkVisitType">
+                <option value="كشف جديد">كشف جديد</option>
+                <option value="متابعة">متابعة</option>
+                <option value="جلسة علاج طبيعي">جلسة علاج طبيعي</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>التاريخ المفضل *</label>
+              <input id="bkDate" type="date" required />
+            </div>
+            <div class="field">
+              <label>الموعد المتاح *</label>
+              <select id="bkTime">
+                <option value="04:00 م">04:00 م</option>
+                <option value="04:30 م">04:30 م</option>
+                <option value="05:00 م">05:00 م</option>
+                <option value="05:30 م">05:30 م</option>
+                <option value="06:00 م">06:00 م</option>
+                <option value="06:30 م">06:30 م</option>
+                <option value="07:00 م">07:00 م</option>
+                <option value="07:30 م">07:30 م</option>
+                <option value="08:00 م">08:00 م</option>
+                <option value="08:30 م">08:30 م</option>
+                <option value="09:00 م">09:00 م</option>
+              </select>
+            </div>
+          </div>
+          <div style="margin-top:12px;">
+            <button type="submit">تأكيد طلب الحجز</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel">
+        <div class="toolbar">
+          <h2 style="margin:0;">جدول الحجوزات والمواعيد (تأكيد الريسبشن + تسجيل حضور المريض)</h2>
+          <button type="button" id="broadcastRemindersBtn" class="success sm no-print">إرسال رسائل ترحيب / تذكير</button>
+        </div>
+        <div id="bookingsList" class="cards-list"></div>
+      </section>
+    </div>
+
+    <!-- ==================== 3. سكشن الجلسات ==================== -->
+    <div id="tabSessions" class="tab-section">
+      <section id="sessionFormPanel" class="panel no-print">
+        <h2>تسجيل جلسة فردية للمريض ونسبة الدكتور</h2>
+        <form id="sessionForm">
+          <div class="form-grid">
+            <div class="field">
+              <label>اسم المريض *</label>
+              <input id="sesPatientName" type="text" required list="patientsDatalist" placeholder="اختر أو اكتب اسم المريض" />
+              <datalist id="patientsDatalist"></datalist>
+            </div>
+            <div class="field">
+              <label>نوع الجلسة / الجهاز *</label>
+              <input id="sesType" type="text" required placeholder="مثال: علاج طبيعي / موجات صوتية" />
+            </div>
+            <div class="field">
+              <label>قيمة الجلسة (ج.م) *</label>
+              <input id="sesPrice" type="number" min="0" value="200" required />
+            </div>
+            <div class="field">
+              <label>الدكتور / الممرض المنفذ *</label>
+              <input id="sesDoctor" type="text" value="د. رامز يسري" required />
+            </div>
+            <div class="field">
+              <label>نسبة الدكتور (%)</label>
+              <input id="sesDocPercent" type="number" min="0" max="100" value="50" />
+            </div>
+            <div class="field">
+              <label>تاريخ الجلسة</label>
+              <input id="sesDate" type="date" />
+            </div>
+            <div class="field">
+              <label>حالة الجلسة</label>
+              <select id="sesStatus">
+                <option value="لم تتم بعد">لم تتم بعد</option>
+                <option value="تمت">تمت</option>
+              </select>
+            </div>
+          </div>
+          <div style="margin-top:12px;">
+            <button type="submit">حفظ الجلسة</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel">
+        <h2>سجل الجلسات (المنفذة والمتبقية ونسب الأطباء)</h2>
+        <div id="sessionsList" class="cards-list"></div>
+      </section>
+    </div>
+
+    <!-- ==================== 4. سكشن الاشتراكات ==================== -->
+    <div id="tabSubscriptions" class="tab-section">
+      <section id="subFormPanel" class="panel no-print">
+        <h2>تسجيل اشتراك باقة جلسات (مع جدول الجلسات والمدفوع والمتبقي والنسبة)</h2>
+        <form id="subForm">
+          <div class="form-grid">
+            <div class="field">
+              <label>اسم المريض *</label>
+              <input id="subPatientName" type="text" required list="patientsDatalist" placeholder="اسم المريض" />
+            </div>
+            <div class="field">
+              <label>نوع الجلسات ونوع الأجهزة *</label>
+              <input id="subType" type="text" required placeholder="مثال: باقة تخسيس كافيتيشن + ليزر" />
+            </div>
+            <div class="field">
+              <label>عدد جلسات الاشتراك *</label>
+              <input id="subCount" type="number" min="1" max="60" value="8" required />
+            </div>
+            <div class="field">
+              <label>قيمة الاشتراك الإجمالية (ج.م) *</label>
+              <input id="subTotal" type="number" min="0" value="1500" required />
+            </div>
+            <div class="field">
+              <label>المبلغ المدفوع (ج.م) *</label>
+              <input id="subPaid" type="number" min="0" value="1000" required />
+            </div>
+            <div class="field">
+              <label>الدكتور / الممرض المسؤول</label>
+              <input id="subStaff" type="text" value="د. رامز يسري" />
+            </div>
+            <div class="field">
+              <label>نسبة الدكتور / الممرض (%)</label>
+              <input id="subStaffPercent" type="number" min="0" max="100" value="40" />
+            </div>
+          </div>
+          <div style="margin-top:12px;">
+            <button type="submit">إنشاء الاشتراك وجدول الجلسات</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel">
+        <h2>الاشتراكات النشطة وجداول الجلسات والتنبيهات</h2>
+        <div id="subsList" class="cards-list"></div>
+      </section>
+    </div>
+
+    <!-- ==================== 5. سكشن الصيدلية والأجهزة والتسعير ==================== -->
+    <div id="tabInventory" class="tab-section">
+      <section id="invFormPanel" class="panel no-print">
+        <h2>إضافة دواء / مستهلكات / جهاز جلسات وتحديد القيمة السعرية</h2>
+        <form id="invForm">
+          <div class="form-grid">
+            <div class="field">
+              <label>النوع *</label>
+              <select id="invCategory">
+                <option value="دواء / مكمل">دواء / مكمل غذائي (صيدلية)</option>
+                <option value="مستهلكات طبية">مستهلكات طبية</option>
+                <option value="جهاز جلسات">جهاز جلسات علاج طبيعي / تغذية</option>
+                <option value="تسعير كشف / باقة">تسعير كشف / باقة</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>اسم الصنف أو الجهاز *</label>
+              <input id="invName" type="text" required placeholder="مثال: جهاز كافيتيشن / فيتامين د" />
+            </div>
+            <div class="field">
+              <label>القيمة السعرية (ج.م) *</label>
+              <input id="invPrice" type="number" min="0" required placeholder="السعر" />
+            </div>
+            <div class="field">
+              <label>الكمية المتاحة (للأدوية والمستهلكات)</label>
+              <input id="invQty" type="number" min="0" value="10" />
+            </div>
+          </div>
+          <div style="margin-top:12px;">
+            <button type="submit">إضافة للقائمة والتسعير</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel">
+        <div class="toolbar">
+          <h2 style="margin:0;">قائمة الأدوية والمستهلكات والأجهزة والتسعير</h2>
+          <button type="button" class="secondary no-print" onclick="window.print()">طباعة قائمة الأسعار</button>
+        </div>
+        <div id="inventoryList" class="cards-list"></div>
+      </section>
+    </div>
+
+    <!-- ==================== 6. سكشن التقارير والإحصائيات والنسخ الاحتياطي ==================== -->
+    <div id="tabReports" class="tab-section">
+      <section class="panel">
+        <h2>تقارير المرضى والأطباء والمدفوعات</h2>
+        <div class="form-grid no-print">
           <div class="field">
-            <label for="specialty">التخصص</label>
-            <select id="specialty">
-              <option value="تغذية علاجية">تغذية علاجية</option>
-              <option value="علاج طبيعي">علاج طبيعي</option>
+            <label>الفترة الزمنية للتقرير</label>
+            <select id="repPeriod">
+              <option value="all">كل الفترات</option>
+              <option value="daily">تقرير يومي (اليوم)</option>
+              <option value="weekly">تقرير أسبوعي (آخر 7 أيام)</option>
+              <option value="monthly">تقرير شهري (آخر 30 يوم)</option>
             </select>
           </div>
           <div class="field">
-            <label for="subscriptionStatus">حالة الاشتراك</label>
-            <select id="subscriptionStatus">
-              <option value="نشط">نشط</option>
-              <option value="قارب على الانتهاء">قارب على الانتهاء</option>
-              <option value="منتهي">منتهي</option>
-            </select>
+            <label>تصفية حسب الطبيب</label>
+            <input id="repDoctorFilter" type="text" placeholder="اكتب اسم الدكتور أو اتركه فارغاً للكل" />
           </div>
           <div class="field">
-            <label for="sessionsRemaining">الجلسات / المتابعات المتبقية</label>
-            <input id="sessionsRemaining" type="number" min="0" value="8" />
-          </div>
-          <div class="field">
-            <label for="nextVisit">موعد المتابعة القادم</label>
-            <input id="nextVisit" type="date" />
+            <label>تقرير مريض محدد</label>
+            <input id="repPatientFilter" type="text" placeholder="اسم المريض لعرض تقريره" />
           </div>
         </div>
 
-        <div class="field" style="margin-top: 12px;">
-          <label for="carePlan">الخطة الغذائية أو جلسات العلاج الطبيعي والتوصيات</label>
-          <textarea id="carePlan" placeholder="اكتب تفاصيل النظام الغذائي أو برنامج الجلسات والتوصيات..."></textarea>
+        <div id="reportSummaryBox" class="box-detail" style="margin-top:14px;"></div>
+
+        <h3>تقرير نسب وحالات الأطباء</h3>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>اسم الدكتور / الممرض</th>
+                <th>عدد الجلسات/الحالات</th>
+                <th>إجمالي قيمة الجلسات (ج.م)</th>
+                <th>صافي نسبة الدكتور (ج.م)</th>
+              </tr>
+            </thead>
+            <tbody id="doctorsReportBody"></tbody>
+          </table>
         </div>
 
-        <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:14px;">
-          <button type="submit" id="saveBtn">حفظ ومزامنة سحابية</button>
-          <button type="button" id="cancelEditBtn" class="secondary" style="display:none;">إلغاء التعديل</button>
+        <div class="toolbar no-print" style="margin-top:18px; border-top:1px solid var(--border); padding-top:14px;">
+          <div style="display:flex; flex-wrap:wrap; gap:8px;">
+            <button type="button" id="exportExcelBtn" class="success">تصدير Excel (CSV)</button>
+            <button type="button" id="backupJsonBtn" class="secondary">تحميل نسخة احتياطية (JSON)</button>
+            <label class="tab-btn" style="cursor:pointer; display:inline-block;">
+              استيراد نسخة بيانات
+              <input id="importJsonInput" type="file" accept=".json" style="display:none;" />
+            </label>
+            <button type="button" class="secondary" onclick="window.print()">طباعة التقرير</button>
+          </div>
         </div>
-      </form>
-    </section>
-
-    <section class="panel">
-      <div class="toolbar">
-        <h2 style="margin:0;">سجل المرضى والمتابعة</h2>
-        <div style="display:flex; flex-wrap:wrap; gap:8px; min-width:240px;">
-          <input id="searchInput" type="search" placeholder="بحث بالاسم أو الهاتف أو التخصص..." />
-        </div>
-      </div>
-
-      <div id="patientsList" class="cards-list"></div>
-    </section>
+      </section>
+    </div>
 
     <div class="footer-note">
-      RAM Care Clinic System — <a href="./privacy.html">سياسة الخصوصية</a>
+      RAM Care Clinic System — يعمل أونلاين وأوفلاين — <a href="./privacy.html">سياسة الخصوصية</a>
     </div>
   </div>
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
     import {
-      getFirestore,
-      collection,
-      doc,
-      setDoc,
-      deleteDoc,
-      onSnapshot,
-      query,
-      orderBy
+      getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot
     } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
     const firebaseConfig = {
@@ -385,217 +638,734 @@
 
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
-    const patientsCol = collection(db, "ram_care_patients");
 
-    const LOCAL_KEY = "ram_care_patients_cache_v1";
-    const THEME_KEY = "ram_care_theme_v1";
+    const cols = {
+      patients: collection(db, "ram_care_patients"),
+      bookings: collection(db, "ram_care_bookings"),
+      sessions: collection(db, "ram_care_sessions"),
+      subs: collection(db, "ram_care_subscriptions"),
+      inventory: collection(db, "ram_care_inventory")
+    };
 
-    let patients = JSON.parse(localStorage.getItem(LOCAL_KEY) || "[]");
+    const STORE_KEYS = {
+      patients: "ram_v2_patients",
+      bookings: "ram_v2_bookings",
+      sessions: "ram_v2_sessions",
+      subs: "ram_v2_subs",
+      inventory: "ram_v2_inventory",
+      theme: "ram_care_theme_v1"
+    };
+
+    let state = {
+      patients: JSON.parse(localStorage.getItem(STORE_KEYS.patients) || "[]"),
+      bookings: JSON.parse(localStorage.getItem(STORE_KEYS.bookings) || "[]"),
+      sessions: JSON.parse(localStorage.getItem(STORE_KEYS.sessions) || "[]"),
+      subs: JSON.parse(localStorage.getItem(STORE_KEYS.subs) || "[]"),
+      inventory: JSON.parse(localStorage.getItem(STORE_KEYS.inventory) || "[]")
+    };
+
     let currentRole = "admin";
-
     const syncStatusEl = document.getElementById("syncStatus");
-    const roleSelectEl = document.getElementById("roleSelect");
-    const themeBtnEl = document.getElementById("themeBtn");
-    const formPanelEl = document.getElementById("formPanel");
-    const patientFormEl = document.getElementById("patientForm");
-    const editIdEl = document.getElementById("editId");
-    const cancelEditBtnEl = document.getElementById("cancelEditBtn");
-    const searchInputEl = document.getElementById("searchInput");
-    const patientsListEl = document.getElementById("patientsList");
 
-    // تفعيل الوضع الليلي/النهاري
-    function applyTheme(theme) {
-      document.documentElement.setAttribute("data-theme", theme);
-      localStorage.setItem(THEME_KEY, theme);
-      themeBtnEl.textContent = theme === "dark" ? "الوضع النهاري" : "الوضع الليلي";
+    // ========== تبديل الوضع الليلي/النهاري ==========
+    const themeBtn = document.getElementById("themeBtn");
+    function applyTheme(t) {
+      document.documentElement.setAttribute("data-theme", t);
+      localStorage.setItem(STORE_KEYS.theme, t);
+      themeBtn.textContent = t === "dark" ? "الوضع النهاري" : "الوضع الليلي";
     }
-    applyTheme(localStorage.getItem(THEME_KEY) || "dark");
+    applyTheme(localStorage.getItem(STORE_KEYS.theme) || "dark");
+    themeBtn.onclick = () => applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
 
-    themeBtnEl.addEventListener("click", () => {
-      const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
-      applyTheme(next);
-    });
-
-    // التحكم في الأدوار
-    roleSelectEl.addEventListener("change", (e) => {
-      currentRole = e.target.value;
-      formPanelEl.style.display = currentRole === "patient" ? "none" : "block";
-      render();
-    });
-
-    function updateStats(list) {
-      document.getElementById("statTotal").textContent = list.length;
-      document.getElementById("statActive").textContent = list.filter(p => p.subscriptionStatus === "نشط").length;
-      document.getElementById("statNutrition").textContent = list.filter(p => p.specialty === "تغذية علاجية").length;
-      document.getElementById("statPhysio").textContent = list.filter(p => p.specialty === "علاج طبيعي").length;
-    }
-
-    function formatWhatsAppLink(patient) {
-      const cleanPhone = String(patient.phone || "").replace(/\D/g, "");
-      const intlPhone = cleanPhone.startsWith("0") ? "20" + cleanPhone.slice(1) : cleanPhone;
-      const text = encodeURIComponent(
-        `مرحباً ${patient.name}، متابعة عيادة RAM Care (${patient.specialty}):\n` +
-        `حالة الاشتراك: ${patient.subscriptionStatus}\n` +
-        `المتبقي: ${patient.sessionsRemaining ?? 0}\n` +
-        `الموعد القادم: ${patient.nextVisit || "يُحدد لاحقاً"}\n` +
-        (patient.carePlan ? `التوصيات/الخطة:\n${patient.carePlan}` : "")
-      );
-      return `https://wa.me/${intlPhone}?text=${text}`;
-    }
-
-    function render() {
-      const term = (searchInputEl.value || "").trim().toLowerCase();
-      const filtered = patients.filter(p => {
-        if (!term) return true;
-        return (
-          String(p.name || "").toLowerCase().includes(term) ||
-          String(p.phone || "").toLowerCase().includes(term) ||
-          String(p.specialty || "").toLowerCase().includes(term)
-        );
+    // ========== التنقل بين التبويبات ==========
+    document.querySelectorAll(".tab-btn[data-tab]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn[data-tab]").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".tab-section").forEach(s => s.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(btn.dataset.tab).classList.add("active");
+        if (btn.dataset.tab === "tabReports") renderReports();
       });
+    });
 
-      updateStats(patients);
+    // ========== الصلاحيات (Roles) ==========
+    const roleSelect = document.getElementById("roleSelect");
+    const roleNotice = document.getElementById("roleNotice");
 
-      if (!filtered.length) {
-        patientsListEl.innerHTML = `<p class="meta">لا توجد سجلات مطابقة حالياً.</p>`;
+    function applyPermissions() {
+      currentRole = roleSelect.value;
+      const notices = {
+        admin: "صلاحية المدير: تحكم كامل في المرضى، التشخيص، الجلسات، الاشتراكات، المخزون، والتقارير.",
+        doctor: "صلاحية الطبيب: تسجيل التشخيص والبرنامج العلاجي والأدوية والجلسات واستعراض التقارير.",
+        reception: "صلاحية الريسبشن: تسجيل المرضى والحجوزات والجلسات والاشتراكات وإضافة ملاحظات (حقول التشخيص والعلاج مقفلة لحماية بيانات الطبيب).",
+        nursing: "صلاحية التمريض: متابعة وصرف العلاج المقرر وتحديث حالة الجلسات المنفذة.",
+        intern: "صلاحية طبيب الامتياز: استعراض الحالات والتقارير فقط بدون تعديل البيانات.",
+        patient: "بوابة المريض: يمكنك حجز موعد أونلاين واستعراض كارت المتابعة وجدول الجلسات والاشتراكات."
+      };
+      roleNotice.textContent = notices[currentRole];
+
+      const isReadOnly = currentRole === "intern" || currentRole === "patient";
+      document.getElementById("patientFormPanel").style.display = isReadOnly ? "none" : "block";
+      document.getElementById("sessionFormPanel").style.display = (isReadOnly || currentRole === "nursing") ? "none" : "block";
+      document.getElementById("subFormPanel").style.display = (isReadOnly || currentRole === "nursing") ? "none" : "block";
+      document.getElementById("invFormPanel").style.display = (currentRole === "admin" || currentRole === "doctor") ? "block" : "none";
+
+      // منع الريسبشن من تعديل العلاج والتشخيص المكتوب من الطبيب
+      const lockMedical = currentRole === "reception" || currentRole === "nursing";
+      ["patDiagnosis", "patTreatment", "patMedsCost", "patSessionsPlan"].forEach(id => {
+        document.getElementById(id).disabled = lockMedical;
+      });
+      // ملاحظات الريسبشن متاحة للريسبشن والإدارة والتمريض
+      document.getElementById("patReceptionNotes").disabled = false;
+
+      renderAll();
+    }
+    roleSelect.addEventListener("change", applyPermissions);
+
+    // ========== حفظ محلي + مزامنة سحابية ==========
+    async function saveRecord(type, item) {
+      const idx = state[type].findIndex(x => x.id === item.id);
+      if (idx >= 0) state[type][idx] = item;
+      else state[type].unshift(item);
+
+      localStorage.setItem(STORE_KEYS[type], JSON.stringify(state[type]));
+      renderAll();
+
+      try {
+        syncStatusEl.textContent = "جاري المزامنة...";
+        await setDoc(doc(cols[type], item.id), item, { merge: true });
+        syncStatusEl.textContent = "متصل ومزامن سحابياً (Firestore)";
+      } catch (e) {
+        syncStatusEl.textContent = "محفوظ أوفلاين (سيتم الرفع عند توفر الإنترنت)";
+      }
+    }
+
+    async function deleteRecord(type, id) {
+      state[type] = state[type].filter(x => x.id !== id);
+      localStorage.setItem(STORE_KEYS[type], JSON.stringify(state[type]));
+      renderAll();
+      try { await deleteDoc(doc(cols[type], id)); } catch (e) {}
+    }
+
+    // الاستماع الحي من Firestore
+    Object.keys(cols).forEach(type => {
+      onSnapshot(cols[type], snap => {
+        state[type] = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+          .sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
+        localStorage.setItem(STORE_KEYS[type], JSON.stringify(state[type]));
+        syncStatusEl.textContent = "متصل ومزامن سحابياً (Firestore)";
+        renderAll();
+      }, () => {
+        syncStatusEl.textContent = "وضع أوفلاين (يعمل بدون إنترنت)";
+      });
+    });
+
+    function esc(s) {
+      return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function waUrl(phone, msg) {
+      const clean = String(phone || "").replace(/\D/g, "");
+      const intl = clean.startsWith("0") ? "20" + clean.slice(1) : clean;
+      return `https://wa.me/${intl}?text=${encodeURIComponent(msg)}`;
+    }
+
+    // ========== 1. إدارة المرضى والكشوفات ==========
+    const patientForm = document.getElementById("patientForm");
+    patientForm.addEventListener("submit", async e => {
+      e.preventDefault();
+      const id = document.getElementById("patId").value || ("pat_" + Date.now());
+      const existing = state.patients.find(p => p.id === id) || {};
+
+      // تحديد التوجيه التلقائي عند الضغط على Submit
+      let stage = document.getElementById("patStage").value;
+      if (currentRole === "reception" && !existing.id) stage = "موجّه للطبيب للكشف";
+      if (currentRole === "doctor") stage = "تم الكشف — موجّه للريسبشن/التمريض";
+
+      const item = {
+        id,
+        name: document.getElementById("patName").value.trim(),
+        phone: document.getElementById("patPhone").value.trim(),
+        address: document.getElementById("patAddress").value.trim(),
+        age: document.getElementById("patAge").value,
+        job: document.getElementById("patJob").value.trim(),
+        branch: document.getElementById("patBranch").value,
+        type: document.getElementById("patType").value,
+        doctor: document.getElementById("patDoctor").value.trim(),
+        examFee: Number(document.getElementById("patExamFee").value || 0),
+        stage,
+        history: document.getElementById("patHistory").value.trim(),
+        diagnosis: currentRole === "reception" ? (existing.diagnosis || "") : document.getElementById("patDiagnosis").value.trim(),
+        medsCost: currentRole === "reception" ? (existing.medsCost || 0) : Number(document.getElementById("patMedsCost").value || 0),
+        sessionsPlan: currentRole === "reception" ? (existing.sessionsPlan || "") : document.getElementById("patSessionsPlan").value.trim(),
+        treatment: currentRole === "reception" ? (existing.treatment || "") : document.getElementById("patTreatment").value.trim(),
+        receptionNotes: document.getElementById("patReceptionNotes").value.trim(),
+        updatedAt: new Date().toISOString()
+      };
+
+      await saveRecord("patients", item);
+      patientForm.reset();
+      document.getElementById("patId").value = "";
+      document.getElementById("cancelPatEdit").style.display = "none";
+    });
+
+    document.getElementById("cancelPatEdit").onclick = () => {
+      patientForm.reset();
+      document.getElementById("patId").value = "";
+      document.getElementById("cancelPatEdit").style.display = "none";
+    };
+
+    document.getElementById("patSearch").addEventListener("input", renderPatients);
+
+    function renderPatients() {
+      const term = (document.getElementById("patSearch").value || "").trim().toLowerCase();
+      const list = state.patients.filter(p =>
+        !term ||
+        (p.name || "").toLowerCase().includes(term) ||
+        (p.phone || "").includes(term) ||
+        (p.branch || "").toLowerCase().includes(term)
+      );
+
+      // تحديث قائمة الإكمال التلقائي للمرضى في باقي الأقسام
+      document.getElementById("patientsDatalist").innerHTML = state.patients
+        .map(p => `<option value="${esc(p.name)}">`).join("");
+
+      const container = document.getElementById("patientsList");
+      if (!list.length) {
+        container.innerHTML = `<p class="meta">لا توجد ملفات مرضى مسجلة بعد.</p>`;
         return;
       }
 
-      patientsListEl.innerHTML = filtered.map(p => {
-        const canEdit = currentRole !== "patient";
-        const canDelete = currentRole === "admin" || currentRole === "doctor";
+      container.innerHTML = list.map(p => {
+        const patSessions = state.sessions.filter(s => s.patientName === p.name);
+        const patSubs = state.subs.filter(s => s.patientName === p.name);
+        const msg = `مرحباً ${p.name}، كارت متابعة عيادة RAM Care (${p.branch}):\nالتخصص: ${p.type}\nالطبيب: ${p.doctor}\nالتشخيص: ${p.diagnosis || "-"}\nالبرنامج العلاجي: ${p.treatment || "-"}`;
+
         return `
-          <article class="patient-card">
-            <div class="patient-top">
-              <h3 class="patient-name">${escapeHtml(p.name)}</h3>
-              <span class="tag">${escapeHtml(p.specialty || "عام")}</span>
+          <article class="item-card">
+            <div class="card-top">
+              <h3 class="card-title">${esc(p.name)} (${esc(p.age || "-")} سنة)</h3>
+              <span class="tag">${esc(p.type)}</span>
             </div>
-            <div class="meta">الهاتف: ${escapeHtml(p.phone || "-")}</div>
-            <div class="meta">الاشتراك: <strong>${escapeHtml(p.subscriptionStatus || "نشط")}</strong> | المتبقي: <strong>${Number(p.sessionsRemaining ?? 0)}</strong></div>
-            <div class="meta">الموعد القادم: ${escapeHtml(p.nextVisit || "غير محدد")}</div>
-            <div class="plan-box">${escapeHtml(p.carePlan || "لا توجد تفاصيل خطة مسجلة بعد.")}</div>
-            <div class="card-actions">
-              <a href="${formatWhatsAppLink(p)}" target="_blank" rel="noopener">
-                <button type="button" class="success">واتساب</button>
-              </a>
-              ${canEdit ? `<button type="button" class="secondary" data-edit="${p.id}">تعديل</button>` : ""}
-              ${canDelete ? `<button type="button" class="danger" data-del="${p.id}">حذف</button>` : ""}
+            <div class="meta">الهاتف: ${esc(p.phone)} | الفرع: <strong>${esc(p.branch)}</strong></div>
+            <div class="meta">الطبيب: ${esc(p.doctor)} | العنوان: ${esc(p.address || "-")} | الوظيفة: ${esc(p.job || "-")}</div>
+            <div class="meta">الحالة: <span class="tag ok">${esc(p.stage)}</span></div>
+            <div class="meta">الكشف: ${Number(p.examFee || 0)} ج.م | الأدوية: ${Number(p.medsCost || 0)} ج.م</div>
+            <div class="box-detail"><strong>التاريخ المرضي:</strong> ${esc(p.history || "لا يوجد")}
+<strong>التشخيص:</strong> ${esc(p.diagnosis || "في انتظار كشف الطبيب")}
+<strong>البرنامج العلاجي والأدوية:</strong> ${esc(p.treatment || "-")}
+<strong>الجلسات المقررة:</strong> ${esc(p.sessionsPlan || "-")}
+<strong>ملاحظات الريسبشن/التمريض:</strong> ${esc(p.receptionNotes || "-")}</div>
+            <div class="meta">ملخص النشاط: <strong>${patSessions.length}</strong> جلسات مسجلة | <strong>${patSubs.length}</strong> اشتراكات</div>
+            <div class="card-actions no-print">
+              <a href="${waUrl(p.phone, msg)}" target="_blank"><button type="button" class="success sm">واتساب</button></a>
+              ${(currentRole !== "intern" && currentRole !== "patient") ? `<button type="button" class="secondary sm" data-edit-pat="${p.id}">تعديل / استكمال</button>` : ""}
+              ${currentRole === "nursing" ? `<button type="button" class="warning sm" data-dispense-pat="${p.id}">تم صرف العلاج</button>` : ""}
+              ${currentRole === "admin" ? `<button type="button" class="danger sm" data-del-pat="${p.id}">حذف</button>` : ""}
             </div>
           </article>
         `;
       }).join("");
 
-      patientsListEl.querySelectorAll("[data-edit]").forEach(btn => {
-        btn.addEventListener("click", () => startEdit(btn.getAttribute("data-edit")));
+      container.querySelectorAll("[data-edit-pat]").forEach(btn => {
+        btn.onclick = () => {
+          const p = state.patients.find(x => x.id === btn.dataset.editPat);
+          if (!p) return;
+          document.getElementById("patId").value = p.id;
+          document.getElementById("patName").value = p.name || "";
+          document.getElementById("patPhone").value = p.phone || "";
+          document.getElementById("patAddress").value = p.address || "";
+          document.getElementById("patAge").value = p.age || "";
+          document.getElementById("patJob").value = p.job || "";
+          document.getElementById("patBranch").value = p.branch || "الفرع الرئيسي";
+          document.getElementById("patType").value = p.type || "تغذية علاجية";
+          document.getElementById("patDoctor").value = p.doctor || "";
+          document.getElementById("patExamFee").value = p.examFee || 0;
+          document.getElementById("patStage").value = p.stage || "موجّه للطبيب للكشف";
+          document.getElementById("patHistory").value = p.history || "";
+          document.getElementById("patDiagnosis").value = p.diagnosis || "";
+          document.getElementById("patMedsCost").value = p.medsCost || 0;
+          document.getElementById("patSessionsPlan").value = p.sessionsPlan || "";
+          document.getElementById("patTreatment").value = p.treatment || "";
+          document.getElementById("patReceptionNotes").value = p.receptionNotes || "";
+          document.getElementById("cancelPatEdit").style.display = "inline-block";
+          document.getElementById("patientFormPanel").scrollIntoView({ behavior: "smooth" });
+        };
       });
 
-      patientsListEl.querySelectorAll("[data-del]").forEach(btn => {
-        btn.addEventListener("click", () => removePatient(btn.getAttribute("data-del")));
+      container.querySelectorAll("[data-dispense-pat]").forEach(btn => {
+        btn.onclick = async () => {
+          const p = state.patients.find(x => x.id === btn.dataset.dispensePat);
+          if (!p) return;
+          p.stage = "تم صرف العلاج وجدولة الجلسات";
+          p.updatedAt = new Date().toISOString();
+          await saveRecord("patients", p);
+        };
+      });
+
+      container.querySelectorAll("[data-del-pat]").forEach(btn => {
+        btn.onclick = () => deleteRecord("patients", btn.dataset.delPat);
       });
     }
 
-    function escapeHtml(str) {
-      return String(str)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-    }
-
-    function startEdit(id) {
-      const item = patients.find(p => p.id === id);
-      if (!item) return;
-      editIdEl.value = item.id;
-      document.getElementById("patientName").value = item.name || "";
-      document.getElementById("patientPhone").value = item.phone || "";
-      document.getElementById("specialty").value = item.specialty || "تغذية علاجية";
-      document.getElementById("subscriptionStatus").value = item.subscriptionStatus || "نشط";
-      document.getElementById("sessionsRemaining").value = item.sessionsRemaining ?? 0;
-      document.getElementById("nextVisit").value = item.nextVisit || "";
-      document.getElementById("carePlan").value = item.carePlan || "";
-      cancelEditBtnEl.style.display = "inline-block";
-      formPanelEl.scrollIntoView({ behavior: "smooth" });
-    }
-
-    cancelEditBtnEl.addEventListener("click", () => {
-      patientFormEl.reset();
-      editIdEl.value = "";
-      cancelEditBtnEl.style.display = "none";
-    });
-
-    patientFormEl.addEventListener("submit", async (e) => {
+    // ========== 2. الحجز أونلاين والمواعيد ==========
+    document.getElementById("bookingForm").addEventListener("submit", async e => {
       e.preventDefault();
-      const id = editIdEl.value || ("pat_" + Date.now());
-      const payload = {
-        id,
-        name: document.getElementById("patientName").value.trim(),
-        phone: document.getElementById("patientPhone").value.trim(),
-        specialty: document.getElementById("specialty").value,
-        subscriptionStatus: document.getElementById("subscriptionStatus").value,
-        sessionsRemaining: Number(document.getElementById("sessionsRemaining").value || 0),
-        nextVisit: document.getElementById("nextVisit").value,
-        carePlan: document.getElementById("carePlan").value.trim(),
+      const date = document.getElementById("bkDate").value;
+      const time = document.getElementById("bkTime").value;
+      const branch = document.getElementById("bkBranch").value;
+
+      // منع تضارب نفس الموعد في نفس الفرع
+      const conflict = state.bookings.find(b => b.date === date && b.time === time && b.branch === branch && b.status !== "ملغي");
+      if (conflict) {
+        alert("هذا الموعد محجوز مسبقاً في نفس الفرع، يرجى اختيار موعد آخر.");
+        return;
+      }
+
+      const item = {
+        id: "bk_" + Date.now(),
+        name: document.getElementById("bkName").value.trim(),
+        phone: document.getElementById("bkPhone").value.trim(),
+        branch,
+        visitType: document.getElementById("bkVisitType").value,
+        date,
+        time,
+        status: currentRole === "patient" ? "في انتظار تأكيد الريسبشن" : "مؤكد",
+        arrived: false,
         updatedAt: new Date().toISOString()
       };
-
-      // تحديث محلي فوري
-      const idx = patients.findIndex(p => p.id === id);
-      if (idx >= 0) patients[idx] = payload;
-      else patients.unshift(payload);
-      localStorage.setItem(LOCAL_KEY, JSON.stringify(patients));
-      render();
-
-      patientFormEl.reset();
-      editIdEl.value = "";
-      cancelEditBtnEl.style.display = "none";
-
-      // حفظ ومزامنة في Firestore
-      try {
-        syncStatusEl.textContent = "جاري الحفظ سحابياً...";
-        await setDoc(doc(patientsCol, id), payload, { merge: true });
-        syncStatusEl.textContent = "متصل ومزامن سحابياً (Firestore)";
-      } catch (err) {
-        console.error(err);
-        syncStatusEl.textContent = "محفوظ محلياً (سيتم المزامنة عند توفر الاتصال)";
-      }
+      await saveRecord("bookings", item);
+      e.target.reset();
     });
 
-    async function removePatient(id) {
-      patients = patients.filter(p => p.id !== id);
-      localStorage.setItem(LOCAL_KEY, JSON.stringify(patients));
-      render();
-      try {
-        await deleteDoc(doc(patientsCol, id));
-      } catch (err) {
-        console.error(err);
+    function renderBookings() {
+      const container = document.getElementById("bookingsList");
+      if (!state.bookings.length) {
+        container.innerHTML = `<p class="meta">لا توجد حجوزات مسجلة حالياً.</p>`;
+        return;
       }
+      container.innerHTML = state.bookings.map(b => {
+        const msg = `مرحباً ${b.name}، تذكير بموعدك في عيادة RAM Care (${b.branch}) يوم ${b.date} الساعة ${b.time} (${b.visitType}). نرحب بكم دائماً.`;
+        return `
+          <article class="item-card">
+            <div class="card-top">
+              <h3 class="card-title">${esc(b.name)}</h3>
+              <span class="tag ${b.arrived ? "ok" : "warn"}">${b.arrived ? "حضر العيادة" : esc(b.status)}</span>
+            </div>
+            <div class="meta">الهاتف: ${esc(b.phone)} | الفرع: <strong>${esc(b.branch)}</strong></div>
+            <div class="meta">الموعد: <strong>${esc(b.date)} — ${esc(b.time)}</strong> (${esc(b.visitType)})</div>
+            <div class="card-actions no-print">
+              <a href="${waUrl(b.phone, msg)}" target="_blank"><button type="button" class="success sm">تذكير / ترحيب واتساب</button></a>
+              ${(currentRole !== "patient" && currentRole !== "intern") ? `
+                <button type="button" class="secondary sm" data-confirm-bk="${b.id}">تأكيد الموعد</button>
+                <button type="button" class="warning sm" data-arrive-bk="${b.id}">تسجيل حضور (Finish)</button>
+                <button type="button" class="danger sm" data-del-bk="${b.id}">إلغاء</button>
+              ` : ""}
+            </div>
+          </article>
+        `;
+      }).join("");
+
+      container.querySelectorAll("[data-confirm-bk]").forEach(btn => {
+        btn.onclick = async () => {
+          const b = state.bookings.find(x => x.id === btn.dataset.confirmBk);
+          if (!b) return;
+          b.status = "مؤكد";
+          b.updatedAt = new Date().toISOString();
+          await saveRecord("bookings", b);
+        };
+      });
+
+      container.querySelectorAll("[data-arrive-bk]").forEach(btn => {
+        btn.onclick = async () => {
+          const b = state.bookings.find(x => x.id === btn.dataset.arriveBk);
+          if (!b) return;
+          b.arrived = true;
+          b.status = "تم الدخول للطبيب";
+          b.updatedAt = new Date().toISOString();
+          await saveRecord("bookings", b);
+        };
+      });
+
+      container.querySelectorAll("[data-del-bk]").forEach(btn => {
+        btn.onclick = () => deleteRecord("bookings", btn.dataset.delBk);
+      });
     }
 
-    searchInputEl.addEventListener("input", render);
+    // ========== 3. الجلسات ونسبة الدكتور ==========
+    document.getElementById("sessionForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const price = Number(document.getElementById("sesPrice").value || 0);
+      const percent = Number(document.getElementById("sesDocPercent").value || 0);
+      const item = {
+        id: "ses_" + Date.now(),
+        patientName: document.getElementById("sesPatientName").value.trim(),
+        type: document.getElementById("sesType").value.trim(),
+        price,
+        doctor: document.getElementById("sesDoctor").value.trim(),
+        docPercent: percent,
+        docShare: Math.round((price * percent) / 100),
+        date: document.getElementById("sesDate").value || new Date().toISOString().slice(0, 10),
+        status: document.getElementById("sesStatus").value,
+        updatedAt: new Date().toISOString()
+      };
+      await saveRecord("sessions", item);
+      e.target.reset();
+    });
 
-    // الاستماع اللحظي لتحديثات Firestore من أي جهاز
-    const q = query(patientsCol, orderBy("updatedAt", "desc"));
-    onSnapshot(
-      q,
-      (snapshot) => {
-        patients = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-        localStorage.setItem(LOCAL_KEY, JSON.stringify(patients));
-        syncStatusEl.textContent = "متصل ومزامن سحابياً (Firestore)";
-        render();
-      },
-      (error) => {
-        console.error(error);
-        syncStatusEl.textContent = "وضع محلي احتياطي";
-        render();
+    function renderSessions() {
+      const container = document.getElementById("sessionsList");
+      if (!state.sessions.length) {
+        container.innerHTML = `<p class="meta">لا توجد جلسات مسجلة بعد.</p>`;
+        return;
       }
-    );
+      container.innerHTML = state.sessions.map(s => `
+        <article class="item-card">
+          <div class="card-top">
+            <h3 class="card-title">${esc(s.patientName)}</h3>
+            <span class="tag ${s.status === "تمت" ? "ok" : "warn"}">${esc(s.status)}</span>
+          </div>
+          <div class="meta">نوع الجلسة: <strong>${esc(s.type)}</strong> | التاريخ: ${esc(s.date)}</div>
+          <div class="meta">القيمة: <strong>${s.price} ج.م</strong> | الدكتور: ${esc(s.doctor)} (${s.docPercent}% = <strong>${s.docShare} ج.م</strong>)</div>
+          <div class="card-actions no-print">
+            ${(currentRole !== "patient" && currentRole !== "intern") ? `
+              <button type="button" class="success sm" data-toggle-ses="${s.id}">${s.status === "تمت" ? "إعادة لغير منفذة" : "تأكيد تنفيذ الجلسة"}</button>
+            ` : ""}
+            ${currentRole === "admin" ? `<button type="button" class="danger sm" data-del-ses="${s.id}">حذف</button>` : ""}
+          </div>
+        </article>
+      `).join("");
 
-    render();
+      container.querySelectorAll("[data-toggle-ses]").forEach(btn => {
+        btn.onclick = async () => {
+          const s = state.sessions.find(x => x.id === btn.dataset.toggleSes);
+          if (!s) return;
+          s.status = s.status === "تمت" ? "لم تتم بعد" : "تمت";
+          s.updatedAt = new Date().toISOString();
+          await saveRecord("sessions", s);
+        };
+      });
+
+      container.querySelectorAll("[data-del-ses]").forEach(btn => {
+        btn.onclick = () => deleteRecord("sessions", btn.dataset.delSes);
+      });
+    }
+
+    // ========== 4. الاشتراكات وجدول الجلسات والتنبيهات ==========
+    document.getElementById("subForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const count = Number(document.getElementById("subCount").value || 1);
+      const total = Number(document.getElementById("subTotal").value || 0);
+      const paid = Number(document.getElementById("subPaid").value || 0);
+      const staff = document.getElementById("subStaff").value.trim();
+      const percent = Number(document.getElementById("subStaffPercent").value || 0);
+
+      const slots = Array.from({ length: count }, (_, i) => ({
+        num: i + 1,
+        done: false,
+        date: "",
+        staff,
+        share: Math.round(((total / count) * percent) / 100)
+      }));
+
+      const item = {
+        id: "sub_" + Date.now(),
+        patientName: document.getElementById("subPatientName").value.trim(),
+        type: document.getElementById("subType").value.trim(),
+        count,
+        total,
+        paid,
+        remaining: Math.max(0, total - paid),
+        staff,
+        staffPercent: percent,
+        slots,
+        updatedAt: new Date().toISOString()
+      };
+      await saveRecord("subs", item);
+      e.target.reset();
+    });
+
+    function renderSubs() {
+      const container = document.getElementById("subsList");
+      if (!state.subs.length) {
+        container.innerHTML = `<p class="meta">لا توجد اشتراكات مسجلة بعد.</p>`;
+        return;
+      }
+      container.innerHTML = state.subs.map(sub => {
+        const doneCount = (sub.slots || []).filter(x => x.done).length;
+        const leftCount = sub.count - doneCount;
+        const nearEnd = leftCount <= 2 && leftCount > 0;
+        const finished = leftCount === 0;
+        const hasDebt = Number(sub.remaining || 0) > 0;
+
+        return `
+          <article class="item-card">
+            <div class="card-top">
+              <h3 class="card-title">${esc(sub.patientName)} — ${esc(sub.type)}</h3>
+              <span class="tag ${finished ? "danger" : nearEnd ? "warn" : "ok"}">
+                ${finished ? "انتهى الاشتراك" : nearEnd ? "قارب على الانتهاء" : "نشط"}
+              </span>
+            </div>
+            <div class="meta">الإجمالي: <strong>${sub.total} ج.م</strong> | المدفوع: <strong>${sub.paid} ج.م</strong> | المتبقي: <strong>${sub.remaining} ج.م</strong></div>
+            <div class="meta">الجلسات المنفذة: <strong>${doneCount} من ${sub.count}</strong> | المسؤول: ${esc(sub.staff)} (${sub.staffPercent}%)</div>
+            ${hasDebt ? `<div class="tag danger" style="width:fit-content;">تنبيه: يوجد مبلغ متبقي على الاشتراك (${sub.remaining} ج.م)</div>` : ""}
+            ${nearEnd ? `<div class="tag warn" style="width:fit-content;">تنبيه: متبقي ${leftCount} جلسة فقط على انتهاء الاشتراك</div>` : ""}
+
+            <div class="sessions-grid">
+              ${(sub.slots || []).map((sl, idx) => `
+                <div class="session-slot ${sl.done ? "done" : ""}">
+                  <div><strong>جلسة ${sl.num}</strong>: ${sl.done ? "تمت" : "لم تتم"}</div>
+                  <div>التاريخ: ${sl.date || "-"}</div>
+                  <div>${esc(sl.staff)} (${sl.share} ج)</div>
+                  ${(currentRole !== "patient" && currentRole !== "intern") ? `
+                    <button type="button" class="secondary sm no-print" style="margin-top:4px; width:100%;" data-sub-slot="${sub.id}:${idx}">
+                      ${sl.done ? "إلغاء" : "تسجيل تنفيذ"}
+                    </button>
+                  ` : ""}
+                </div>
+              `).join("")}
+            </div>
+
+            <div class="card-actions no-print">
+              ${(hasDebt && currentRole !== "patient" && currentRole !== "intern") ? `<button type="button" class="success sm" data-pay-sub="${sub.id}">سداد المتبقي</button>` : ""}
+              ${currentRole === "admin" ? `<button type="button" class="danger sm" data-del-sub="${sub.id}">حذف الاشتراك</button>` : ""}
+            </div>
+          </article>
+        `;
+      }).join("");
+
+      container.querySelectorAll("[data-sub-slot]").forEach(btn => {
+        btn.onclick = async () => {
+          const [subId, idxStr] = btn.dataset.subSlot.split(":");
+          const sub = state.subs.find(x => x.id === subId);
+          if (!sub) return;
+          const idx = Number(idxStr);
+          sub.slots[idx].done = !sub.slots[idx].done;
+          sub.slots[idx].date = sub.slots[idx].done ? new Date().toISOString().slice(0, 10) : "";
+          sub.updatedAt = new Date().toISOString();
+          await saveRecord("subs", sub);
+        };
+      });
+
+      container.querySelectorAll("[data-pay-sub]").forEach(btn => {
+        btn.onclick = async () => {
+          const sub = state.subs.find(x => x.id === btn.dataset.paySub);
+          if (!sub) return;
+          sub.paid = sub.total;
+          sub.remaining = 0;
+          sub.updatedAt = new Date().toISOString();
+          await saveRecord("subs", sub);
+        };
+      });
+
+      container.querySelectorAll("[data-del-sub]").forEach(btn => {
+        btn.onclick = () => deleteRecord("subs", btn.dataset.delSub);
+      });
+    }
+
+    // ========== 5. الصيدلية والمستهلكات والأجهزة والتسعير ==========
+    document.getElementById("invForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const item = {
+        id: "inv_" + Date.now(),
+        category: document.getElementById("invCategory").value,
+        name: document.getElementById("invName").value.trim(),
+        price: Number(document.getElementById("invPrice").value || 0),
+        qty: Number(document.getElementById("invQty").value || 0),
+        updatedAt: new Date().toISOString()
+      };
+      await saveRecord("inventory", item);
+      e.target.reset();
+    });
+
+    function renderInventory() {
+      const container = document.getElementById("inventoryList");
+      if (!state.inventory.length) {
+        container.innerHTML = `<p class="meta">لا توجد أدوية أو أجهزة مضافة في القائمة بعد.</p>`;
+        return;
+      }
+      container.innerHTML = state.inventory.map(item => `
+        <article class="item-card">
+          <div class="card-top">
+            <h3 class="card-title">${esc(item.name)}</h3>
+            <span class="tag">${esc(item.category)}</span>
+          </div>
+          <div class="meta">القيمة السعرية: <strong>${item.price} ج.م</strong></div>
+          <div class="meta">الكمية / العدد المتاح: <strong>${item.qty}</strong></div>
+          <div class="card-actions no-print">
+            ${(currentRole === "admin" || currentRole === "doctor" || currentRole === "nursing") ? `
+              <button type="button" class="secondary sm" data-use-inv="${item.id}">صرف / استخدام (-1)</button>
+            ` : ""}
+            ${(currentRole === "admin" || currentRole === "doctor") ? `
+              <button type="button" class="danger sm" data-del-inv="${item.id}">حذف</button>
+            ` : ""}
+          </div>
+        </article>
+      `).join("");
+
+      container.querySelectorAll("[data-use-inv]").forEach(btn => {
+        btn.onclick = async () => {
+          const item = state.inventory.find(x => x.id === btn.dataset.useInv);
+          if (!item || item.qty <= 0) return;
+          item.qty -= 1;
+          item.updatedAt = new Date().toISOString();
+          await saveRecord("inventory", item);
+        };
+      });
+
+      container.querySelectorAll("[data-del-inv]").forEach(btn => {
+        btn.onclick = () => deleteRecord("inventory", btn.dataset.delInv);
+      });
+    }
+
+    // ========== 6. التقارير والإحصائيات والتصدير والاستيراد ==========
+    ["repPeriod", "repDoctorFilter", "repPatientFilter"].forEach(id => {
+      document.getElementById(id).addEventListener("input", renderReports);
+    });
+
+    function withinPeriod(isoDate, period) {
+      if (period === "all" || !isoDate) return true;
+      const d = new Date(isoDate);
+      const diffDays = (Date.now() - d.getTime()) / (1000 * 60 * 60 * 24);
+      if (period === "daily") return diffDays <= 1;
+      if (period === "weekly") return diffDays <= 7;
+      if (period === "monthly") return diffDays <= 30;
+      return true;
+    }
+
+    function renderReports() {
+      const period = document.getElementById("repPeriod").value;
+      const docFilter = (document.getElementById("repDoctorFilter").value || "").trim().toLowerCase();
+      const patFilter = (document.getElementById("repPatientFilter").value || "").trim().toLowerCase();
+
+      const fPatients = state.patients.filter(p =>
+        withinPeriod(p.updatedAt, period) &&
+        (!patFilter || (p.name || "").toLowerCase().includes(patFilter))
+      );
+
+      const fSessions = state.sessions.filter(s =>
+        withinPeriod(s.date || s.updatedAt, period) &&
+        (!docFilter || (s.doctor || "").toLowerCase().includes(docFilter)) &&
+        (!patFilter || (s.patientName || "").toLowerCase().includes(patFilter))
+      );
+
+      const fSubs = state.subs.filter(s =>
+        withinPeriod(s.updatedAt, period) &&
+        (!docFilter || (s.staff || "").toLowerCase().includes(docFilter)) &&
+        (!patFilter || (s.patientName || "").toLowerCase().includes(patFilter))
+      );
+
+      const nutritionCount = fPatients.filter(p => p.type === "تغذية علاجية").length;
+      const physioCount = fPatients.filter(p => p.type === "علاج طبيعي").length;
+
+      const examsIncome = fPatients.reduce((sum, p) => sum + Number(p.examFee || 0) + Number(p.medsCost || 0), 0);
+      const sessionsIncome = fSessions.filter(s => s.status === "تمت").reduce((sum, s) => sum + Number(s.price || 0), 0);
+      const subsIncome = fSubs.reduce((sum, s) => sum + Number(s.paid || 0), 0);
+
+      document.getElementById("reportSummaryBox").textContent =
+        `ملخص التقرير (${period === "all" ? "شامل" : period}):\n` +
+        `• عدد المرضى في التقرير: ${fPatients.length} (تغذية علاجية: ${nutritionCount} | علاج طبيعي: ${physioCount})\n` +
+        `• عدد الجلسات: ${fSessions.length} | عدد الاشتراكات: ${fSubs.length}\n` +
+        `• إجمالي المدفوعات المحصلة: ${examsIncome + sessionsIncome + subsIncome} ج.م (كشوفات وأدوية: ${examsIncome} ج | جلسات منفذة: ${sessionsIncome} ج | مدفوعات اشتراكات: ${subsIncome} ج)`;
+
+      // تجميع نسب الأطباء
+      const docMap = {};
+      fSessions.forEach(s => {
+        const name = s.doctor || "غير محدد";
+        if (!docMap[name]) docMap[name] = { count: 0, total: 0, share: 0 };
+        docMap[name].count += 1;
+        docMap[name].total += Number(s.price || 0);
+        docMap[name].share += Number(s.docShare || 0);
+      });
+
+      fSubs.forEach(sub => {
+        const name = sub.staff || "غير محدد";
+        if (!docMap[name]) docMap[name] = { count: 0, total: 0, share: 0 };
+        const doneSlots = (sub.slots || []).filter(sl => sl.done);
+        docMap[name].count += doneSlots.length;
+        docMap[name].total += doneSlots.length * (sub.total / Math.max(1, sub.count));
+        docMap[name].share += doneSlots.reduce((sum, sl) => sum + Number(sl.share || 0), 0);
+      });
+
+      const tbody = document.getElementById("doctorsReportBody");
+      const entries = Object.entries(docMap);
+      tbody.innerHTML = entries.length ? entries.map(([name, info]) => `
+        <tr>
+          <td>${esc(name)}</td>
+          <td>${info.count}</td>
+          <td>${Math.round(info.total)} ج.م</td>
+          <td><strong>${Math.round(info.share)} ج.م</strong></td>
+        </tr>
+      `).join("") : `<tr><td colspan="4">لا توجد بيانات جلسات أو اشتراكات في هذه الفترة.</td></tr>`;
+    }
+
+    // تصدير Excel (CSV)
+    document.getElementById("exportExcelBtn").onclick = () => {
+      const rows = [
+        ["الاسم", "الهاتف", "الفرع", "التخصص", "الطبيب", "التشخيص", "قيمة الكشف", "الأدوية", "ملاحظات"],
+        ...state.patients.map(p => [p.name, p.phone, p.branch, p.type, p.doctor, p.diagnosis, p.examFee, p.medsCost, p.receptionNotes])
+      ];
+      const csv = "\uFEFF" + rows.map(r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `RAM_Care_Report_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+    };
+
+    // تصدير واستيراد نسخة احتياطية كاملة (JSON)
+    document.getElementById("backupJsonBtn").onclick = () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `RAM_Care_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+    };
+
+    document.getElementById("importJsonInput").onchange = async e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const text = await file.text();
+      const imported = JSON.parse(text);
+      for (const type of Object.keys(cols)) {
+        if (Array.isArray(imported[type])) {
+          for (const item of imported[type]) {
+            await saveRecord(type, item);
+          }
+        }
+      }
+      alert("تم استيراد البيانات ومزامنتها بنجاح!");
+    };
+
+    // ========== تحديث الإحصائيات والواجهة ==========
+    function renderAll() {
+      document.getElementById("statTotalPatients").textContent = state.patients.length;
+      document.getElementById("statPendingBookings").textContent = state.bookings.filter(b => !b.arrived).length;
+
+      const doneSes = state.sessions.filter(s => s.status === "تمت").length;
+      document.getElementById("statSessionsCount").textContent = `${doneSes} / ${state.sessions.length}`;
+
+      const activeSubs = state.subs.filter(sub => (sub.slots || []).some(sl => !sl.done)).length;
+      document.getElementById("statActiveSubs").textContent = activeSubs;
+
+      const rev =
+        state.patients.reduce((s, p) => s + Number(p.examFee || 0) + Number(p.medsCost || 0), 0) +
+        state.sessions.filter(x => x.status === "تمت").reduce((s, x) => s + Number(x.price || 0), 0) +
+        state.subs.reduce((s, x) => s + Number(x.paid || 0), 0);
+      document.getElementById("statTotalRevenue").textContent = rev;
+
+      renderPatients();
+      renderBookings();
+      renderSessions();
+      renderSubs();
+      renderInventory();
+      renderReports();
+    }
+
+    applyPermissions();
 
     if ("serviceWorker" in navigator) {
-      window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js").catch(() => {});
-      });
+      window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
     }
   </script>
 </body>
