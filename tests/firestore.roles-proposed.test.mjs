@@ -99,7 +99,7 @@ beforeEach(async () => {
 test("reception can work with contact data but not clinical or legacy combined records", async () => {
   const db = testEnv.authenticatedContext(TEST_UIDS.reception).firestore();
   await assertSucceeds(getDoc(doc(db, "ram_care_patient_contacts", "patient-1")));
-  await assertSucceeds(getDoc(doc(db, "ram_care_patient_reception_notes", "patient-1")));
+  await assertFails(getDoc(doc(db, "ram_care_patient_reception_notes", "patient-1")));
   await assertFails(getDoc(doc(db, "ram_care_patient_medical", "patient-1")));
   await assertFails(getDoc(doc(db, "ram_care_patient_treatment", "patient-1")));
   await assertFails(getDoc(doc(db, "ram_care_patients", "legacy-patient-1")));
@@ -137,7 +137,7 @@ test("nursing can read the treatment plan but not diagnosis/history, and cannot 
   await assertSucceeds(getDoc(doc(db, "ram_care_patient_contacts", "patient-1")));
   await assertFails(getDoc(doc(db, "ram_care_patient_medical", "patient-1")));
   await assertSucceeds(getDoc(doc(db, "ram_care_patient_treatment", "patient-1")));
-  await assertSucceeds(setDoc(doc(db, "ram_care_patient_reception_notes", "patient-1"), {
+  await assertFails(setDoc(doc(db, "ram_care_patient_reception_notes", "patient-1"), {
     notes: "synthetic nursing follow-up",
   }));
   await assertFails(updateDoc(doc(db, "ram_care_patient_medical", "patient-1"), {
