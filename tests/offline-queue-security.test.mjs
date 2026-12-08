@@ -6,6 +6,7 @@ import {
   isValidQueueOperation,
   parsePendingQueue,
   serializePendingQueue,
+  validateRecordPayload,
 } from "../offline-queue-security.js";
 
 const ADMIN_UID = "admin-test-uid";
@@ -66,6 +67,53 @@ test("legacy array migration is opt-in and binds all upgraded operations to the 
   assert.equal(parsePendingQueue(JSON.stringify([{ ...legacy[0], type: "not-a-collection" }]), ADMIN_UID, {
     allowLegacy: true
   }).ok, false);
+});
+
+test("canonical payload schemas reject unknown fields, malformed numbers, and nested data leaks", () => {
+  assert.equal(validateRecordPayload("patients", "p-1", {
+    id: "p-1", name: "Synthetic Patient", phone: "01000000000",
+    diagnosis: "test-only", examFee: 100, updatedAt: TIME
+  }), true);
+  assert.equal(validateRecordPayload("patients", "p-1", {
+    id: "p-1", name: "Synthetic Patient", phone: "01000000000",
+    diagnosis: "test-only", secretField: "must be rejected"
+  }), false);
+  assert.equal(validateRecordPayload("bookings", "b-1", {
+    id: "b-1", name: "Synthetic", phone: "01000000000", arrived: "yes"
+  }), false);
+  assert.equal(validateRecordPayload("sessions", "s-1", {
+    id: "s-1", price: -10
+  }), false);
+  assert.equal(validateRecordPayload("subs", "sub-1", {
+    id: "sub-1", count: 1, slots: [{ index: 1, done: false, date: "", diagnosis: "no" }]
+  }), false);
+  assert.equal(validateRecordPayload("inventory", "i-1", {
+    id: "i-1", price: 10, qty: 1, secretFinance: 100
+  }), false);
+  assert.throws(() => createQueueOperation(ADMIN_UID, "upsert", "patients", "p-1", {
+    id: "p-1", name: "Synthetic Patient", privateExtra: "reject"
+  }, TIME), /Invalid/);
+});
+
+test("all current application record shapes pass their matching payload schema", () => {
+  const records = [
+    ["patients", "p-1", { id: "p-1", name: "Patient", phone: "", address: "", age: "9", job: "",
+      branch: "Main", type: "Exam", doctor: "", examFee: 100, stage: "new", history: "",
+      diagnosis: "", medsCost: 0, sessionsPlan: "", treatment: "", receptionNotes: "", updatedAt: TIME }],
+    ["bookings", "b-1", { id: "b-1", name: "Patient", phone: "01000000000", branch: "Main",
+      visitType: "exam", date: "2026-12-09", time: "10:00", status: "مؤكد", arrived: false, updatedAt: TIME }],
+    ["sessions", "s-1", { id: "s-1", patientName: "Patient", type: "PT", price: 100, doctor: "Dr",
+      docPercent: 50, docShare: 50, date: "2026-12-09", status: "لم تتم بعد", updatedAt: TIME }],
+    ["subs", "sub-1", { id: "sub-1", patientName: "Patient", type: "PT", count: 2, total: 200,
+      paid: 100, remaining: 100, staff: "Staff", staffPercent: 50, staffShare: 100,
+      slots: [{ index: 1, done: false, date: "" }, { index: 2, done: true, date: "2026-12-09" }],
+      updatedAt: TIME }],
+    ["inventory", "i-1", { id: "i-1", category: "medical", name: "Bandage", price: 10, qty: 5, updatedAt: TIME }]
+  ];
+  for (const [type, id, item] of records) {
+    assert.equal(validateRecordPayload(type, id, item), true, type + " payload should pass");
+    assert.equal(isValidQueueOperation(createQueueOperation(ADMIN_UID, "upsert", type, id, item, TIME), ADMIN_UID), true);
+  }
 });
 
 test("missing queues are distinct from corrupted queues", () => {
