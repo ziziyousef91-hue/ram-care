@@ -22,6 +22,33 @@ function patientRecord(id, overrides = {}) {
     ...overrides,
   };
 }
+function bookingRecord(id, overrides = {}) {
+  return {
+    id, name: "Synthetic Patient", phone: "01000000000", branch: "Main",
+    visitType: "exam", date: "2026-12-09", time: "10:00", status: "مؤكد",
+    arrived: false, updatedAt: TIME, ...overrides,
+  };
+}
+function sessionRecord(id, overrides = {}) {
+  return {
+    id, patientName: "Synthetic Patient", type: "PT", price: 100, doctor: "Dr Test",
+    docPercent: 50, docShare: 50, date: "2026-12-09", status: "لم تتم بعد",
+    updatedAt: TIME, ...overrides,
+  };
+}
+function subscriptionRecord(id, overrides = {}) {
+  return {
+    id, patientName: "Synthetic Patient", type: "PT", count: 1, total: 100, paid: 50,
+    remaining: 50, staff: "Staff Test", staffPercent: 50, staffShare: 50,
+    slots: [{ index: 1, done: false, date: "" }], updatedAt: TIME, ...overrides,
+  };
+}
+function inventoryRecord(id, overrides = {}) {
+  return {
+    id, category: "medical", name: "Bandage", price: 10, qty: 5, updatedAt: TIME,
+    ...overrides,
+  };
+}
 
 test("user-scoped keys cannot collide across accounts or data domains", () => {
   assert.notEqual(getUserStorageKey(ADMIN_UID, "patients"), getUserStorageKey(OTHER_UID, "patients"));
@@ -83,7 +110,7 @@ test("legacy array migration is opt-in and binds all upgraded operations to the 
   }).ok, false);
 });
 
-test("canonical payload schemas reject unknown fields, malformed numbers, and nested data leaks", () => {
+test("canonical payload schemas reject unknown fields, malformed values, and nested data leaks", () => {
   assert.equal(validateRecordPayload("patients", "p-1", patientRecord("p-1", {
     diagnosis: "test-only", examFee: 100
   })), true);
@@ -91,19 +118,23 @@ test("canonical payload schemas reject unknown fields, malformed numbers, and ne
     diagnosis: "test-only", secretField: "must be rejected"
   })), false);
   assert.equal(validateRecordPayload("patients", "p-1", patientRecord("p-1", { age: "999" })), false);
-  assert.equal(validateRecordPayload("subs", "sub-1", { id: "sub-1", count: 61 }), false);
-  assert.equal(validateRecordPayload("bookings", "b-1", {
-    id: "b-1", name: "Synthetic", phone: "01000000000", arrived: "yes"
-  }), false);
-  assert.equal(validateRecordPayload("sessions", "s-1", {
-    id: "s-1", price: -10
-  }), false);
-  assert.equal(validateRecordPayload("subs", "sub-1", {
-    id: "sub-1", count: 1, slots: [{ index: 1, done: false, date: "", diagnosis: "no" }]
-  }), false);
-  assert.equal(validateRecordPayload("inventory", "i-1", {
-    id: "i-1", price: 10, qty: 1, secretFinance: 100
-  }), false);
+  assert.equal(validateRecordPayload("subs", "sub-1", subscriptionRecord("sub-1", {
+    count: 61, slots: Array.from({ length: 61 }, (_, index) => ({ index: index + 1, done: false, date: "" }))
+  })), false);
+
+  assert.equal(validateRecordPayload("bookings", "b-1", bookingRecord("b-1", { arrived: "yes" })), false);
+  assert.equal(validateRecordPayload("bookings", "b-1", bookingRecord("b-1", { date: "2099-99-99" })), false);
+  assert.equal(validateRecordPayload("sessions", "s-1", sessionRecord("s-1", { price: -10 })), false);
+  assert.equal(validateRecordPayload("sessions", "s-1", sessionRecord("s-1", { docShare: 49 })), false);
+  assert.equal(validateRecordPayload("subs", "sub-1", subscriptionRecord("sub-1", {
+    slots: [{ index: 1, done: false, date: "", diagnosis: "no" }]
+  })), false);
+  assert.equal(validateRecordPayload("subs", "sub-1", subscriptionRecord("sub-1", {
+    slots: [], count: 0
+  })), false);
+  assert.equal(validateRecordPayload("inventory", "i-1", inventoryRecord("i-1", {
+    secretFinance: 100
+  })), false);
   assert.throws(() => createQueueOperation(ADMIN_UID, "upsert", "patients", "p-1", patientRecord("p-1", {
     privateExtra: "reject"
   }), TIME), /Invalid/);
