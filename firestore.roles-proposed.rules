@@ -38,10 +38,7 @@ service cloud.firestore {
     }
 
     function validContactRecord() {
-      return request.resource.data.keys().hasOnly([
-          "name", "phone", "address", "age", "job", "branch",
-          "appointmentType", "assignedDoctor", "updatedAt"
-        ])
+      return request.resource.data.keys().hasOnly(["name", "phone", "updatedAt"])
         && request.resource.data.keys().hasAll(["name", "phone"])
         && request.resource.data.name is string
         && request.resource.data.phone is string
@@ -51,8 +48,7 @@ service cloud.firestore {
 
     function validMedicalRecord() {
       return request.resource.data.keys().hasOnly([
-          "history", "diagnosis", "medicationPlan", "treatmentPlan",
-          "sessionsPlan", "clinicalNotes", "updatedAt", "updatedBy"
+          "history", "diagnosis", "clinicalNotes", "updatedAt", "updatedBy"
         ]);
     }
 
@@ -95,6 +91,17 @@ service cloud.firestore {
       allow read: if isAdmin() || hasActiveRole(["doctor", "nursing"]);
       allow create, update: if (isAdmin() || hasActiveRole(["doctor"]))
         && validMedicalRecord();
+      allow delete: if isAdmin();
+    }
+
+    // Treatment and medication plans are separate so nursing does not need
+    // read access to diagnosis/history. Only doctors can edit the plan.
+    match /ram_care_patient_treatment/{patientId} {
+      allow read: if isAdmin() || hasActiveRole(["doctor", "nursing"]);
+      allow create, update: if (isAdmin() || hasActiveRole(["doctor"]))
+        && request.resource.data.keys().hasOnly([
+          "medicationPlan", "treatmentPlan", "sessionsPlan", "updatedAt", "updatedBy"
+        ]);
       allow delete: if isAdmin();
     }
 
