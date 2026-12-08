@@ -99,7 +99,7 @@ test("reception can work with contact data but not clinical or legacy combined r
   await assertFails(updateDoc(doc(db, "ram_care_users", TEST_UIDS.reception), { role: "admin" }));
 });
 
-test("doctor can read contacts and manage clinical data, but not contacts or legacy records", async () => {
+test("doctor can read contacts and manage clinical data, but cannot edit contacts or read legacy combined records", async () => {
   const db = testEnv.authenticatedContext(TEST_UIDS.doctor).firestore();
   await assertSucceeds(getDoc(doc(db, "ram_care_patient_contacts", "patient-1")));
   await assertSucceeds(getDoc(doc(db, "ram_care_patient_medical", "patient-1")));
