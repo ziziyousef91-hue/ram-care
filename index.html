@@ -1257,7 +1257,7 @@
             setStatus("بيانات من التخزين المحلي/الكاش — جاري التحقق من الخادم");
           } else {
             void flushPendingOperations();
-            if (!pendingOperations.length) setStatus("متصل — تم تحميل بيانات Firestore");
+            if (!pendingOperations.length && !queueRestoreBlocked) setStatus("متصل — تم تحميل بيانات Firestore");
           }
         }, e => {
           console.error("Firestore listener failed:", type, e);
