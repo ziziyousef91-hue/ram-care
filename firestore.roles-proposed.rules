@@ -1,0 +1,90 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && request.auth.uid == "1Z9LchbFtFhu26Xh452rG0419Ox1";
+    }
+
+    function userProfilePath() {
+      return /databases/$(database)/documents/ram_care_users/$(request.auth.uid);
+    }
+
+    function hasActiveRole(allowedRoles) {
+      return signedIn()
+        && exists(userProfilePath())
+        && get(userProfilePath()).data.active == true
+        && get(userProfilePath()).data.role in allowedRoles;
+    }
+
+    function validContactRecord() {
+      return request.resource.data.keys().hasOnly([
+          "name", "phone", "address", "age", "job", "branch",
+          "appointmentType", "assignedDoctor", "updatedAt"
+        ])
+        && request.resource.data.keys().hasAll(["name", "phone"])
+        && request.resource.data.name is string
+        && request.resource.data.phone is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.phone.size() > 0;
+    }
+
+    function validMedicalRecord() {
+      return request.resource.data.keys().hasOnly([
+          "history", "diagnosis", "medicationPlan", "treatmentPlan",
+          "sessionsPlan", "clinicalNotes", "updatedAt", "updatedBy"
+        ]);
+    }
+
+    function validReceptionNote() {
+      return request.resource.data.keys().hasOnly([
+          "notes", "createdAt", "createdBy", "updatedAt", "updatedBy"
+        ])
+        && request.resource.data.keys().hasAll(["notes"])
+        && request.resource.data.notes is string;
+    }
+
+    // Admin owns employee profiles. Staff may read only their own profile;
+    // client-side fields/claims never grant a role.
+    match /ram_care_users/{userId} {
+      allow get: if isAdmin() || (signedIn() && request.auth.uid == userId);
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // New separated contact/admin data. The field allowlist prevents clinical
+    // fields from being smuggled into a collection readable by reception.
+    match /ram_care_patient_contacts/{patientId} {
+      allow read: if isAdmin() || hasActiveRole(["reception", "doctor", "nursing"]);
+      allow create, update: if (isAdmin() || hasActiveRole(["reception"]))
+        && validContactRecord();
+      allow delete: if isAdmin();
+    }
+
+    // Clinical information is separate from contact data.
+    match /ram_care_patient_medical/{patientId} {
+      allow read: if isAdmin() || hasActiveRole(["doctor", "nursing"]);
+      allow create, update: if (isAdmin() || hasActiveRole(["doctor"]))
+        && validMedicalRecord();
+      allow delete: if isAdmin();
+    }
+
+    // Reception/nursing operational notes are not part of the clinical record.
+    match /ram_care_patient_reception_notes/{patientId} {
+      allow read: if isAdmin() || hasActiveRole(["reception", "doctor", "nursing"]);
+      allow create, update: if (isAdmin() || hasActiveRole(["reception", "nursing"]))
+        && validReceptionNote();
+      allow delete: if isAdmin();
+    }
+
+    // Safety default: all legacy combined or financial collections stay
+    // admin-only until migrated and tested. No staff role can access them.
+    match /{document=**} {
+      allow read, write: if isAdmin();
+    }
+  }
+}
