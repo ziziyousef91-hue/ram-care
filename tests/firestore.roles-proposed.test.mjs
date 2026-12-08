@@ -46,10 +46,13 @@ beforeEach(async () => {
       await setDoc(doc(db, "ram_care_users", uid), profile);
     }
     await setDoc(doc(db, "ram_care_patient_contacts", "patient-1"), {
-      name: "Synthetic Patient", phone: "01000000000", branch: "test",
+      name: "Synthetic Patient", phone: "01000000000",
     });
     await setDoc(doc(db, "ram_care_patient_medical", "patient-1"), {
-      diagnosis: "synthetic-only", treatmentPlan: "test plan",
+      diagnosis: "synthetic-only", history: "synthetic-only history",
+    });
+    await setDoc(doc(db, "ram_care_patient_treatment", "patient-1"), {
+      treatmentPlan: "synthetic-only plan", medicationPlan: "synthetic-only medication plan",
     });
     await setDoc(doc(db, "ram_care_patient_reception_notes", "patient-1"), {
       notes: "synthetic-only note",
@@ -79,11 +82,15 @@ test("reception can work with contact data but not clinical or legacy combined r
   await assertSucceeds(getDoc(doc(db, "ram_care_patient_contacts", "patient-1")));
   await assertSucceeds(getDoc(doc(db, "ram_care_patient_reception_notes", "patient-1")));
   await assertFails(getDoc(doc(db, "ram_care_patient_medical", "patient-1")));
+  await assertFails(getDoc(doc(db, "ram_care_patient_treatment", "patient-1")));
   await assertFails(getDoc(doc(db, "ram_care_patients", "legacy-patient-1")));
   await assertSucceeds(setDoc(doc(db, "ram_care_patient_contacts", "new-patient"), {
     name: "New Synthetic Patient", phone: "01000000001",
   }));
   await assertFails(setDoc(doc(db, "ram_care_patient_contacts", "leak-test"), {
+    name: "Synthetic Patient", phone: "01000000000", address: "must be rejected",
+  }));
+  await assertFails(setDoc(doc(db, "ram_care_patient_contacts", "leak-test-2"), {
     name: "Synthetic Patient", phone: "01000000000", diagnosis: "must be rejected",
   }));
   await assertFails(setDoc(doc(db, "ram_care_patient_medical", "patient-1"), {
@@ -96,6 +103,7 @@ test("doctor can read contacts and manage clinical data, but not contacts or leg
   const db = testEnv.authenticatedContext(TEST_UIDS.doctor).firestore();
   await assertSucceeds(getDoc(doc(db, "ram_care_patient_contacts", "patient-1")));
   await assertSucceeds(getDoc(doc(db, "ram_care_patient_medical", "patient-1")));
+  await assertSucceeds(getDoc(doc(db, "ram_care_patient_treatment", "patient-1")));
   await assertSucceeds(updateDoc(doc(db, "ram_care_patient_medical", "patient-1"), {
     diagnosis: "updated synthetic diagnosis",
   }));
@@ -105,15 +113,19 @@ test("doctor can read contacts and manage clinical data, but not contacts or leg
   await assertFails(getDoc(doc(db, "ram_care_patients", "legacy-patient-1")));
 });
 
-test("nursing can read the plan and add operational notes, but cannot edit the medical record", async () => {
+test("nursing can read the treatment plan but not diagnosis/history, and cannot edit clinical data", async () => {
   const db = testEnv.authenticatedContext(TEST_UIDS.nursing).firestore();
   await assertSucceeds(getDoc(doc(db, "ram_care_patient_contacts", "patient-1")));
-  await assertSucceeds(getDoc(doc(db, "ram_care_patient_medical", "patient-1")));
+  await assertFails(getDoc(doc(db, "ram_care_patient_medical", "patient-1")));
+  await assertSucceeds(getDoc(doc(db, "ram_care_patient_treatment", "patient-1")));
   await assertSucceeds(setDoc(doc(db, "ram_care_patient_reception_notes", "patient-1"), {
     notes: "synthetic nursing follow-up",
   }));
   await assertFails(updateDoc(doc(db, "ram_care_patient_medical", "patient-1"), {
     diagnosis: "unauthorized edit",
+  }));
+  await assertFails(updateDoc(doc(db, "ram_care_patient_treatment", "patient-1"), {
+    treatmentPlan: "unauthorized edit",
   }));
   await assertFails(getDoc(doc(db, "ram_care_patients", "legacy-patient-1")));
 });
@@ -124,6 +136,7 @@ test("interns and deactivated staff have no access to patient collections", asyn
   for (const collectionName of [
     "ram_care_patient_contacts",
     "ram_care_patient_medical",
+    "ram_care_patient_treatment",
     "ram_care_patient_reception_notes",
   ]) {
     await assertFails(getDoc(doc(internDb, collectionName, "patient-1")));
@@ -172,6 +185,7 @@ test("staff cannot create or escalate role profiles, list all staff, or self-gra
   await assertFails(getDoc(doc(db, "ram_care_users", TEST_UIDS.doctor)));
   await assertFails(getDocs(collection(db, "ram_care_users")));
   await assertFails(getDoc(doc(db, "ram_care_patient_medical", "patient-1")));
+  await assertFails(getDoc(doc(db, "ram_care_patient_treatment", "patient-1")));
   await assertFails(getDoc(doc(db, "ram_care_inventory", "legacy-inventory-1")));
 });
 
