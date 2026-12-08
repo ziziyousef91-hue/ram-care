@@ -11,6 +11,14 @@ function plainObject(value) {
 function nonEmptyString(value, maxLength = 512) {
   return typeof value === "string" && value.trim().length > 0 && value.length <= maxLength;
 }
+function validDocumentId(value) {
+  return nonEmptyString(value, 512)
+    && new TextEncoder().encode(value).length <= 1500
+    && !value.includes("/")
+    && value !== "."
+    && value !== ".."
+    && !/^__.*__$/.test(value);
+}
 function validTimestamp(value) {
   return typeof value === "string" && Number.isFinite(Date.parse(value));
 }
@@ -105,7 +113,7 @@ const RECORD_SCHEMAS = {
 
 export function validateRecordPayload(type, id, item) {
   const schema = RECORD_SCHEMAS[type];
-  if (!schema || !plainObject(item) || !nonEmptyString(id, 512) || item.id !== id) return false;
+  if (!schema || !plainObject(item) || !validDocumentId(id) || item.id !== id) return false;
   if (!onlyKnownKeys(item, new Set(schema.keys))) return false;
   if (!(schema.required || []).every(key => Object.hasOwn(item, key))) return false;
   if (!(schema.nonEmpty || []).every(key => nonEmptyString(item[key], schema.strings?.[key] ?? 10000))) return false;
@@ -153,7 +161,7 @@ export function isValidQueueOperation(entry, expectedUid) {
   if (entry.schemaVersion !== OFFLINE_QUEUE_SCHEMA_VERSION || entry.uid !== expectedUid) return false;
   if (!nonEmptyString(expectedUid, 256) || !DATA_TYPES.has(entry.type)) return false;
   if (entry.op !== "upsert" && entry.op !== "delete") return false;
-  if (!nonEmptyString(entry.id, 512) || !validTimestamp(entry.queuedAt)) return false;
+  if (!validDocumentId(entry.id) || !validTimestamp(entry.queuedAt)) return false;
   if (entry.op === "delete") return entry.item === null;
   return validateRecordPayload(entry.type, entry.id, entry.item);
 }
