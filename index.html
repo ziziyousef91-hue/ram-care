@@ -800,6 +800,7 @@
   </script>
 
   <script type="module">
+    import { getUserStorageKey, createQueueOperation, parsePendingQueue, serializePendingQueue } from "./offline-queue-security.js";
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import {
       getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot
@@ -832,7 +833,8 @@
       inventory: collection(db, "ram_care_inventory")
     };
 
-    const STORE_KEYS = {
+    // These v2 keys are legacy-only and are never read for a non-admin account.
+    const LEGACY_STORE_KEYS = {
       patients: "ram_v2_patients",
       bookings: "ram_v2_bookings",
       sessions: "ram_v2_sessions",
@@ -863,6 +865,67 @@
       }
     }
 
+    function readUserCacheArray(type, uid) {
+      const key = getUserStorageKey(uid, type);
+      try {
+        const scopedRaw = localStorage.getItem(key);
+        if (scopedRaw !== null) return readArray(key);
+      } catch (e) {
+        setStatus("تعذر قراءة الكاش المرتبط بالحساب الحالي.");
+        return [];
+      }
+      const legacyKey = LEGACY_STORE_KEYS[type];
+      if (uid !== ADMIN_UID || !legacyKey) return [];
+      try {
+        const legacyRaw = localStorage.getItem(legacyKey);
+        if (legacyRaw === null) return [];
+        const legacyValue = JSON.parse(legacyRaw);
+        if (!Array.isArray(legacyValue)) {
+          setStatus("الكاش القديم غير سليم؛ تم تجاهله ولم يُستخدم.");
+          return [];
+        }
+        if (storeArray(key, legacyValue)) {
+          localStorage.removeItem(legacyKey);
+          return legacyValue;
+        }
+        setStatus("تعذر نقل الكاش القديم إلى مساحة مرتبطة بالحساب.");
+        return [];
+      } catch (e) {
+        console.error("Legacy cache migration failed:", e);
+        setStatus("تعذر ترقية الكاش القديم؛ لم تُحمّل هذه البيانات.");
+        return [];
+      }
+    }
+
+    function storeUserCacheArray(type, value) {
+      if (!activeUserUid) {
+        setStatus("لم يُحفظ التغيير: لم يتم تأكيد هوية الحساب.");
+        return false;
+      }
+      return storeArray(getUserStorageKey(activeUserUid, type), value);
+    }
+
+    function removeLegacyDataCaches() {
+      for (const type of ["patients", "bookings", "sessions", "subs", "inventory"]) {
+        try { localStorage.removeItem(LEGACY_STORE_KEYS[type]); } catch (e) {}
+      }
+    }
+
+    function removeUserCaches(uid, removeQueue = false) {
+      if (uid) {
+        for (const type of ["patients", "bookings", "sessions", "subs", "inventory"]) {
+          try { localStorage.removeItem(getUserStorageKey(uid, type)); } catch (e) {}
+        }
+        if (removeQueue) {
+          try { localStorage.removeItem(getUserStorageKey(uid, "pending_operations")); } catch (e) {}
+        }
+      }
+      removeLegacyDataCaches();
+      if (removeQueue) {
+        try { localStorage.removeItem(LEGACY_STORE_KEYS.pending); } catch (e) {}
+      }
+    }
+
     // لا نقرأ بيانات المرضى من التخزين المحلي قبل تأكيد صلاحية المدير.
     // تُستعاد البيانات فقط داخل onAuthStateChanged بعد التأكد من ADMIN_UID.
     let state = {
@@ -873,6 +936,8 @@
       inventory: []
     };
     let pendingOperations = [];
+    let activeUserUid = null;
+    let queueRestoreBlocked = false;
     let isSyncingQueue = false;
     const firstServerSnapshotReceived = new Set();
     let currentRole = "admin";
@@ -892,58 +957,123 @@
       if (syncStatusEl) syncStatusEl.textContent = message;
     }
 
-    // استعادة الكاش والطابور بعد التحقق من حساب المدير فقط.
-    function restoreLocalDataForAdmin() {
+    // Cache and queue restoration is permitted only after Firebase confirms the admin UID.
+    function restoreLocalDataForAdmin(uid = ADMIN_UID) {
+      activeUserUid = uid;
+      queueRestoreBlocked = false;
       state = {
-        patients: readArray(STORE_KEYS.patients),
-        bookings: readArray(STORE_KEYS.bookings),
-        sessions: readArray(STORE_KEYS.sessions),
-        subs: readArray(STORE_KEYS.subs),
-        inventory: readArray(STORE_KEYS.inventory)
+        patients: readUserCacheArray("patients", uid),
+        bookings: readUserCacheArray("bookings", uid),
+        sessions: readUserCacheArray("sessions", uid),
+        subs: readUserCacheArray("subs", uid),
+        inventory: readUserCacheArray("inventory", uid)
       };
-      pendingOperations = readArray(STORE_KEYS.pending);
 
-      // إعادة تطبيق التعديلات غير المتزامنة على الواجهة، حتى لو لم يعد الكاش موجودًا.
-      for (const op of pendingOperations) {
-        if (!op || !cols[op.type] || !op.id) continue;
-        if (op.op === "delete") {
-          state[op.type] = state[op.type].filter(item => item && item.id !== op.id);
-        } else if (op.op === "upsert" && op.item) {
-          const idx = state[op.type].findIndex(item => item && item.id === op.id);
-          if (idx >= 0) state[op.type][idx] = op.item;
-          else state[op.type].unshift(op.item);
+      const scopedQueueKey = getUserStorageKey(uid, "pending_operations");
+      let rawQueue = null;
+      let queueCameFromLegacyKey = false;
+      try {
+        rawQueue = localStorage.getItem(scopedQueueKey);
+        if (rawQueue === null && uid === ADMIN_UID) {
+          rawQueue = localStorage.getItem(LEGACY_STORE_KEYS.pending);
+          queueCameFromLegacyKey = rawQueue !== null;
+        }
+      } catch (e) {
+        queueRestoreBlocked = true;
+        setStatus("تعذر قراءة قائمة التعديلات؛ تم إيقاف المزامنة للحفاظ على البيانات.");
+      }
+
+      if (!queueRestoreBlocked) {
+        const parsedQueue = parsePendingQueue(rawQueue, uid, {
+          allowLegacy: uid === ADMIN_UID && queueCameFromLegacyKey
+        });
+        if (!parsedQueue.ok) {
+          pendingOperations = [];
+          queueRestoreBlocked = true;
+          setStatus("قائمة التعديلات المحلية غير سليمة أو تخص حسابًا آخر. أوقفت المزامنة ولم أحذف القائمة.");
+        } else {
+          pendingOperations = parsedQueue.operations;
+          if (parsedQueue.kind === "legacy") {
+            try {
+              localStorage.setItem(scopedQueueKey, serializePendingQueue(uid, pendingOperations));
+              localStorage.removeItem(LEGACY_STORE_KEYS.pending);
+            } catch (e) {
+              queueRestoreBlocked = true;
+              setStatus("تعذر ترقية قائمة التعديلات القديمة؛ احتفظت بالنسخة القديمة وأوقفت المزامنة.");
+            }
+          }
+        }
+      } else {
+        pendingOperations = [];
+      }
+
+      if (!queueRestoreBlocked) {
+        for (const op of pendingOperations) {
+          if (!op || op.uid !== uid || !cols[op.type] || !op.id) continue;
+          if (op.op === "delete") {
+            state[op.type] = state[op.type].filter(item => item && item.id !== op.id);
+          } else if (op.op === "upsert" && op.item) {
+            const idx = state[op.type].findIndex(item => item && item.id === op.id);
+            if (idx >= 0) state[op.type][idx] = op.item;
+            else state[op.type].unshift(op.item);
+          }
         }
       }
       renderAll();
     }
 
-    // عند عدم وجود جلسة مدير: أخفِ البيانات من الذاكرة وامسح كاش السجلات.
-    // نُبقي طابور المزامنة محفوظًا على القرص حتى لا تضيع تعديلات أوفلاين؛ لا يُحمّل للواجهة إلا بعد دخول المدير.
+    // Clear caches on sign-out, but preserve pending queues so edits remain recoverable
+    // under their original account and cannot replay under another UID.
     function clearLocalStateWhileLoggedOut() {
+      const previousUid = activeUserUid;
       isAdminAuthenticated = false;
       stopFirestoreListeners();
       Object.keys(cols).forEach(type => {
         state[type] = [];
-        try { localStorage.removeItem(STORE_KEYS[type]); }
-        catch (e) { console.warn("تعذر مسح كاش التخزين المحلي:", type, e); }
+        try {
+          if (previousUid) localStorage.removeItem(getUserStorageKey(previousUid, type));
+          localStorage.removeItem(LEGACY_STORE_KEYS[type]);
+        } catch (e) {
+          console.warn("تعذر مسح كاش التخزين المحلي:", type, e);
+        }
       });
+      activeUserUid = null;
       pendingOperations = [];
+      queueRestoreBlocked = false;
       firstServerSnapshotReceived.clear();
       renderAll();
     }
 
     function saveQueue() {
-      storeArray(STORE_KEYS.pending, pendingOperations);
+      if (!activeUserUid || queueRestoreBlocked) return false;
+      try {
+        localStorage.setItem(
+          getUserStorageKey(activeUserUid, "pending_operations"),
+          serializePendingQueue(activeUserUid, pendingOperations)
+        );
+        return true;
+      } catch (e) {
+        console.error("تعذر حفظ قائمة التعديلات المقيّدة بالحساب:", e);
+        setStatus("تعذر حفظ قائمة التعديلات محليًا؛ لا تغلقي الصفحة قبل مراجعة حالة الحفظ.");
+        return false;
+      }
     }
-    // نحتفظ بآخر عملية لكل سجل، بحيث لا يرفع الحذف ثم يعيده رفع تعديل قديم.
+
+    // Last operation per document wins; every operation carries its authenticated UID and schema version.
     function enqueueOperation(op, type, id, item = null) {
+      if (!isAdminAuthenticated || !activeUserUid || queueRestoreBlocked) {
+        setStatus("تم إيقاف التعديل لأن هوية الحساب أو قائمة الأوفلاين لم تُعتمد.");
+        throw new Error("Offline queue is not authorized for the active session.");
+      }
+      const previous = pendingOperations.slice();
       pendingOperations = pendingOperations.filter(x => !(x.type === type && x.id === id));
-      pendingOperations.push({
-        op, type, id,
-        item: item ? { ...item } : null,
-        queuedAt: new Date().toISOString()
-      });
-      saveQueue();
+      pendingOperations.push(createQueueOperation(
+        activeUserUid, op, type, id, item, new Date().toISOString()
+      ));
+      if (!saveQueue()) {
+        pendingOperations = previous;
+        throw new Error("Offline queue could not be persisted.");
+      }
     }
     function pendingFor(type) {
       return pendingOperations.filter(x => x.type === type);
@@ -976,8 +1106,12 @@
 
     // ========== حفظ محلي أولاً + قائمة مزامنة قابلة للاستئناف ==========
     async function flushPendingOperations() {
-      if (!isAdminAuthenticated) {
+      if (!isAdminAuthenticated || !activeUserUid) {
         setStatus("سجّلي الدخول بحساب المدير لمزامنة البيانات");
+        return;
+      }
+      if (queueRestoreBlocked) {
+        setStatus("المزامنة متوقفة لحماية قائمة تعديلات محلية غير معتمدة؛ لم يتم إرسال أي عملية.");
         return;
       }
       if (isSyncingQueue) return;
@@ -994,10 +1128,10 @@
       try {
         while (pendingOperations.length && navigator.onLine) {
           const op = pendingOperations[0];
-          if (!cols[op.type]) {
-            pendingOperations.shift();
-            saveQueue();
-            continue;
+          if (!op || op.uid !== activeUserUid || op.schemaVersion !== 1 || !cols[op.type]) {
+            queueRestoreBlocked = true;
+            setStatus("اكتشفت عملية أوفلاين غير مرتبطة بالحساب الحالي؛ توقفت المزامنة ولم أحذفها.");
+            return;
           }
           if (op.op === "delete") {
             await deleteDoc(doc(cols[op.type], op.id));
@@ -1019,21 +1153,29 @@
     }
 
     async function saveRecord(type, item) {
+      if (!isAdminAuthenticated || !activeUserUid || queueRestoreBlocked) {
+        setStatus("لم يتم حفظ التعديل لأن جلسة الحساب أو قائمة الأوفلاين تحتاج مراجعة.");
+        throw new Error("Saving is blocked until the active queue is verified.");
+      }
       if (!cols[type]) throw new Error("Unknown record type: " + type);
+      enqueueOperation("upsert", type, item.id, item);
       const idx = state[type].findIndex(x => x.id === item.id);
       if (idx >= 0) state[type][idx] = item;
       else state[type].unshift(item);
-      storeArray(STORE_KEYS[type], state[type]);
-      enqueueOperation("upsert", type, item.id, item);
+      storeUserCacheArray(type, state[type]);
       renderAll();
       if (!navigator.onLine) setStatus("محفوظ محليًا — ينتظر المزامنة (" + pendingOperations.length + ")");
       else await flushPendingOperations();
     }
 
     async function deleteRecord(type, id) {
-      state[type] = state[type].filter(x => x.id !== id);
-      storeArray(STORE_KEYS[type], state[type]);
+      if (!isAdminAuthenticated || !activeUserUid || queueRestoreBlocked) {
+        setStatus("لم يتم حذف السجل لأن جلسة الحساب أو قائمة الأوفلاين تحتاج مراجعة.");
+        throw new Error("Deleting is blocked until the active queue is verified.");
+      }
       enqueueOperation("delete", type, id);
+      state[type] = state[type].filter(x => x.id !== id);
+      storeUserCacheArray(type, state[type]);
       renderAll();
       await flushPendingOperations();
     }
@@ -1057,7 +1199,7 @@
       }
       state[type] = Array.from(cloudById.values())
         .sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
-      storeArray(STORE_KEYS[type], state[type]);
+      storeUserCacheArray(type, state[type]);
       renderAll();
     }
 
@@ -1106,24 +1248,26 @@
         loginSubmit.disabled = false;
       }
     });
-    function clearSensitiveLocalData() {
+    function clearSensitiveLocalData(uid = activeUserUid) {
       // Stop listeners first so a late snapshot cannot repopulate the local cache after logout.
       isAdminAuthenticated = false;
       stopFirestoreListeners();
-      Object.keys(cols).forEach(type => {
-        state[type] = [];
-        try { localStorage.removeItem(STORE_KEYS[type]); }
-        catch (e) { console.warn("تعذر مسح التخزين المحلي:", type, e); }
-      });
+      Object.keys(cols).forEach(type => { state[type] = []; });
+      removeUserCaches(uid, true);
       pendingOperations = [];
-      try { localStorage.removeItem(STORE_KEYS.pending); }
-      catch (e) { console.warn("تعذر مسح قائمة المزامنة المحلية", e); }
+      activeUserUid = null;
+      queueRestoreBlocked = false;
       firstServerSnapshotReceived.clear();
       renderAll();
     }
 
     logoutBtn.addEventListener("click", async () => {
-      if (!window.confirm("تسجيل الخروج من RAM Care؟ سيتم مسح نسخة البيانات الحساسة المحفوظة على هذا الجهاز بعد التأكد من اكتمال المزامنة.")) return;
+      if (queueRestoreBlocked) {
+        window.alert("تسجيل الخروج متوقف مؤقتًا لأن قائمة التعديلات المحلية تحتاج مراجعة. لم تُحذف القائمة ولم تُرسل أي تعديلات غير معتمدة.");
+        return;
+      }
+      const uidToClear = activeUserUid || (auth.currentUser && auth.currentUser.uid === ADMIN_UID ? ADMIN_UID : null);
+      if (!window.confirm("تسجيل الخروج من RAM Care؟ سيتم مسح الكاش المرتبط بهذا الحساب بعد التأكد من اكتمال المزامنة.")) return;
 
       // Do not discard queued patient changes. Try to sync them before allowing logout.
       if (pendingOperations.length) {
@@ -1140,7 +1284,7 @@
 
       try {
         await signOut(auth);
-        clearSensitiveLocalData();
+        clearSensitiveLocalData(uidToClear);
         loginMessage.textContent = "تم تسجيل الخروج. سجّلي الدخول للمتابعة.";
         setStatus("تم تسجيل الخروج — تم مسح البيانات الحساسة المحلية");
       } catch (e) {
@@ -1707,10 +1851,15 @@
       if (!file) return;
       try {
         const parsed = JSON.parse(await file.text());
+        if (queueRestoreBlocked || !isAdminAuthenticated || !activeUserUid) {
+          alert("تم إيقاف الاستيراد لأن جلسة الحساب أو قائمة الأوفلاين تحتاج مراجعة.");
+          e.target.value = "";
+          return;
+        }
         ["patients", "bookings", "sessions", "subs", "inventory"].forEach(k => {
           if (Array.isArray(parsed[k])) {
             state[k] = parsed[k];
-            storeArray(STORE_KEYS[k], state[k]);
+            storeUserCacheArray(k, state[k]);
             state[k].forEach(item => {
               if (item && item.id) enqueueOperation("upsert", k, item.id, item);
             });
