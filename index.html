@@ -1582,7 +1582,7 @@
       if (!window.confirm("تسجيل الخروج من RAM Care؟ سيتم مسح الكاش المرتبط بهذا الحساب، مع الاحتفاظ بأي قائمة أوفلاين غير معتمدة.")) return;
 
       // Do not discard queued patient changes. Try to sync them before allowing logout.
-      if (pendingOperations.length) {
+      if (pendingOperations.length && !preserveQueueOnLogout) {
         if (!navigator.onLine) {
           window.alert("لا يمكن تسجيل الخروج الآن: توجد تعديلات لم تتم مزامنتها. أعيدي الاتصال بالإنترنت ثم حاولي مرة أخرى.");
           return;

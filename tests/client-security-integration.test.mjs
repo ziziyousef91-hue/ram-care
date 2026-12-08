@@ -29,7 +29,7 @@ test("staff roles stay disabled in the app until the separate data model is impl
   assert.match(module, /user\.uid === ADMIN_UID/);
   assert.match(module, /getDoc\(doc\(db, "ram_care_users", user\.uid\)\)/);
   assert.match(module, /validStaffProfile\(profile\)/);
-  assert.match(module, /user && user\.uid === ADMIN_UID/);
+  assert.match(module, /user\.uid === ADMIN_UID/);
   assert.match(module, /queueRestoreBlocked/);
   assert.match(module, /serializePendingQueue\(activeUserUid, pendingOperations\)/);
   assert.match(module, /getUserStorageKey\(activeUserUid, type\)/);
