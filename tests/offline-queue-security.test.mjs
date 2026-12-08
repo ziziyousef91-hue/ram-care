@@ -64,6 +64,8 @@ test("queue operations are bound to one UID and validate operation shape", () =>
   assert.equal(isValidQueueOperation({ ...op, item: { id: "different-id" } }, ADMIN_UID), false);
   assert.equal(isValidQueueOperation({ ...op, op: "wipe" }, ADMIN_UID), false);
   assert.equal(isValidQueueOperation({ ...op, hiddenExtra: "not allowed" }, ADMIN_UID), false);
+  assert.throws(() => createQueueOperation(ADMIN_UID, "delete", "patients", "bad/id", null, TIME), /Invalid/);
+  assert.equal(validateRecordPayload("patients", "bad/id", patientRecord("bad/id")), false);
 });
 
 test("a queue envelope round-trips only for its authenticated owner", () => {
