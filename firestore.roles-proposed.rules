@@ -29,12 +29,17 @@ service cloud.firestore {
         && data.keys().hasAll([
           "name", "phone", "branch", "visitType", "date", "time", "status"
         ])
-        && data.name is string
-        && data.phone is string
-        && data.branch is string
-        && data.date is string
-        && data.time is string
-        && data.status is string;
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 150
+        && data.phone is string && data.phone.size() > 0 && data.phone.size() <= 30
+        && data.branch is string && data.branch.size() <= 120
+        && data.visitType is string && data.visitType.size() > 0 && data.visitType.size() <= 80
+        && data.date is string && data.date.size() <= 30
+        && data.time is string && data.time.size() <= 30
+        && data.status is string && data.status.size() <= 80
+        && (!data.keys().hasAny(["arrived"]) || data.arrived is bool)
+        && (!data.keys().hasAny(["updatedAt"])
+          || data.updatedAt is timestamp
+          || (data.updatedAt is string && data.updatedAt.size() <= 100));
     }
 
     function validBookingRecord() {
@@ -44,10 +49,8 @@ service cloud.firestore {
     function safeContactRecord(data) {
       return data.keys().hasOnly(["name", "phone"])
         && data.keys().hasAll(["name", "phone"])
-        && data.name is string
-        && data.phone is string
-        && data.name.size() > 0
-        && data.phone.size() > 0;
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 150
+        && data.phone is string && data.phone.size() > 0 && data.phone.size() <= 30;
     }
 
     function validContactRecord() {
@@ -57,7 +60,18 @@ service cloud.firestore {
     function safeMedicalRecord(data) {
       return data.keys().hasOnly([
           "history", "diagnosis", "clinicalNotes", "updatedAt", "updatedBy"
-        ]);
+        ])
+        && (!data.keys().hasAny(["history"])
+          || (data.history is string && data.history.size() <= 10000))
+        && (!data.keys().hasAny(["diagnosis"])
+          || (data.diagnosis is string && data.diagnosis.size() <= 10000))
+        && (!data.keys().hasAny(["clinicalNotes"])
+          || (data.clinicalNotes is string && data.clinicalNotes.size() <= 10000))
+        && (!data.keys().hasAny(["updatedAt"])
+          || data.updatedAt is timestamp
+          || (data.updatedAt is string && data.updatedAt.size() <= 100))
+        && (!data.keys().hasAny(["updatedBy"])
+          || (data.updatedBy is string && data.updatedBy.size() <= 200));
     }
 
     function validMedicalRecord() {
@@ -67,7 +81,22 @@ service cloud.firestore {
     function safeTreatmentRecord(data) {
       return data.keys().hasOnly([
           "medicationPlan", "treatmentPlan", "sessionsPlan", "updatedAt", "updatedBy"
-        ]);
+        ])
+        && (!data.keys().hasAny(["medicationPlan"])
+          || (data.medicationPlan is string && data.medicationPlan.size() <= 10000))
+        && (!data.keys().hasAny(["treatmentPlan"])
+          || (data.treatmentPlan is string && data.treatmentPlan.size() <= 10000))
+        && (!data.keys().hasAny(["sessionsPlan"])
+          || (data.sessionsPlan is string && data.sessionsPlan.size() <= 5000))
+        && (!data.keys().hasAny(["updatedAt"])
+          || data.updatedAt is timestamp
+          || (data.updatedAt is string && data.updatedAt.size() <= 100))
+        && (!data.keys().hasAny(["updatedBy"])
+          || (data.updatedBy is string && data.updatedBy.size() <= 200));
+    }
+
+    function validTreatmentRecord() {
+      return safeTreatmentRecord(request.resource.data);
     }
 
     function safeReceptionNote(data) {
@@ -121,9 +150,7 @@ service cloud.firestore {
     match /ram_care_patient_treatment/{patientId} {
       allow read: if isAdmin() || (hasActiveRole(["doctor", "nursing"]) && safeTreatmentRecord(resource.data));
       allow create, update: if (isAdmin() || hasActiveRole(["doctor"]))
-        && request.resource.data.keys().hasOnly([
-          "medicationPlan", "treatmentPlan", "sessionsPlan", "updatedAt", "updatedBy"
-        ]);
+        && validTreatmentRecord();
       allow delete: if isAdmin();
     }
 
