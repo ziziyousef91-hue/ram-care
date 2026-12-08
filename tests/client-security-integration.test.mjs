@@ -1,0 +1,34 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+test("the embedded RAM Care browser module parses as JavaScript", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const match = html.match(/<script type="module">([\s\S]*?)<\/script>/);
+  assert.ok(match, "index.html must contain its main module script");
+
+  const directory = mkdtempSync(join(tmpdir(), "ram-care-module-check-"));
+  const scriptPath = join(directory, "index-module.mjs");
+  try {
+    writeFileSync(scriptPath, match[1], "utf8");
+    execFileSync(process.execPath, ["--check", scriptPath], { stdio: "pipe" });
+  } catch (error) {
+    const stderr = error?.stderr ? String(error.stderr) : String(error);
+    assert.fail("index.html module has a syntax error:\n" + stderr);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("staff roles stay disabled in the app until the separate data model is implemented", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const module = html.match(/<script type="module">([\s\S]*?)<\/script>/)?.[1] || "";
+  assert.match(module, /credential\.user\.uid !== ADMIN_UID/);
+  assert.match(module, /user && user\.uid === ADMIN_UID/);
+  assert.match(module, /queueRestoreBlocked/);
+  assert.match(module, /serializePendingQueue\(activeUserUid, pendingOperations\)/);
+  assert.match(module, /getUserStorageKey\(activeUserUid, type\)/);
+});
