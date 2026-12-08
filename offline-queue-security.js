@@ -30,6 +30,8 @@ const RECORD_SCHEMAS = {
     keys: ["id", "name", "phone", "address", "age", "job", "branch", "type", "doctor",
       "examFee", "stage", "history", "diagnosis", "medsCost", "sessionsPlan",
       "treatment", "receptionNotes", "updatedAt"],
+    required: ["name", "phone", "branch", "type", "examFee", "stage", "medsCost", "updatedAt"],
+    nonEmpty: ["name", "phone", "branch", "type", "stage"],
     strings: {
       name: 150, phone: 30, address: 500, job: 150, branch: 120, type: 120,
       doctor: 150, stage: 200, history: 10000, diagnosis: 10000,
@@ -43,6 +45,8 @@ const RECORD_SCHEMAS = {
   },
   bookings: {
     keys: ["id", "name", "phone", "branch", "visitType", "date", "time", "status", "arrived", "updatedAt"],
+    required: ["name", "phone", "branch", "visitType", "date", "time", "status", "arrived", "updatedAt"],
+    nonEmpty: ["name", "phone", "branch", "visitType", "date", "time", "status"],
     strings: { name: 150, phone: 30, branch: 120, visitType: 80, date: 30, time: 30, status: 80 },
     special: {
       arrived: value => typeof value === "boolean",
@@ -51,6 +55,8 @@ const RECORD_SCHEMAS = {
   },
   sessions: {
     keys: ["id", "patientName", "type", "price", "doctor", "docPercent", "docShare", "date", "status", "updatedAt"],
+    required: ["patientName", "type", "price", "doctor", "docPercent", "docShare", "date", "status", "updatedAt"],
+    nonEmpty: ["patientName", "type", "date", "status"],
     strings: { patientName: 150, type: 120, doctor: 150, date: 30, status: 80 },
     numbers: {
       price: { min: 0 }, docPercent: { min: 0, max: 100 }, docShare: { min: 0 }
@@ -60,6 +66,9 @@ const RECORD_SCHEMAS = {
   subs: {
     keys: ["id", "patientName", "type", "count", "total", "paid", "remaining", "staff",
       "staffPercent", "staffShare", "slots", "updatedAt"],
+    required: ["patientName", "type", "count", "total", "paid", "remaining", "staff",
+      "staffPercent", "staffShare", "slots", "updatedAt"],
+    nonEmpty: ["patientName", "type"],
     strings: { patientName: 150, type: 120, staff: 150 },
     numbers: {
       count: { min: 1, max: 60, integer: true }, total: { min: 0 }, paid: { min: 0 },
@@ -76,6 +85,8 @@ const RECORD_SCHEMAS = {
   },
   inventory: {
     keys: ["id", "category", "name", "price", "qty", "updatedAt"],
+    required: ["category", "name", "price", "qty", "updatedAt"],
+    nonEmpty: ["category", "name"],
     strings: { category: 120, name: 200 },
     numbers: { price: { min: 0 }, qty: { min: 0, integer: true } },
     special: { updatedAt: validTimestamp }
@@ -86,6 +97,8 @@ export function validateRecordPayload(type, id, item) {
   const schema = RECORD_SCHEMAS[type];
   if (!schema || !plainObject(item) || !nonEmptyString(id, 512) || item.id !== id) return false;
   if (!onlyKnownKeys(item, new Set(schema.keys))) return false;
+  if (!(schema.required || []).every(key => Object.hasOwn(item, key))) return false;
+  if (!(schema.nonEmpty || []).every(key => nonEmptyString(item[key], schema.strings?.[key] ?? 10000))) return false;
   for (const [key, maxLength] of Object.entries(schema.strings || {})) {
     if (Object.hasOwn(item, key) && !stringValue(item[key], maxLength)) return false;
   }
