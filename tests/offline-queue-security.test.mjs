@@ -13,6 +13,16 @@ const ADMIN_UID = "admin-test-uid";
 const OTHER_UID = "other-test-uid";
 const TIME = "2026-12-08T00:00:00.000Z";
 
+function patientRecord(id, overrides = {}) {
+  return {
+    id, name: "Synthetic Patient", phone: "01000000000", address: "", age: "32",
+    job: "", branch: "Main", type: "Physical therapy", doctor: "Dr Test",
+    examFee: 100, stage: "new", history: "", diagnosis: "", medsCost: 0,
+    sessionsPlan: "", treatment: "", receptionNotes: "", updatedAt: TIME,
+    ...overrides,
+  };
+}
+
 test("user-scoped keys cannot collide across accounts or data domains", () => {
   assert.notEqual(getUserStorageKey(ADMIN_UID, "patients"), getUserStorageKey(OTHER_UID, "patients"));
   assert.notEqual(getUserStorageKey(ADMIN_UID, "patients"), getUserStorageKey(ADMIN_UID, "bookings"));
@@ -21,9 +31,7 @@ test("user-scoped keys cannot collide across accounts or data domains", () => {
 });
 
 test("queue operations are bound to one UID and validate operation shape", () => {
-  const op = createQueueOperation(ADMIN_UID, "upsert", "patients", "patient-1", {
-    id: "patient-1", name: "Synthetic"
-  }, TIME);
+  const op = createQueueOperation(ADMIN_UID, "upsert", "patients", "patient-1", patientRecord("patient-1"), TIME);
   assert.equal(isValidQueueOperation(op, ADMIN_UID), true);
   assert.equal(isValidQueueOperation(op, OTHER_UID), false);
   assert.equal(isValidQueueOperation({ ...op, item: { id: "different-id" } }, ADMIN_UID), false);
@@ -33,7 +41,7 @@ test("queue operations are bound to one UID and validate operation shape", () =>
 
 test("a queue envelope round-trips only for its authenticated owner", () => {
   const operations = [
-    createQueueOperation(ADMIN_UID, "upsert", "patients", "patient-1", { id: "patient-1" }, TIME),
+    createQueueOperation(ADMIN_UID, "upsert", "patients", "patient-1", patientRecord("patient-1"), TIME),
     createQueueOperation(ADMIN_UID, "delete", "bookings", "booking-1", null, TIME),
   ];
   const raw = serializePendingQueue(ADMIN_UID, operations);
@@ -62,7 +70,7 @@ test("queue serialization refuses mixed-owner and malformed operations", () => {
 test("legacy array migration is opt-in and binds all upgraded operations to the approved UID", () => {
   const legacy = [{
     op: "upsert", type: "patients", id: "patient-1",
-    item: { id: "patient-1", name: "Synthetic" }, queuedAt: TIME
+    item: patientRecord("patient-1"), queuedAt: TIME
   }];
   assert.equal(parsePendingQueue(JSON.stringify(legacy), ADMIN_UID).ok, false);
   const migrated = parsePendingQueue(JSON.stringify(legacy), ADMIN_UID, { allowLegacy: true });
@@ -76,15 +84,13 @@ test("legacy array migration is opt-in and binds all upgraded operations to the 
 });
 
 test("canonical payload schemas reject unknown fields, malformed numbers, and nested data leaks", () => {
-  assert.equal(validateRecordPayload("patients", "p-1", {
-    id: "p-1", name: "Synthetic Patient", phone: "01000000000",
-    diagnosis: "test-only", examFee: 100, updatedAt: TIME
-  }), true);
-  assert.equal(validateRecordPayload("patients", "p-1", {
-    id: "p-1", name: "Synthetic Patient", phone: "01000000000",
+  assert.equal(validateRecordPayload("patients", "p-1", patientRecord("p-1", {
+    diagnosis: "test-only", examFee: 100
+  })), true);
+  assert.equal(validateRecordPayload("patients", "p-1", patientRecord("p-1", {
     diagnosis: "test-only", secretField: "must be rejected"
-  }), false);
-  assert.equal(validateRecordPayload("patients", "p-1", { id: "p-1", age: "999" }), false);
+  })), false);
+  assert.equal(validateRecordPayload("patients", "p-1", patientRecord("p-1", { age: "999" })), false);
   assert.equal(validateRecordPayload("subs", "sub-1", { id: "sub-1", count: 61 }), false);
   assert.equal(validateRecordPayload("bookings", "b-1", {
     id: "b-1", name: "Synthetic", phone: "01000000000", arrived: "yes"
@@ -98,16 +104,14 @@ test("canonical payload schemas reject unknown fields, malformed numbers, and ne
   assert.equal(validateRecordPayload("inventory", "i-1", {
     id: "i-1", price: 10, qty: 1, secretFinance: 100
   }), false);
-  assert.throws(() => createQueueOperation(ADMIN_UID, "upsert", "patients", "p-1", {
-    id: "p-1", name: "Synthetic Patient", privateExtra: "reject"
-  }, TIME), /Invalid/);
+  assert.throws(() => createQueueOperation(ADMIN_UID, "upsert", "patients", "p-1", patientRecord("p-1", {
+    privateExtra: "reject"
+  }), TIME), /Invalid/);
 });
 
 test("all current application record shapes pass their matching payload schema", () => {
   const records = [
-    ["patients", "p-1", { id: "p-1", name: "Patient", phone: "", address: "", age: "9", job: "",
-      branch: "Main", type: "Exam", doctor: "", examFee: 100, stage: "new", history: "",
-      diagnosis: "", medsCost: 0, sessionsPlan: "", treatment: "", receptionNotes: "", updatedAt: TIME }],
+    ["patients", "p-1", patientRecord("p-1", { name: "Patient", age: "9", phone: "01000000000", examFee: 100, branch: "Main", type: "Exam", stage: "new" })],
     ["bookings", "b-1", { id: "b-1", name: "Patient", phone: "01000000000", branch: "Main",
       visitType: "exam", date: "2026-12-09", time: "10:00", status: "مؤكد", arrived: false, updatedAt: TIME }],
     ["sessions", "s-1", { id: "s-1", patientName: "Patient", type: "PT", price: 100, doctor: "Dr",
