@@ -21,6 +21,22 @@ service cloud.firestore {
         && get(userProfilePath()).data.role in allowedRoles;
     }
 
+    function validBookingRecord() {
+      return request.resource.data.keys().hasOnly([
+          "name", "phone", "branch", "visitType", "date", "time",
+          "status", "arrived", "updatedAt"
+        ])
+        && request.resource.data.keys().hasAll([
+          "name", "phone", "branch", "visitType", "date", "time", "status"
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.phone is string
+        && request.resource.data.branch is string
+        && request.resource.data.date is string
+        && request.resource.data.time is string
+        && request.resource.data.status is string;
+    }
+
     function validContactRecord() {
       return request.resource.data.keys().hasOnly([
           "name", "phone", "address", "age", "job", "branch",
@@ -54,6 +70,15 @@ service cloud.firestore {
       allow get: if isAdmin() || (signedIn() && request.auth.uid == userId);
       allow list: if isAdmin();
       allow create, update, delete: if isAdmin();
+    }
+
+    // Booking records contain scheduling/contact fields only. Clinical fields
+    // are explicitly disallowed so reception-accessible bookings cannot leak them.
+    match /ram_care_bookings/{bookingId} {
+      allow read: if isAdmin() || hasActiveRole(["reception", "doctor", "nursing"]);
+      allow create, update: if (isAdmin() || hasActiveRole(["reception"]))
+        && validBookingRecord();
+      allow delete: if isAdmin() || hasActiveRole(["reception"]);
     }
 
     // New separated contact/admin data. The field allowlist prevents clinical
