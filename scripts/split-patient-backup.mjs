@@ -1,4 +1,4 @@
-import { readFile, mkdir, writeFile } from "node:fs/promises";
+import { readFile, mkdir, writeFile, chmod } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -199,10 +199,13 @@ async function main() {
   if (inputPath === outputDir || outputDir.startsWith(inputPath + path.sep)) {
     throw new Error("Output directory must not be inside the input file path.");
   }
+  if (outputDir === path.dirname(inputPath)) {
+    throw new Error("Choose a separate output folder so the input backup stays untouched.");
+  }
 
   const backup = JSON.parse(await readFile(inputPath, "utf8"));
   const split = splitPatientBackup(backup);
-  await mkdir(outputDir, { recursive: true });
+  await mkdir(outputDir, { recursive: true, mode: 0o700 });
 
   const outputs = [
     ["contacts.preview.json", split.contacts],
