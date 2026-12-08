@@ -59,7 +59,7 @@ test("splits a synthetic combined patient record into least-privilege documents"
   assert.deepEqual(result.bookings, []);
   assert.equal(result.report.inputBookingCount, 1);
   assert.equal(result.report.acceptedBookingCount, 0);
-  assert.equal(result.report.blockedBookingRecords[0].reason, "missing-id");
+  assert.equal(result.report.blockedBookingRecords[0].reason, "invalid-booking-fields");
 
   // Contact docs contain only name/phone; diagnosis, finance, and notes are never copied there.
   assert.deepEqual(Object.keys(result.contacts[0].data).sort(), ["name", "phone"]);

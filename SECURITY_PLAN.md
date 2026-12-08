@@ -15,7 +15,7 @@ This is a review-only branch. Nothing here has been merged or deployed to GitHub
 1. Preserved an admin-only Firestore rules baseline.
 2. Added proposed role-aware rules with strict employee-profile schemas, active-profile checks, collection field/type/length allowlists, and denied staff reads of combined or contaminated legacy documents. Free-text reception notes remain admin-only pending content review.
 3. Added emulator tests for admin/reception/doctor/nursing/intern boundaries, inactive and contaminated profiles, forged client roles, malformed/nested data, collection-query behavior, and deletion guards.
-4. Added a local-only patient-backup splitter and synthetic fixture tests; it has no Firebase connection or database write path.
+4. Added a local-only patient/booking backup splitter and synthetic fixture tests; it has no Firebase connection or database write path, excludes `id` from document bodies, and blocks malformed/duplicate bookings.
 5. Added versioned, UID-bound offline queue envelopes and account-scoped caches. Queue restore/replay validates owner and schema; suspicious queues are retained and fail closed.
 6. Added field/type/range allowlists for the current patient, booking, session, subscription, and inventory payloads, including valid document IDs, dates/times, share calculations, subscription balances, and nested slots.
 7. Added JSON import preflight and atomic queue-batch persistence. Import merges by record ID and does not silently remove records missing from the backup.
@@ -27,7 +27,7 @@ This is a review-only branch. Nothing here has been merged or deployed to GitHub
 1. **Reconcile historical records:** review synthetic representative backups and decide explicit mappings for records/fields outside the strict schemas. Do not drop unknown fields from real data automatically.
 2. **Separate the data model:** implement UI and Firestore listeners/writes for contact/booking, medical, treatment, reviewed operational notes, and finance collections. Staff must never read the combined legacy patient collection.
 3. **Profile and role flow:** only after the data model is separated, load authorized roles from server-managed profiles and fail closed if a profile is missing, inactive, malformed, or unreadable.
-4. **Browser integration tests:** prove offline edits, reconnect, delete, conflict/replay, logout/account switch, foreign/tampered queue, invalid import, duplicate IDs, inactive/revoked staff, and cross-tab behavior.
+4. **Browser integration tests:** prove role-specific sign-in, reads/writes, offline edits, reconnect, delete, conflict/replay, logout/account switch, foreign/tampered queue, invalid import, duplicate IDs, inactive/revoked staff, and cross-tab behavior.
 5. **Test-project migration rehearsal:** use synthetic data in a separate Firebase test project; reconcile IDs/counts, duplicates, malformed fields, and manual-review records.
 6. **Backup and release planning:** create an independent encrypted backup and reviewed rollout/rollback steps. Obtain explicit approval before any production rules or live-data changes.
 

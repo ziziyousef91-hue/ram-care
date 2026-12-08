@@ -1697,7 +1697,12 @@
     const patientForm = document.getElementById("patientForm");
     patientForm.addEventListener("submit", async e => {
       e.preventDefault();
-      const id = document.getElementById("patId").value || ("pat_" + Date.now());
+      const editingId = document.getElementById("patId").value;
+      if (currentRole === "doctor" && !editingId) {
+        alert("الطبيب لا ينشئ ملف مريض جديدًا من هذه الشاشة. اختاري ملف مريض موجودًا لتحديث التشخيص والعلاج.");
+        return;
+      }
+      const id = editingId || ("pat_" + Date.now());
       const existing = state.patients.find(p => p.id === id) || {};
 
       let stage = document.getElementById("patStage").value;
@@ -1725,7 +1730,13 @@
         updatedAt: new Date().toISOString()
       };
 
-      await saveRecord("patients", item);
+      try {
+        await saveRecord("patients", item);
+      } catch (error) {
+        console.error("Patient save rejected:", error);
+        alert("لم يتم حفظ الملف. راجعي رسالة حالة المزامنة أو صلاحيات الحساب ثم حاولي مرة أخرى.");
+        return;
+      }
       patientForm.reset();
       document.getElementById("patId").value = "";
       document.getElementById("cancelPatEdit").style.display = "none";
@@ -1854,7 +1865,13 @@
         arrived: false,
         updatedAt: new Date().toISOString()
       };
-      await saveRecord("bookings", item);
+      try {
+        await saveRecord("bookings", item);
+      } catch (error) {
+        console.error("Booking save rejected:", error);
+        alert("لم يتم حفظ الحجز. راجعي رسالة حالة المزامنة أو صلاحيات الحساب ثم حاولي مرة أخرى.");
+        return;
+      }
       e.target.reset();
     });
 

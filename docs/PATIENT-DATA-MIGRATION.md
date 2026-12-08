@@ -13,7 +13,7 @@ The current `ram_care_patients` record includes personal/contact details, appoin
 | Collection | Minimum permitted fields | Intended access in the proposal |
 | --- | --- | --- |
 | `ram_care_patient_contacts` | `name`, `phone` only | Admin can manage; reception can create/update; approved staff can read |
-| `ram_care_bookings` | `name`, `phone`, `branch`, `visitType`, `date`, `time`, `status`, `arrived`, `updatedAt` | Admin/reception manage; doctor/nursing read |
+| `ram_care_bookings` | `name`, `phone`, `branch`, `visitType`, `date`, `time`, `status`, `arrived`, `updatedAt`; document ID is separate from fields | Admin/reception manage; doctor/nursing read |
 | `ram_care_patient_medical` | `history`, `diagnosis`, `clinicalNotes`, update metadata | Admin/doctor only |
 | `ram_care_patient_treatment` | `medicationPlan`, `treatmentPlan`, `sessionsPlan`, update metadata | Admin/doctor manage; doctor/nursing read |
 | `ram_care_patient_reception_notes` | Operational notes only, with reviewed field schema | Admin-only until operational content is separated and reviewed |
@@ -36,8 +36,8 @@ Unmapped fields from the current combined record — including address, age, job
 
 1. Make an independent, encrypted export backup outside GitHub. Never add real patient data, exports, or credentials to this repository.
 2. Run the dry-run transformer against a synthetic fixture first. It produces local JSON only and never writes to Firebase.
-3. Use a new, dedicated output directory for preview files. The script refuses to overwrite an existing directory and restricts output permissions where supported.
-4. Review the report's duplicate IDs, invalid document IDs, unknown fields, missing contacts, invalid amounts, repeated-phone candidates, and all manual-review fields. Repeated phone numbers are not auto-merged; match patients manually.
+3. Use a new, dedicated output directory for preview files. The script refuses to overwrite an existing directory and restricts output permissions where supported. It generates `bookings.preview.json` with an allowlist-only booking payload and keeps the document ID out of the document body.
+4. Review duplicate patient and booking IDs, invalid document IDs, unknown fields, missing contacts, invalid amounts, malformed bookings, repeated-phone candidates, and all manual-review fields. Repeated phone numbers are not auto-merged; match patients manually.
 5. On a separate Firebase test project, compare source IDs to target IDs and check duplicates, missing names/phones, unexpected fields, and counts per collection.
 6. Verify that every migrated patient has the intended contact record and appropriate medical/treatment records, including intentional empty records.
 7. Test proposed Firestore rules with direct document reads and collection queries, including inactive/contaminated profiles and forged client-side roles.
@@ -46,6 +46,6 @@ Unmapped fields from the current combined record — including address, age, job
 
 ## Outstanding implementation blockers
 
-- The current `index.html` still stores and renders the combined legacy patient record; it has not been refactored to use separated collections on this branch.
+- The admin path still uses combined legacy patient records. Staff paths in the review branch now route through separate contact, booking, medical, and treatment collections, but migration reconciliation and browser end-to-end tests have not been completed.
 - UID-bound queues and payload allowlists exist on the review branch, but the app and all listeners/writes remain admin-only until the role-separated model is implemented and browser-tested.
 - The proposed rules are a test artifact, not production rules. The baseline `firestore.rules` stays admin-only.

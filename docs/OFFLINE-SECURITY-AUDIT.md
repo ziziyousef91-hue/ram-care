@@ -25,7 +25,7 @@ This audit covers the review-branch `index.html` and `offline-queue-security.js`
 ## Important limitations still open
 
 - `localStorage` is not encrypted. UID-scoped keys reduce accidental cross-account mixing; they do not protect against another script running on the same origin, device compromise, or someone with browser devtools access.
-- The app still uses a combined patient document and has not been refactored to separate contact/booking, medical, treatment, operational notes, and finance collections.
+- The admin path still uses combined legacy patient documents. Review-branch staff paths now use separate contact, booking, medical, and treatment collections, but migration reconciliation and real-browser testing remain outstanding. Operational notes and finance remain admin-only.
 - No staff role is enabled in the app, and proposed role rules have not been published.
 - The current payload schemas cover fields used by the review-branch legacy UI. Historical records or backups with extra fields or different shapes are rejected and require deliberate review; do not blindly strip unknown fields. The app needs reconciliation/normalization rules before the new code can safely be adopted against all real records.
 - Automated emulator/unit/syntax checks are not a replacement for real-browser tests. Offline edit, reconnect, delete, conflict/replay, cross-tab, account switch, and logout behavior remain to be tested on the updated branch.
@@ -36,7 +36,7 @@ This audit covers the review-branch `index.html` and `offline-queue-security.js`
 Do not merge this branch into the deployed app, enable staff logins, publish proposed rules, or migrate production records until all are completed and reviewed:
 
 - reconcile canonical schemas against synthetic representative exports, then deliberately map any legacy variants;
-- rehearse migration using synthetic data on a separate Firebase test project and reconcile IDs/counts;
+- rehearse patient and booking migration using synthetic data on a separate Firebase test project and reconcile IDs/counts;
 - refactor the app to use only permitted separated collections and server-authorized roles;
 - run browser end-to-end tests for online/offline edits, reconnect, delete, malformed import, duplicate IDs, localStorage tampering, account switching, inactive/revoked employees, and cross-tab sync;
 - create an independent encrypted backup and approve deployment/rollback steps.

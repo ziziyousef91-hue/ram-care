@@ -35,6 +35,9 @@ test("staff roles stay disabled in the app until the separate data model is impl
   assert.match(module, /getUserStorageKey\(activeUserUid, type\)/);
   assert.match(module, /isValidQueueOperation\(op, activeUserUid\)/);
   assert.match(module, /roleAllowsQueueOperation\(currentRole, op\.op, op\.type\)/);
+  assert.match(module, /currentRole === "doctor" && !editingId/);
+  assert.match(module, /Patient save rejected/);
+  assert.match(module, /Booking save rejected/);
   assert.match(module, /ram_care_patient_contacts/);
   assert.match(module, /ram_care_patient_medical/);
   assert.match(module, /ram_care_patient_treatment/);
