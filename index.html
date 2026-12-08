@@ -1934,7 +1934,11 @@
         enqueueOperationsBatch(queued);
         for (const key of keys) {
           if (Object.prototype.hasOwnProperty.call(imported, key)) {
-            state[key] = imported[key];
+            // Restore is a non-destructive merge: imported IDs replace matches, and
+            // records not present in the backup are not silently deleted from the clinic.
+            const mergedById = new Map(state[key].filter(item => item && item.id).map(item => [item.id, item]));
+            for (const item of imported[key]) mergedById.set(item.id, item);
+            state[key] = Array.from(mergedById.values());
             storeUserCacheArray(key, state[key]);
           }
         }
