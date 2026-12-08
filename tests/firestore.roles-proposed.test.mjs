@@ -57,6 +57,25 @@ beforeEach(async () => {
     await setDoc(doc(db, "ram_care_patient_reception_notes", "patient-1"), {
       notes: "synthetic-only note",
     });
+    // Simulate historical/mistakenly-written documents containing fields that
+    // would leak sensitive information if rules checked writes but not reads.
+    await setDoc(doc(db, "ram_care_patient_contacts", "contaminated-contact"), {
+      name: "Synthetic Patient", phone: "01000000000", diagnosis: "must not be readable",
+    });
+    await setDoc(doc(db, "ram_care_bookings", "contaminated-booking"), {
+      name: "Synthetic Patient", phone: "01000000000", branch: "test",
+      visitType: "exam", date: "2099-01-01", time: "10:00", status: "مؤكد",
+      diagnosis: "must not be readable",
+    });
+    await setDoc(doc(db, "ram_care_patient_medical", "contaminated-medical"), {
+      diagnosis: "synthetic", secretFinance: 12345,
+    });
+    await setDoc(doc(db, "ram_care_patient_treatment", "contaminated-treatment"), {
+      treatmentPlan: "synthetic", diagnosis: "must not be readable",
+    });
+    await setDoc(doc(db, "ram_care_patient_reception_notes", "contaminated-note"), {
+      notes: "synthetic note", diagnosis: "must not be readable",
+    });
     await setDoc(doc(db, "ram_care_bookings", "booking-1"), {
       name: "Synthetic Patient", phone: "01000000000", branch: "test",
       visitType: "follow-up", date: "2099-01-01", time: "10:00",
@@ -187,6 +206,18 @@ test("staff cannot create or escalate role profiles, list all staff, or self-gra
   await assertFails(getDoc(doc(db, "ram_care_patient_medical", "patient-1")));
   await assertFails(getDoc(doc(db, "ram_care_patient_treatment", "patient-1")));
   await assertFails(getDoc(doc(db, "ram_care_inventory", "legacy-inventory-1")));
+});
+
+test("staff cannot read existing contact, booking, medical, treatment, or note documents with extra fields", async () => {
+  const receptionDb = testEnv.authenticatedContext(TEST_UIDS.reception).firestore();
+  const doctorDb = testEnv.authenticatedContext(TEST_UIDS.doctor).firestore();
+  const nursingDb = testEnv.authenticatedContext(TEST_UIDS.nursing).firestore();
+
+  await assertFails(getDoc(doc(receptionDb, "ram_care_patient_contacts", "contaminated-contact")));
+  await assertFails(getDoc(doc(receptionDb, "ram_care_bookings", "contaminated-booking")));
+  await assertFails(getDoc(doc(receptionDb, "ram_care_patient_reception_notes", "contaminated-note")));
+  await assertFails(getDoc(doc(doctorDb, "ram_care_patient_medical", "contaminated-medical")));
+  await assertFails(getDoc(doc(nursingDb, "ram_care_patient_treatment", "contaminated-treatment")));
 });
 
 test("admin retains access to legacy data and controls staff profiles", async () => {
