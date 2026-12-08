@@ -201,9 +201,37 @@
       body { background: #fff; color: #000; }
       .panel, .item-card { border: 1px solid #ccc; background: #fff; }
     }
+  
+    /* بوابة تسجيل الدخول: لا تظهر لوحة العيادة قبل التحقق من حساب المدير */
+    #ramLoginGate { position: fixed; inset: 0; z-index: 99999; display: flex; align-items: center; justify-content: center; padding: 20px; background: var(--bg, #10131a); }
+    #ramLoginGate .login-card { width: min(100%, 440px); padding: 24px; border-radius: 18px; background: var(--panel, #1b202b); border: 1px solid #414958; box-shadow: 0 18px 50px #0007; }
+    #ramLoginGate h2 { margin-top: 0; }
+    #ramLoginGate label { display:block; margin: 14px 0 6px; }
+    #ramLoginGate input { width:100%; box-sizing:border-box; padding:12px; border-radius:10px; border:1px solid #697386; background:var(--input-bg, #11151d); color:inherit; font:inherit; }
+    #ramLoginGate button { width:100%; margin-top:16px; padding:12px; border-radius:10px; font:inherit; cursor:pointer; }
+    #ramLoginMessage { margin-top:12px; line-height:1.6; overflow-wrap:anywhere; }
+    #roleSelect { display:none !important; }
+
   </style>
 </head>
 <body>
+
+  <section id="ramLoginGate" role="dialog" aria-modal="true" aria-labelledby="ramLoginTitle">
+    <div class="login-card">
+      <h2 id="ramLoginTitle">تسجيل الدخول إلى RAM Care</h2>
+      <p>سجّلي الدخول بحساب المدير المصرّح به للوصول إلى لوحة العيادة.</p>
+      <form id="ramLoginForm" autocomplete="on">
+        <label for="ramLoginEmail">البريد الإلكتروني</label>
+        <input id="ramLoginEmail" type="email" autocomplete="username" required />
+        <label for="ramLoginPassword">كلمة المرور</label>
+        <input id="ramLoginPassword" type="password" autocomplete="current-password" required />
+        <button id="ramLoginSubmit" type="submit">تسجيل الدخول</button>
+      </form>
+      <button id="ramLogoutBtn" type="button" hidden>تسجيل الخروج</button>
+      <p id="ramLoginMessage" role="status" aria-live="polite">يلزم الاتصال بالإنترنت لأول تسجيل دخول.</p>
+    </div>
+  </section>
+
   <div id="drawerBackdrop" class="drawer-backdrop"></div>
 
   <!-- القائمة الجانبية المنسدلة عند الضغط على الـ 3 شرط -->
@@ -775,6 +803,10 @@
     import {
       getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import {
+      getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut,
+      setPersistence, browserLocalPersistence
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyDRxpc9fLbB0NfZ7xrOpyjCdcHbFSbWIrU",
@@ -788,6 +820,8 @@
 
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
+    const auth = getAuth(app);
+    const ADMIN_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1"; // حساب المدير المؤقت المصرّح به
 
     const cols = {
       patients: collection(db, "ram_care_patients"),
@@ -839,7 +873,17 @@
     let isSyncingQueue = false;
     const firstServerSnapshotReceived = new Set();
     let currentRole = "admin";
+    let isAdminAuthenticated = false;
+    let firestoreUnsubscribers = [];
+    let listenersStarted = false;
     const syncStatusEl = document.getElementById("syncStatus");
+    const loginGate = document.getElementById("ramLoginGate");
+    const loginForm = document.getElementById("ramLoginForm");
+    const loginEmail = document.getElementById("ramLoginEmail");
+    const loginPassword = document.getElementById("ramLoginPassword");
+    const loginMessage = document.getElementById("ramLoginMessage");
+    const loginSubmit = document.getElementById("ramLoginSubmit");
+    const logoutBtn = document.getElementById("ramLogoutBtn");
 
     function setStatus(message) {
       if (syncStatusEl) syncStatusEl.textContent = message;
@@ -888,6 +932,10 @@
 
     // ========== حفظ محلي أولاً + قائمة مزامنة قابلة للاستئناف ==========
     async function flushPendingOperations() {
+      if (!isAdminAuthenticated) {
+        setStatus("سجّلي الدخول بحساب المدير لمزامنة البيانات");
+        return;
+      }
       if (isSyncingQueue) return;
       if (!navigator.onLine) {
         setStatus("أوفلاين — التعديلات محفوظة محليًا: " + pendingOperations.length);
@@ -975,19 +1023,73 @@
       renderAll();
     }
 
-    Object.keys(cols).forEach(type => {
-      onSnapshot(cols[type], { includeMetadataChanges: true }, snap => {
-        reconcileSnapshot(type, snap.docs.map(d => ({ id: d.id, ...d.data() })), snap.metadata.fromCache);
-        if (snap.metadata.fromCache) {
-          setStatus("بيانات من التخزين المحلي/الكاش — جاري التحقق من الخادم");
-        } else {
-          void flushPendingOperations();
-          if (!pendingOperations.length) setStatus("متصل — تم تحميل بيانات Firestore");
-        }
-      }, e => {
-        console.error("Firestore listener failed:", type, e);
-        setStatus(errorMessage(e));
+    function stopFirestoreListeners() {
+      firestoreUnsubscribers.forEach(unsub => { try { unsub(); } catch (e) {} });
+      firestoreUnsubscribers = [];
+      listenersStarted = false;
+    }
+    function startFirestoreListeners() {
+      if (listenersStarted || !isAdminAuthenticated) return;
+      listenersStarted = true;
+      Object.keys(cols).forEach(type => {
+        const unsub = onSnapshot(cols[type], { includeMetadataChanges: true }, snap => {
+          if (!isAdminAuthenticated) return;
+          reconcileSnapshot(type, snap.docs.map(d => ({ id: d.id, ...d.data() })), snap.metadata.fromCache);
+          if (snap.metadata.fromCache) {
+            setStatus("بيانات من التخزين المحلي/الكاش — جاري التحقق من الخادم");
+          } else {
+            void flushPendingOperations();
+            if (!pendingOperations.length) setStatus("متصل — تم تحميل بيانات Firestore");
+          }
+        }, e => {
+          console.error("Firestore listener failed:", type, e);
+          setStatus(errorMessage(e));
+        });
+        firestoreUnsubscribers.push(unsub);
       });
+    }
+    loginForm.addEventListener("submit", async e => {
+      e.preventDefault();
+      loginSubmit.disabled = true;
+      loginMessage.textContent = "جاري التحقق من بيانات الدخول...";
+      try {
+        await setPersistence(auth, browserLocalPersistence);
+        const credential = await signInWithEmailAndPassword(auth, loginEmail.value.trim(), loginPassword.value);
+        if (credential.user.uid !== ADMIN_UID) {
+          await signOut(auth);
+          loginMessage.textContent = "تم تسجيل الدخول لكن هذا الحساب غير مخوّل للوصول إلى لوحة الإدارة. تواصلي مع مسؤول النظام.";
+        }
+      } catch (e) {
+        console.error("Login failed:", e);
+        loginMessage.textContent = e.code === "auth/invalid-credential" || e.code === "auth/wrong-password" || e.code === "auth/user-not-found"
+          ? "البريد الإلكتروني أو كلمة المرور غير صحيحة."
+          : "تعذر تسجيل الدخول (" + (e.code || "خطأ غير معروف") + "). تأكدي من الاتصال والبيانات.";
+      } finally {
+        loginSubmit.disabled = false;
+      }
+    });
+    logoutBtn.addEventListener("click", async () => {
+      try { await signOut(auth); } catch (e) { loginMessage.textContent = "تعذر تسجيل الخروج. حاولي مرة أخرى."; }
+    });
+    onAuthStateChanged(auth, user => {
+      if (user && user.uid === ADMIN_UID) {
+        isAdminAuthenticated = true;
+        currentRole = "admin";
+        roleSelect.value = "admin";
+        roleSelect.disabled = true;
+        loginGate.style.display = "none";
+        logoutBtn.hidden = false;
+        loginMessage.textContent = "تم تسجيل الدخول بنجاح.";
+        setStatus("تم التحقق من حساب المدير — جاري تحميل البيانات");
+        startFirestoreListeners();
+        void flushPendingOperations();
+      } else {
+        isAdminAuthenticated = false;
+        stopFirestoreListeners();
+        loginGate.style.display = "flex";
+        logoutBtn.hidden = true;
+        if (!user) setStatus("يلزم تسجيل الدخول");
+      }
     });
     window.addEventListener("online", () => { setStatus("عاد الاتصال — جاري استئناف المزامنة"); void flushPendingOperations(); });
     window.addEventListener("offline", () => setStatus("أوفلاين — التعديلات الجديدة ستُحفظ محليًا"));
