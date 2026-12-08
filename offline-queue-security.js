@@ -37,7 +37,7 @@ const RECORD_SCHEMAS = {
     },
     numbers: { examFee: { min: 0 }, medsCost: { min: 0 } },
     special: {
-      age: value => stringValue(value, 30) || numberValue(value, { min: 0, max: 150 }),
+      age: value => value === "" || (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value)) && Number(value) >= 1 && Number(value) <= 120) || numberValue(value, { min: 1, max: 120 }),
       updatedAt: validTimestamp
     }
   },
@@ -62,7 +62,7 @@ const RECORD_SCHEMAS = {
       "staffPercent", "staffShare", "slots", "updatedAt"],
     strings: { patientName: 150, type: 120, staff: 150 },
     numbers: {
-      count: { min: 1, max: 200, integer: true }, total: { min: 0 }, paid: { min: 0 },
+      count: { min: 1, max: 60, integer: true }, total: { min: 0 }, paid: { min: 0 },
       remaining: { min: 0 }, staffPercent: { min: 0, max: 100 }, staffShare: { min: 0 }
     },
     special: {
@@ -119,7 +119,7 @@ export function createQueueOperation(uid, op, type, id, item = null, queuedAt = 
 }
 
 export function isValidQueueOperation(entry, expectedUid) {
-  if (!plainObject(entry)) return false;
+  if (!onlyKnownKeys(entry, new Set(["schemaVersion", "uid", "op", "type", "id", "item", "queuedAt"]))) return false;
   if (entry.schemaVersion !== OFFLINE_QUEUE_SCHEMA_VERSION || entry.uid !== expectedUid) return false;
   if (!nonEmptyString(expectedUid, 256) || !DATA_TYPES.has(entry.type)) return false;
   if (entry.op !== "upsert" && entry.op !== "delete") return false;
@@ -182,7 +182,7 @@ export function parsePendingQueue(raw, expectedUid, { allowLegacy = false } = {}
     return { ok: true, kind: "legacy", operations };
   }
 
-  if (!plainObject(parsed)) return { ok: false, kind: "invalid", reason: "invalid-envelope" };
+  if (!onlyKnownKeys(parsed, new Set(["schemaVersion", "ownerUid", "operations"]))) return { ok: false, kind: "invalid", reason: "invalid-envelope" };
   if (parsed.schemaVersion !== OFFLINE_QUEUE_SCHEMA_VERSION) {
     return { ok: false, kind: "invalid", reason: "unsupported-version" };
   }
