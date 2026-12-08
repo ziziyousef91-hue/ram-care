@@ -129,9 +129,9 @@ service cloud.firestore {
 
     // Reception/nursing operational notes are not part of the clinical record.
     match /ram_care_patient_reception_notes/{patientId} {
-      allow read: if isAdmin() || (hasActiveRole(["reception", "doctor", "nursing"]) && safeReceptionNote(resource.data));
-      allow create, update: if (isAdmin() || hasActiveRole(["reception", "nursing"]))
-        && validReceptionNote();
+      // Free-text notes can accidentally contain diagnoses or other sensitive data.
+      // Keep them admin-only until a reviewed operational-only schema replaces them.
+      allow read, write: if isAdmin();
       allow delete: if isAdmin();
     }
 
