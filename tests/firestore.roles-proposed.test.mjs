@@ -67,11 +67,22 @@ beforeEach(async () => {
       visitType: "exam", date: "2099-01-01", time: "10:00", status: "مؤكد",
       diagnosis: "must not be readable",
     });
+    await setDoc(doc(db, "ram_care_bookings", "malformed-booking"), {
+      name: "Synthetic Patient", phone: "01000000000", branch: "test",
+      visitType: "exam", date: "2099-01-01", time: "10:00", status: "مؤكد",
+      arrived: "yes",
+    });
     await setDoc(doc(db, "ram_care_patient_medical", "contaminated-medical"), {
       diagnosis: "synthetic", secretFinance: 12345,
     });
+    await setDoc(doc(db, "ram_care_patient_medical", "nested-medical"), {
+      diagnosis: { hiddenExtra: "must not be readable" },
+    });
     await setDoc(doc(db, "ram_care_patient_treatment", "contaminated-treatment"), {
       treatmentPlan: "synthetic", diagnosis: "must not be readable",
+    });
+    await setDoc(doc(db, "ram_care_patient_treatment", "nested-treatment"), {
+      treatmentPlan: { hiddenExtra: "must not be readable" },
     });
     await setDoc(doc(db, "ram_care_patient_reception_notes", "contaminated-note"), {
       notes: "synthetic note", diagnosis: "must not be readable",
@@ -190,6 +201,21 @@ test("reception can manage booking-only records but cannot smuggle medical or fi
   }
 });
 
+test("medical and treatment fields reject nested objects on staff writes", async () => {
+  const db = testEnv.authenticatedContext(TEST_UIDS.doctor).firestore();
+  await assertFails(setDoc(doc(db, "ram_care_patient_medical", "nested-write"), {
+    diagnosis: { hiddenExtra: "must be rejected" },
+  }));
+  await assertFails(setDoc(doc(db, "ram_care_patient_treatment", "nested-write"), {
+    treatmentPlan: { hiddenExtra: "must be rejected" },
+  }));
+  await assertFails(setDoc(doc(db, "ram_care_bookings", "malformed-write"), {
+    name: "Synthetic Patient", phone: "01000000000", branch: "test",
+    visitType: "exam", date: "2099-01-04", time: "12:00", status: "مؤكد",
+    arrived: "yes",
+  }));
+});
+
 test("staff cannot create or escalate role profiles, list all staff, or self-grant admin via auth claims", async () => {
   const db = testEnv.authenticatedContext(TEST_UIDS.reception, {
     role: "admin",
@@ -218,10 +244,14 @@ test("staff cannot read existing contact, booking, medical, treatment, or note d
   await assertFails(getDocs(collection(receptionDb, "ram_care_patient_contacts")));
   await assertFails(getDocs(collection(receptionDb, "ram_care_bookings")));
   await assertFails(getDoc(doc(receptionDb, "ram_care_bookings", "contaminated-booking")));
+  await assertFails(getDoc(doc(receptionDb, "ram_care_bookings", "malformed-booking")));
+  await assertFails(deleteDoc(doc(receptionDb, "ram_care_bookings", "malformed-booking")));
   await assertFails(deleteDoc(doc(receptionDb, "ram_care_bookings", "contaminated-booking")));
   await assertFails(getDoc(doc(receptionDb, "ram_care_patient_reception_notes", "contaminated-note")));
   await assertFails(getDoc(doc(doctorDb, "ram_care_patient_medical", "contaminated-medical")));
+  await assertFails(getDoc(doc(doctorDb, "ram_care_patient_medical", "nested-medical")));
   await assertFails(getDoc(doc(nursingDb, "ram_care_patient_treatment", "contaminated-treatment")));
+  await assertFails(getDoc(doc(nursingDb, "ram_care_patient_treatment", "nested-treatment")));
 });
 
 test("admin retains access to legacy data and controls staff profiles", async () => {
