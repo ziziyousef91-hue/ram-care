@@ -99,6 +99,29 @@ test("flags incomplete contact records and invalid financial amounts for manual 
   }]);
 });
 
+test("blocks invalid Firestore document IDs and reports duplicate phone candidates without merging", () => {
+  const result = splitPatientBackup({
+    patients: [
+      { id: "valid-1", name: "Synthetic A", phone: "01000000001" },
+      { id: "valid-2", name: "Synthetic B", phone: "+20 1000000001" },
+      { id: "not/a/document-id", name: "Synthetic C", phone: "01000000003" },
+      { id: "__reserved__", name: "Synthetic D", phone: "01000000004" },
+    ],
+  });
+
+  assert.equal(result.contacts.length, 2);
+  assert.deepEqual(result.report.duplicatePhoneGroups, [{
+    lastFourDigits: "0001",
+    recordIds: ["valid-1", "valid-2"],
+  }]);
+  assert.deepEqual(result.report.invalidDocumentIds, [
+    { recordIndex: 3, id: "not/a/document-id", reason: "invalid-firestore-document-id" },
+    { recordIndex: 4, id: "__reserved__", reason: "invalid-firestore-document-id" },
+  ]);
+  assert.ok(result.report.blockedRecords.some(record => record.id === "not/a/document-id" && record.reason === "invalid-document-id"));
+  assert.ok(result.report.blockedRecords.some(record => record.id === "__reserved__" && record.reason === "invalid-document-id"));
+});
+
 test("rejects non-object backups and a missing patients array", () => {
   assert.throws(() => splitPatientBackup(null), /Backup must be a JSON object/);
   assert.throws(() => splitPatientBackup({}), /must contain a patients array/);
