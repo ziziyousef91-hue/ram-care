@@ -20,6 +20,23 @@ function hasValue(value) {
   return value != null && String(value).trim() !== "";
 }
 
+function validDocumentId(value) {
+  return typeof value === "string"
+    && value.length > 0
+    && Buffer.byteLength(value, "utf8") <= 1500
+    && !value.includes("/")
+    && value !== "."
+    && value !== ".."
+    && !/^__.*__$/.test(value);
+}
+
+function normalizedPhoneForReview(value) {
+  let digits = asText(value).replace(/\D/g, "");
+  if (digits.startsWith("20") && digits.length === 12) digits = "0" + digits.slice(2);
+  else if (digits.length === 10 && digits.startsWith("1")) digits = "0" + digits;
+  return digits;
+}
+
 function copyKnownFields(source, fieldNames) {
   const data = {};
   for (const key of fieldNames) {
@@ -54,6 +71,20 @@ export function splitPatientBackup(backup) {
     .filter(([, count]) => count > 1)
     .map(([id]) => id);
 
+  const phoneGroups = new Map();
+  patients.forEach(item => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return;
+    const id = asText(item.id);
+    const phone = normalizedPhoneForReview(item.phone);
+    if (!validDocumentId(id) || (countsById.get(id) || 0) !== 1 || !phone) return;
+    const ids = phoneGroups.get(phone) || [];
+    ids.push(id);
+    phoneGroups.set(phone, ids);
+  });
+  const duplicatePhoneGroups = [...phoneGroups.entries()]
+    .filter(([, ids]) => ids.length > 1)
+    .map(([phone, ids]) => ({ lastFourDigits: phone.slice(-4), recordIds: ids }));
+
   const result = {
     contacts: [],
     medical: [],
@@ -71,6 +102,8 @@ export function splitPatientBackup(backup) {
       receptionNotesForReviewCount: 0,
       adminFieldsForReviewCount: 0,
       duplicateIds,
+      duplicatePhoneGroups,
+      invalidDocumentIds: [],
       blockedRecords: [],
       invalidContactRecords: [],
       invalidFinanceRecords: [],
@@ -84,6 +117,8 @@ export function splitPatientBackup(backup) {
       notes: [
         "Preview only. No Firebase connection or database writes are performed.",
         "All duplicate-ID records are blocked; do not merge records automatically.",
+        "Repeated phone numbers are reported for manual review only; the tool never merges patients by phone.",
+        "Invalid Firestore document IDs are blocked before a target document can be produced.",
         "Address, age, job, branch, specialty, doctor, and stage require manual role review.",
         "Reception notes are isolated for manual review; do not import them blindly.",
         "Financial, session, subscription, and inventory data are not migrated by this tool.",
@@ -101,6 +136,11 @@ export function splitPatientBackup(backup) {
     const id = asText(patient.id);
     if (!id) {
       result.report.blockedRecords.push({ recordIndex, reason: "missing-id" });
+      return;
+    }
+    if (!validDocumentId(id)) {
+      result.report.invalidDocumentIds.push({ recordIndex, id, reason: "invalid-firestore-document-id" });
+      result.report.blockedRecords.push({ recordIndex, id, reason: "invalid-document-id" });
       return;
     }
     if ((countsById.get(id) || 0) > 1) {
@@ -205,7 +245,13 @@ async function main() {
 
   const backup = JSON.parse(await readFile(inputPath, "utf8"));
   const split = splitPatientBackup(backup);
-  await mkdir(outputDir, { recursive: true, mode: 0o700 });
+  // Require a fresh dedicated directory: do not overwrite existing exports or unrelated files.
+  await mkdir(outputDir, { mode: 0o700 });
+  try {
+    await chmod(outputDir, 0o700);
+  } catch (error) {
+    console.warn("Could not restrict output directory permissions on this platform:", error);
+  }
 
   const outputs = [
     ["contacts.preview.json", split.contacts],
@@ -218,11 +264,17 @@ async function main() {
   ];
 
   for (const [filename, value] of outputs) {
+    const outputPath = path.join(outputDir, filename);
     await writeFile(
-      path.join(outputDir, filename),
+      outputPath,
       JSON.stringify(value, null, 2) + "\n",
-      { encoding: "utf8", flag: "w" },
+      { encoding: "utf8", flag: "wx", mode: 0o600 },
     );
+    try {
+      await chmod(outputPath, 0o600);
+    } catch (error) {
+      console.warn("Could not restrict output file permissions on this platform:", filename, error);
+    }
   }
 
   console.log(JSON.stringify({
