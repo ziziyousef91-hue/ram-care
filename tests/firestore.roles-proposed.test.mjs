@@ -15,6 +15,7 @@ const TEST_UIDS = {
   nursing: "test-nursing-uid",
   intern: "test-intern-uid",
   inactiveReception: "test-inactive-reception-uid",
+  contaminatedProfile: "test-contaminated-profile-uid",
 };
 let testEnv;
 
@@ -45,6 +46,9 @@ beforeEach(async () => {
     for (const [uid, profile] of profiles) {
       await setDoc(doc(db, "ram_care_users", uid), profile);
     }
+    await setDoc(doc(db, "ram_care_users", TEST_UIDS.contaminatedProfile), {
+      role: "reception", active: true, privateNote: "must not be exposed to staff",
+    });
     await setDoc(doc(db, "ram_care_patient_contacts", "patient-1"), {
       name: "Synthetic Patient", phone: "01000000000",
     });
@@ -127,6 +131,9 @@ test("reception can work with contact data but not clinical or legacy combined r
     diagnosis: "reception must not write this",
   }));
   await assertFails(updateDoc(doc(db, "ram_care_users", TEST_UIDS.reception), { role: "admin" }));
+  await assertFails(setDoc(doc(db, "ram_care_users", TEST_UIDS.reception), {
+    role: "reception", active: true, privateNote: "must be rejected",
+  }));
 });
 
 test("doctor can read contacts and manage clinical data, but cannot edit contacts or read legacy combined records", async () => {
@@ -160,9 +167,12 @@ test("nursing can read the treatment plan but not diagnosis/history, and cannot 
   await assertFails(getDoc(doc(db, "ram_care_patients", "legacy-patient-1")));
 });
 
-test("interns and deactivated staff have no access to patient collections", async () => {
+test("interns, inactive staff, and staff with contaminated profiles have no access", async () => {
   const internDb = testEnv.authenticatedContext(TEST_UIDS.intern).firestore();
   const inactiveDb = testEnv.authenticatedContext(TEST_UIDS.inactiveReception).firestore();
+  const contaminatedProfileDb = testEnv.authenticatedContext(TEST_UIDS.contaminatedProfile).firestore();
+  await assertFails(getDoc(doc(contaminatedProfileDb, "ram_care_users", TEST_UIDS.contaminatedProfile)));
+  await assertFails(getDoc(doc(contaminatedProfileDb, "ram_care_patient_contacts", "patient-1")));
   for (const collectionName of [
     "ram_care_patient_contacts",
     "ram_care_patient_medical",
@@ -232,6 +242,9 @@ test("staff cannot create or escalate role profiles, list all staff, or self-gra
   await assertFails(getDoc(doc(db, "ram_care_patient_medical", "patient-1")));
   await assertFails(getDoc(doc(db, "ram_care_patient_treatment", "patient-1")));
   await assertFails(getDoc(doc(db, "ram_care_inventory", "legacy-inventory-1")));
+  await assertFails(setDoc(doc(db, "ram_care_users", "bad-profile"), {
+    role: "reception", active: true, unexpected: "not allowed",
+  }));
 });
 
 test("staff cannot read existing contact, booking, medical, treatment, or note documents with extra fields", async () => {
