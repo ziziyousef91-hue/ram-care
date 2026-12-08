@@ -5,7 +5,7 @@ import {
   assertFails,
   assertSucceeds,
 } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, setDoc, updateDoc } from "firebase/firestore";
 
 const PROJECT_ID = "demo-ram-care-security-roles-test";
 const ADMIN_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1";
@@ -54,8 +54,22 @@ beforeEach(async () => {
     await setDoc(doc(db, "ram_care_patient_reception_notes", "patient-1"), {
       notes: "synthetic-only note",
     });
+    await setDoc(doc(db, "ram_care_bookings", "booking-1"), {
+      name: "Synthetic Patient", phone: "01000000000", branch: "test",
+      visitType: "follow-up", date: "2099-01-01", time: "10:00",
+      status: "مؤكد", arrived: false,
+    });
     await setDoc(doc(db, "ram_care_patients", "legacy-patient-1"), {
       name: "Synthetic Patient", phone: "01000000000", diagnosis: "legacy test data",
+    });
+    await setDoc(doc(db, "ram_care_sessions", "legacy-session-1"), {
+      patientName: "Synthetic Patient", price: 100, docShare: 50,
+    });
+    await setDoc(doc(db, "ram_care_subscriptions", "legacy-sub-1"), {
+      patientName: "Synthetic Patient", total: 1000, paid: 500,
+    });
+    await setDoc(doc(db, "ram_care_inventory", "legacy-inventory-1"), {
+      item: "synthetic item", qty: 1, price: 10,
     });
   });
 });
@@ -115,6 +129,50 @@ test("interns and deactivated staff have no access to patient collections", asyn
     await assertFails(getDoc(doc(internDb, collectionName, "patient-1")));
     await assertFails(getDoc(doc(inactiveDb, collectionName, "patient-1")));
   }
+});
+
+
+test("reception can manage booking-only records but cannot smuggle medical or financial fields", async () => {
+  const db = testEnv.authenticatedContext(TEST_UIDS.reception).firestore();
+  await assertSucceeds(getDoc(doc(db, "ram_care_bookings", "booking-1")));
+  await assertSucceeds(setDoc(doc(db, "ram_care_bookings", "booking-2"), {
+    name: "Synthetic New Patient", phone: "01000000002", branch: "test",
+    visitType: "exam", date: "2099-01-02", time: "11:00", status: "مؤكد",
+    arrived: false,
+  }));
+  await assertSucceeds(updateDoc(doc(db, "ram_care_bookings", "booking-1"), {
+    status: "ملغي",
+  }));
+  await assertFails(setDoc(doc(db, "ram_care_bookings", "booking-leak"), {
+    name: "Synthetic Patient", phone: "01000000000", branch: "test",
+    visitType: "exam", date: "2099-01-03", time: "12:00", status: "مؤكد",
+    diagnosis: "must be rejected",
+  }));
+  for (const [collectionName, recordId] of [
+    ["ram_care_patients", "legacy-patient-1"],
+    ["ram_care_sessions", "legacy-session-1"],
+    ["ram_care_subscriptions", "legacy-sub-1"],
+    ["ram_care_inventory", "legacy-inventory-1"],
+  ]) {
+    await assertFails(getDoc(doc(db, collectionName, recordId)));
+  }
+});
+
+test("staff cannot create or escalate role profiles, list all staff, or self-grant admin via auth claims", async () => {
+  const db = testEnv.authenticatedContext(TEST_UIDS.reception, {
+    role: "admin",
+    isAdmin: true,
+  }).firestore();
+  await assertFails(setDoc(doc(db, "ram_care_users", "reception-created-admin"), {
+    role: "admin", active: true,
+  }));
+  await assertFails(updateDoc(doc(db, "ram_care_users", TEST_UIDS.reception), {
+    role: "admin", active: true,
+  }));
+  await assertFails(getDoc(doc(db, "ram_care_users", TEST_UIDS.doctor)));
+  await assertFails(getDocs(collection(db, "ram_care_users")));
+  await assertFails(getDoc(doc(db, "ram_care_patient_medical", "patient-1")));
+  await assertFails(getDoc(doc(db, "ram_care_inventory", "legacy-inventory-1")));
 });
 
 test("admin retains access to legacy data and controls staff profiles", async () => {
