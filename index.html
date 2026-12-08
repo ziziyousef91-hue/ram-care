@@ -1087,10 +1087,16 @@
       let next = previous.slice();
       for (const request of requests) {
         if (!request || typeof request !== "object") throw new TypeError("Invalid queued request.");
-        const operation = createQueueOperation(
-          activeUserUid, request.op, request.type, request.id,
-          request.item ?? null, new Date().toISOString()
-        );
+        let operation;
+        try {
+          operation = createQueueOperation(
+            activeUserUid, request.op, request.type, request.id,
+            request.item ?? null, new Date().toISOString()
+          );
+        } catch (error) {
+          setStatus("تم رفض السجل: يحتوي على حقول غير مسموح بها أو قيم غير صالحة. لم تتم إضافته لقائمة المزامنة.");
+          throw error;
+        }
         next = next.filter(x => !(x.type === operation.type && x.id === operation.id));
         next.push(operation);
       }
@@ -1854,6 +1860,11 @@
 
     // تصدير CSV ونسخ احتياطي JSON
     document.getElementById("exportExcelBtn").onclick = () => {
+      if (!isAdminAuthenticated || !activeUserUid) {
+        alert("يلزم تسجيل دخول المدير قبل تصدير البيانات.");
+        return;
+      }
+      if (!window.confirm("التقرير يحتوي على أسماء وأرقام هاتف وبيانات مالية/تشغيلية. احفظيه فقط في مكان موثوق. متابعة التصدير؟")) return;
       const rows = [
         ["النوع", "الاسم", "الهاتف/التفاصيل", "القيمة/الحالة", "التاريخ"],
         ...state.patients.map(p => ["مريض", p.name, p.phone, p.stage, p.updatedAt || ""]),
@@ -1871,6 +1882,11 @@
     };
 
     document.getElementById("backupJsonBtn").onclick = () => {
+      if (!isAdminAuthenticated || !activeUserUid) {
+        alert("يلزم تسجيل دخول المدير قبل تصدير البيانات.");
+        return;
+      }
+      if (!window.confirm("النسخة الاحتياطية تحتوي على بيانات مرضى طبية وشخصية ومالية. احتفظي بها بشكل مشفّر وفي مكان موثوق فقط. متابعة إنشاء النسخة؟")) return;
       const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
