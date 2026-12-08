@@ -31,4 +31,8 @@ test("staff roles stay disabled in the app until the separate data model is impl
   assert.match(module, /queueRestoreBlocked/);
   assert.match(module, /serializePendingQueue\(activeUserUid, pendingOperations\)/);
   assert.match(module, /getUserStorageKey\(activeUserUid, type\)/);
+  assert.match(module, /isValidQueueOperation\(op, activeUserUid\)/);
+  assert.match(module, /enqueueOperationsBatch\(queued\)/);
+  assert.match(module, /!pendingOperations\.length && !queueRestoreBlocked/);
+  assert.match(module, /النسخة الاحتياطية تحتوي على بيانات مرضى طبية وشخصية ومالية/);
 });
