@@ -1059,21 +1059,33 @@
       }
     }
 
-    // Last operation per document wins; every operation carries its authenticated UID and schema version.
-    function enqueueOperation(op, type, id, item = null) {
+    // Batch writes to the queue atomically: malformed imports cannot enqueue only half their records.
+    function enqueueOperationsBatch(requests) {
       if (!isAdminAuthenticated || !activeUserUid || queueRestoreBlocked) {
         setStatus("تم إيقاف التعديل لأن هوية الحساب أو قائمة الأوفلاين لم تُعتمد.");
         throw new Error("Offline queue is not authorized for the active session.");
       }
+      if (!Array.isArray(requests)) throw new TypeError("Queue batch must be an array.");
       const previous = pendingOperations.slice();
-      pendingOperations = pendingOperations.filter(x => !(x.type === type && x.id === id));
-      pendingOperations.push(createQueueOperation(
-        activeUserUid, op, type, id, item, new Date().toISOString()
-      ));
+      let next = previous.slice();
+      for (const request of requests) {
+        if (!request || typeof request !== "object") throw new TypeError("Invalid queued request.");
+        const operation = createQueueOperation(
+          activeUserUid, request.op, request.type, request.id,
+          request.item ?? null, new Date().toISOString()
+        );
+        next = next.filter(x => !(x.type === operation.type && x.id === operation.id));
+        next.push(operation);
+      }
+      pendingOperations = next;
       if (!saveQueue()) {
         pendingOperations = previous;
         throw new Error("Offline queue could not be persisted.");
       }
+    }
+
+    function enqueueOperation(op, type, id, item = null) {
+      enqueueOperationsBatch([{ op, type, id, item }]);
     }
     function pendingFor(type) {
       return pendingOperations.filter(x => x.type === type);
@@ -1850,26 +1862,50 @@
       const file = e.target.files && e.target.files[0];
       if (!file) return;
       try {
-        const parsed = JSON.parse(await file.text());
         if (queueRestoreBlocked || !isAdminAuthenticated || !activeUserUid) {
           alert("تم إيقاف الاستيراد لأن جلسة الحساب أو قائمة الأوفلاين تحتاج مراجعة.");
           e.target.value = "";
           return;
         }
-        ["patients", "bookings", "sessions", "subs", "inventory"].forEach(k => {
-          if (Array.isArray(parsed[k])) {
-            state[k] = parsed[k];
-            storeUserCacheArray(k, state[k]);
-            state[k].forEach(item => {
-              if (item && item.id) enqueueOperation("upsert", k, item.id, item);
-            });
+
+        const parsed = JSON.parse(await file.text());
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          throw new Error("Backup root must be an object.");
+        }
+
+        const keys = ["patients", "bookings", "sessions", "subs", "inventory"];
+        const imported = {};
+        const queued = [];
+        for (const key of keys) {
+          if (parsed[key] === undefined) continue;
+          if (!Array.isArray(parsed[key])) throw new Error("Backup collection is not an array: " + key);
+          const seenIds = new Set();
+          imported[key] = parsed[key].map(item => {
+            if (!item || typeof item !== "object" || Array.isArray(item) ||
+                typeof item.id !== "string" || !item.id.trim()) {
+              throw new Error("Backup contains an invalid record in " + key);
+            }
+            if (seenIds.has(item.id)) throw new Error("Backup contains duplicate IDs in " + key);
+            seenIds.add(item.id);
+            queued.push({ op: "upsert", type: key, id: item.id, item });
+            return { ...item };
+          });
+        }
+
+        // Persist the complete queue before changing visible state or caches.
+        enqueueOperationsBatch(queued);
+        for (const key of keys) {
+          if (Object.prototype.hasOwnProperty.call(imported, key)) {
+            state[key] = imported[key];
+            storeUserCacheArray(key, state[key]);
           }
-        });
+        }
         renderAll();
         void flushPendingOperations();
-        alert("تم استيراد النسخة محليًا ووضع السجلات في قائمة المزامنة. تحققي من حالة المزامنة قبل الاعتماد عليها.");
+        alert("تم التحقق من النسخة ووضع جميع السجلات في قائمة المزامنة. راجعي حالة المزامنة قبل الاعتماد عليها.");
       } catch (err) {
-        alert("تعذر قراءة ملف النسخة الاحتياطية.");
+        console.error("Backup import rejected:", err);
+        alert("لم يتم اعتماد النسخة الاحتياطية. راجعي سلامة الملف وقائمة المزامنة ثم حاولي مرة أخرى.");
       }
       e.target.value = "";
     });
