@@ -14,6 +14,14 @@ function nonEmptyString(value, maxLength = 512) {
 function validTimestamp(value) {
   return typeof value === "string" && Number.isFinite(Date.parse(value));
 }
+function validDateOnly(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(value + "T00:00:00.000Z");
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+function validTime(value) {
+  return typeof value === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+}
 function stringValue(value, maxLength = 10000) {
   return typeof value === "string" && value.length <= maxLength;
 }
@@ -49,6 +57,8 @@ const RECORD_SCHEMAS = {
     nonEmpty: ["name", "phone", "branch", "visitType", "date", "time", "status"],
     strings: { name: 150, phone: 30, branch: 120, visitType: 80, date: 30, time: 30, status: 80 },
     special: {
+      date: validDateOnly,
+      time: validTime,
       arrived: value => typeof value === "boolean",
       updatedAt: validTimestamp
     }
@@ -61,7 +71,7 @@ const RECORD_SCHEMAS = {
     numbers: {
       price: { min: 0 }, docPercent: { min: 0, max: 100 }, docShare: { min: 0 }
     },
-    special: { updatedAt: validTimestamp }
+    special: { date: validDateOnly, updatedAt: validTimestamp }
   },
   subs: {
     keys: ["id", "patientName", "type", "count", "total", "paid", "remaining", "staff",
@@ -79,7 +89,7 @@ const RECORD_SCHEMAS = {
         && value.every(slot => onlyKnownKeys(slot, new Set(["index", "done", "date"]))
           && numberValue(slot.index, { min: 1, max: 200, integer: true })
           && typeof slot.done === "boolean"
-          && stringValue(slot.date, 30)),
+          && (slot.date === "" || validDateOnly(slot.date))),
       updatedAt: validTimestamp
     }
   },
@@ -107,6 +117,13 @@ export function validateRecordPayload(type, id, item) {
   }
   for (const [key, validator] of Object.entries(schema.special || {})) {
     if (Object.hasOwn(item, key) && !validator(item[key])) return false;
+  }
+  if (type === "sessions" && item.docShare !== Math.round(item.price * item.docPercent / 100)) return false;
+  if (type === "subs") {
+    if (!Array.isArray(item.slots) || item.slots.length !== item.count) return false;
+    if (!item.slots.every((slot, index) => slot.index === index + 1)) return false;
+    if (item.remaining !== Math.max(0, item.total - item.paid)) return false;
+    if (item.staffShare !== Math.round(item.total * item.staffPercent / 100)) return false;
   }
   return true;
 }
