@@ -161,6 +161,22 @@ test("all current application record shapes pass their matching payload schema",
   }
 });
 
+test("separated staff payload schemas enforce domain-specific field allowlists", () => {
+  const contact = { id: "p-1", name: "Synthetic Patient", phone: "01000000000" };
+  const medical = { id: "p-1", history: "history", diagnosis: "diagnosis", updatedAt: TIME, updatedBy: ADMIN_UID };
+  const treatment = { id: "p-1", treatmentPlan: "plan", sessionsPlan: "4", updatedAt: TIME, updatedBy: ADMIN_UID };
+
+  assert.equal(validateRecordPayload("contacts", "p-1", contact), true);
+  assert.equal(validateRecordPayload("contacts", "p-1", { ...contact, diagnosis: "must not leak" }), false);
+  assert.equal(validateRecordPayload("medical", "p-1", medical), true);
+  assert.equal(validateRecordPayload("medical", "p-1", { ...medical, secretFinance: 250 }), false);
+  assert.equal(validateRecordPayload("treatment", "p-1", treatment), true);
+  assert.equal(validateRecordPayload("treatment", "p-1", { ...treatment, history: "must not leak" }), false);
+  assert.equal(isValidQueueOperation(createQueueOperation(ADMIN_UID, "upsert", "contacts", "p-1", contact, TIME), ADMIN_UID), true);
+  assert.equal(isValidQueueOperation(createQueueOperation(ADMIN_UID, "upsert", "medical", "p-1", medical, TIME), ADMIN_UID), true);
+  assert.equal(isValidQueueOperation(createQueueOperation(ADMIN_UID, "upsert", "treatment", "p-1", treatment, TIME), ADMIN_UID), true);
+});
+
 test("missing queues are distinct from corrupted queues", () => {
   assert.deepEqual(parsePendingQueue(null, ADMIN_UID), {
     ok: true, kind: "missing", operations: []

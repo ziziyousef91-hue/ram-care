@@ -2,7 +2,7 @@
 // This prevents accidental cross-account replay; Firestore rules remain the security boundary.
 export const OFFLINE_QUEUE_SCHEMA_VERSION = 1;
 
-const DATA_TYPES = new Set(["patients", "bookings", "sessions", "subs", "inventory"]);
+const DATA_TYPES = new Set(["patients", "bookings", "sessions", "subs", "inventory", "contacts", "medical", "treatment"]);
 const STORAGE_TYPES = new Set([...DATA_TYPES, "pending_operations"]);
 
 function plainObject(value) {
@@ -100,6 +100,26 @@ const RECORD_SCHEMAS = {
           && (slot.date === "" || validDateOnly(slot.date))),
       updatedAt: validTimestamp
     }
+  },
+  contacts: {
+    keys: ["id", "name", "phone"],
+    required: ["name", "phone"],
+    nonEmpty: ["name", "phone"],
+    strings: { name: 150, phone: 30 },
+  },
+  medical: {
+    keys: ["id", "history", "diagnosis", "clinicalNotes", "updatedAt", "updatedBy"],
+    required: ["updatedAt", "updatedBy"],
+    nonEmpty: ["updatedBy"],
+    strings: { history: 10000, diagnosis: 10000, clinicalNotes: 10000, updatedBy: 200 },
+    special: { updatedAt: validTimestamp },
+  },
+  treatment: {
+    keys: ["id", "medicationPlan", "treatmentPlan", "sessionsPlan", "updatedAt", "updatedBy"],
+    required: ["updatedAt", "updatedBy"],
+    nonEmpty: ["updatedBy"],
+    strings: { medicationPlan: 10000, treatmentPlan: 10000, sessionsPlan: 5000, updatedBy: 200 },
+    special: { updatedAt: validTimestamp },
   },
   inventory: {
     keys: ["id", "category", "name", "price", "qty", "updatedAt"],
