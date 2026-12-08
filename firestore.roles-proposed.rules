@@ -38,7 +38,7 @@ service cloud.firestore {
     }
 
     function validContactRecord() {
-      return request.resource.data.keys().hasOnly(["name", "phone", "updatedAt"])
+      return request.resource.data.keys().hasOnly(["name", "phone"])
         && request.resource.data.keys().hasAll(["name", "phone"])
         && request.resource.data.name is string
         && request.resource.data.phone is string
@@ -86,9 +86,9 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // Clinical information is separate from contact data.
+    // Diagnosis and history are doctor-only; nursing receives only the separate plan.
     match /ram_care_patient_medical/{patientId} {
-      allow read: if isAdmin() || hasActiveRole(["doctor", "nursing"]);
+      allow read: if isAdmin() || hasActiveRole(["doctor"]);
       allow create, update: if (isAdmin() || hasActiveRole(["doctor"]))
         && validMedicalRecord();
       allow delete: if isAdmin();
