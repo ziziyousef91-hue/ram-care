@@ -172,10 +172,11 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // Safety default: all legacy combined or financial collections stay
-    // admin-only until migrated and tested. No staff role can access them.
-    match /{document=**} {
-      allow read, write: if isAdmin();
+    // Safety default: unmodeled collections remain admin-only.
+    // Exclude ram_care_users so its strict profile schema above cannot be bypassed
+    // by the admin fallback rule (Firestore allow statements are additive).
+    match /{collectionName}/{document=**} {
+      allow read, write: if isAdmin() && collectionName != "ram_care_users";
     }
   }
 }
