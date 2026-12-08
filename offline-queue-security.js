@@ -14,6 +14,89 @@ function nonEmptyString(value, maxLength = 512) {
 function validTimestamp(value) {
   return typeof value === "string" && Number.isFinite(Date.parse(value));
 }
+function stringValue(value, maxLength = 10000) {
+  return typeof value === "string" && value.length <= maxLength;
+}
+function numberValue(value, { min = 0, max = Number.MAX_SAFE_INTEGER, integer = false } = {}) {
+  return typeof value === "number" && Number.isFinite(value)
+    && value >= min && value <= max && (!integer || Number.isInteger(value));
+}
+function onlyKnownKeys(value, allowedKeys) {
+  return plainObject(value) && Object.keys(value).every(key => allowedKeys.has(key));
+}
+
+const RECORD_SCHEMAS = {
+  patients: {
+    keys: ["id", "name", "phone", "address", "age", "job", "branch", "type", "doctor",
+      "examFee", "stage", "history", "diagnosis", "medsCost", "sessionsPlan",
+      "treatment", "receptionNotes", "updatedAt"],
+    strings: {
+      name: 150, phone: 30, address: 500, job: 150, branch: 120, type: 120,
+      doctor: 150, stage: 200, history: 10000, diagnosis: 10000,
+      sessionsPlan: 5000, treatment: 10000, receptionNotes: 10000
+    },
+    numbers: { examFee: { min: 0 }, medsCost: { min: 0 } },
+    special: {
+      age: value => stringValue(value, 30) || numberValue(value, { min: 0, max: 150 }),
+      updatedAt: validTimestamp
+    }
+  },
+  bookings: {
+    keys: ["id", "name", "phone", "branch", "visitType", "date", "time", "status", "arrived", "updatedAt"],
+    strings: { name: 150, phone: 30, branch: 120, visitType: 80, date: 30, time: 30, status: 80 },
+    special: {
+      arrived: value => typeof value === "boolean",
+      updatedAt: validTimestamp
+    }
+  },
+  sessions: {
+    keys: ["id", "patientName", "type", "price", "doctor", "docPercent", "docShare", "date", "status", "updatedAt"],
+    strings: { patientName: 150, type: 120, doctor: 150, date: 30, status: 80 },
+    numbers: {
+      price: { min: 0 }, docPercent: { min: 0, max: 100 }, docShare: { min: 0 }
+    },
+    special: { updatedAt: validTimestamp }
+  },
+  subs: {
+    keys: ["id", "patientName", "type", "count", "total", "paid", "remaining", "staff",
+      "staffPercent", "staffShare", "slots", "updatedAt"],
+    strings: { patientName: 150, type: 120, staff: 150 },
+    numbers: {
+      count: { min: 1, max: 200, integer: true }, total: { min: 0 }, paid: { min: 0 },
+      remaining: { min: 0 }, staffPercent: { min: 0, max: 100 }, staffShare: { min: 0 }
+    },
+    special: {
+      slots: value => Array.isArray(value) && value.length <= 200
+        && value.every(slot => onlyKnownKeys(slot, new Set(["index", "done", "date"]))
+          && numberValue(slot.index, { min: 1, max: 200, integer: true })
+          && typeof slot.done === "boolean"
+          && stringValue(slot.date, 30)),
+      updatedAt: validTimestamp
+    }
+  },
+  inventory: {
+    keys: ["id", "category", "name", "price", "qty", "updatedAt"],
+    strings: { category: 120, name: 200 },
+    numbers: { price: { min: 0 }, qty: { min: 0, integer: true } },
+    special: { updatedAt: validTimestamp }
+  }
+};
+
+export function validateRecordPayload(type, id, item) {
+  const schema = RECORD_SCHEMAS[type];
+  if (!schema || !plainObject(item) || !nonEmptyString(id, 512) || item.id !== id) return false;
+  if (!onlyKnownKeys(item, new Set(schema.keys))) return false;
+  for (const [key, maxLength] of Object.entries(schema.strings || {})) {
+    if (Object.hasOwn(item, key) && !stringValue(item[key], maxLength)) return false;
+  }
+  for (const [key, options] of Object.entries(schema.numbers || {})) {
+    if (Object.hasOwn(item, key) && !numberValue(item[key], options)) return false;
+  }
+  for (const [key, validator] of Object.entries(schema.special || {})) {
+    if (Object.hasOwn(item, key) && !validator(item[key])) return false;
+  }
+  return true;
+}
 
 export function getUserStorageKey(uid, type) {
   if (!nonEmptyString(uid, 256)) throw new TypeError("A valid user UID is required.");
@@ -42,7 +125,7 @@ export function isValidQueueOperation(entry, expectedUid) {
   if (entry.op !== "upsert" && entry.op !== "delete") return false;
   if (!nonEmptyString(entry.id, 512) || !validTimestamp(entry.queuedAt)) return false;
   if (entry.op === "delete") return entry.item === null;
-  return plainObject(entry.item) && entry.item.id === entry.id;
+  return validateRecordPayload(entry.type, entry.id, entry.item);
 }
 
 export function serializePendingQueue(uid, operations) {
