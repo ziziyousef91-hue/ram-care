@@ -5,7 +5,7 @@ import {
   assertFails,
   assertSucceeds,
 } from "@firebase/rules-unit-testing";
-import { collection, doc, getDoc, getDocs, setDoc, updateDoc } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDoc, getDocs, setDoc, updateDoc } from "firebase/firestore";
 
 const PROJECT_ID = "demo-ram-care-security-roles-test";
 const ADMIN_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1";
@@ -214,7 +214,11 @@ test("staff cannot read existing contact, booking, medical, treatment, or note d
   const nursingDb = testEnv.authenticatedContext(TEST_UIDS.nursing).firestore();
 
   await assertFails(getDoc(doc(receptionDb, "ram_care_patient_contacts", "contaminated-contact")));
+  // Rules do not filter lists: one contaminated document must make the whole query fail.
+  await assertFails(getDocs(collection(receptionDb, "ram_care_patient_contacts")));
+  await assertFails(getDocs(collection(receptionDb, "ram_care_bookings")));
   await assertFails(getDoc(doc(receptionDb, "ram_care_bookings", "contaminated-booking")));
+  await assertFails(deleteDoc(doc(receptionDb, "ram_care_bookings", "contaminated-booking")));
   await assertFails(getDoc(doc(receptionDb, "ram_care_patient_reception_notes", "contaminated-note")));
   await assertFails(getDoc(doc(doctorDb, "ram_care_patient_medical", "contaminated-medical")));
   await assertFails(getDoc(doc(nursingDb, "ram_care_patient_treatment", "contaminated-treatment")));
