@@ -800,7 +800,7 @@
   </script>
 
   <script type="module">
-    import { getUserStorageKey, createQueueOperation, parsePendingQueue, serializePendingQueue } from "./offline-queue-security.js";
+    import { getUserStorageKey, createQueueOperation, isValidQueueOperation, parsePendingQueue, serializePendingQueue } from "./offline-queue-security.js";
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import {
       getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot
@@ -1163,7 +1163,7 @@
       try {
         while (pendingOperations.length && navigator.onLine) {
           const op = pendingOperations[0];
-          if (!op || op.uid !== activeUserUid || op.schemaVersion !== 1 || !cols[op.type]) {
+          if (!isValidQueueOperation(op, activeUserUid) || !cols[op.type]) {
             queueRestoreBlocked = true;
             setStatus("اكتشفت عملية أوفلاين غير مرتبطة بالحساب الحالي؛ توقفت المزامنة ولم أحذفها.");
             return;
