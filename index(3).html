@@ -1,0 +1,1722 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RAM Care | رام كير لإدارة العيادات</title>
+  <meta name="theme-color" content="#0d9488" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #0b1324;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: rgba(148, 163, 184, 0.18);
+      --primary: #0d9488;
+      --primary-hover: #0f766e;
+      --accent: #38bdf8;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+    }
+
+    [data-theme="light"] {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --card-2: #f8fafc;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: rgba(15, 23, 42, 0.12);
+      --primary: #0d9488;
+      --primary-hover: #0f766e;
+      --accent: #0284c7;
+      --success: #059669;
+      --warning: #d97706;
+      --danger: #dc2626;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      transition: background 0.25s ease, color 0.25s ease;
+    }
+
+    .container { max-width: 1200px; margin: 0 auto; padding: 16px; }
+
+    header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 12px; background: var(--card); border: 1px solid var(--border);
+      border-radius: 18px; padding: 14px 18px; margin-bottom: 14px;
+    }
+
+    .brand-row { display: flex; align-items: center; gap: 12px; }
+    .hamburger-btn {
+      font-size: 1.35rem; line-height: 1; padding: 10px 14px;
+      border-radius: 10px; background: var(--primary); color: #fff;
+      border: 1px solid var(--border); cursor: pointer; touch-action: manipulation;
+    }
+
+    .brand h1 { margin: 0; font-size: 1.25rem; color: var(--primary); }
+    .brand p { margin: 2px 0 0; font-size: 0.84rem; color: var(--muted); }
+
+    .header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .sync-badge {
+      font-size: 0.78rem; padding: 6px 12px; border-radius: 999px;
+      background: rgba(13, 148, 136, 0.14); color: var(--text); border: 1px solid var(--border);
+    }
+
+    /* القائمة الجانبية (Drawer) */
+    .drawer-backdrop {
+      display: none; position: fixed; inset: 0;
+      background: rgba(2, 6, 23, 0.65); z-index: 990;
+    }
+    .drawer-backdrop.open { display: block; }
+
+    .side-drawer {
+      position: fixed; top: 0; right: -310px; width: 285px; max-width: 82vw;
+      height: 100vh; background: var(--card); border-left: 1px solid var(--border);
+      z-index: 1000; padding: 18px 14px; display: flex; flex-direction: column; gap: 8px;
+      overflow-y: auto; transition: right 0.25s ease; box-shadow: -8px 0 24px rgba(0,0,0,0.4);
+    }
+    .side-drawer.open { right: 0; }
+
+    .drawer-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding-bottom: 10px; margin-bottom: 6px; border-bottom: 1px solid var(--border);
+    }
+    .drawer-header strong { color: var(--primary); font-size: 1rem; }
+
+    .drawer-item {
+      width: 100%; text-align: right; padding: 11px 13px; border-radius: 12px;
+      background: var(--card-2); color: var(--text); border: 1px solid var(--border);
+      font-weight: 600; font-size: 0.9rem; cursor: pointer;
+    }
+    .drawer-item.active {
+      background: var(--primary); color: #fff; border-color: var(--primary);
+    }
+
+    button, select, input, textarea { font-family: inherit; font-size: 0.9rem; }
+    button {
+      cursor: pointer; border: none; border-radius: 10px; padding: 8px 14px;
+      background: var(--primary); color: #fff; font-weight: 600; transition: 0.2s;
+    }
+    button:hover { background: var(--primary-hover); }
+    button.secondary { background: var(--card-2); color: var(--text); border: 1px solid var(--border); }
+    button.danger { background: var(--danger); }
+    button.success { background: var(--success); }
+    button.warning { background: var(--warning); color: #0f172a; }
+    button.sm { padding: 5px 10px; font-size: 0.8rem; }
+
+    .grid-stats {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px; margin-bottom: 16px;
+    }
+    .stat-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 14px;
+    }
+    .stat-card .label { font-size: 0.82rem; color: var(--muted); }
+    .stat-card .value { font-size: 1.4rem; font-weight: 700; margin-top: 4px; color: var(--accent); }
+
+    .panel {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 18px; padding: 18px; margin-bottom: 16px;
+    }
+    .panel h2 { margin: 0 0 12px; font-size: 1.08rem; color: var(--primary); }
+    .panel h3 { margin: 14px 0 8px; font-size: 0.98rem; }
+
+    .form-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 12px;
+    }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 0.82rem; color: var(--muted); }
+
+    input, select, textarea {
+      background: var(--card-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 10px; padding: 8px 11px; width: 100%;
+    }
+    input:disabled, select:disabled, textarea:disabled { opacity: 0.6; cursor: not-allowed; }
+    textarea { min-height: 68px; resize: vertical; }
+
+    .toolbar {
+      display: flex; flex-wrap: wrap; justify-content: space-between;
+      align-items: center; gap: 10px; margin-bottom: 14px;
+    }
+
+    .cards-list {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(305px, 1fr)); gap: 14px;
+    }
+    .item-card {
+      background: var(--card-2); border: 1px solid var(--border);
+      border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 7px;
+    }
+    .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .card-title { font-weight: 700; font-size: 1.02rem; margin: 0; }
+
+    .tag {
+      font-size: 0.76rem; padding: 3px 9px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.15); color: var(--accent); white-space: nowrap;
+    }
+    .tag.warn { background: rgba(245, 158, 11, 0.18); color: var(--warning); }
+    .tag.danger { background: rgba(239, 68, 68, 0.18); color: var(--danger); }
+    .tag.ok { background: rgba(16, 185, 129, 0.18); color: var(--success); }
+
+    .meta { font-size: 0.84rem; color: var(--muted); }
+    .box-detail {
+      background: var(--card); border: 1px dashed var(--border);
+      border-radius: 10px; padding: 8px 10px; font-size: 0.85rem; white-space: pre-line;
+    }
+
+    .card-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+
+    .sessions-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+      gap: 6px; margin-top: 6px;
+    }
+    .session-slot {
+      border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px;
+      font-size: 0.78rem; background: var(--card);
+    }
+    .session-slot.done { border-color: var(--success); background: rgba(16, 185, 129, 0.12); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; margin-top: 8px; }
+    th, td { border: 1px solid var(--border); padding: 8px; text-align: right; }
+    th { background: var(--card-2); color: var(--accent); }
+
+    .tab-section { display: none; }
+    .tab-section.active { display: block; }
+
+    .footer-note { text-align: center; font-size: 0.84rem; color: var(--muted); padding: 14px 0 24px; }
+    .footer-note a { color: var(--accent); text-decoration: none; }
+
+    @media print {
+      header, .side-drawer, .drawer-backdrop, button, .no-print { display: none !important; }
+      body { background: #fff; color: #000; }
+      .panel, .item-card { border: 1px solid #ccc; background: #fff; }
+    }
+  
+    /* بوابة تسجيل الدخول: لا تظهر لوحة العيادة قبل التحقق من حساب المدير */
+    #ramLoginGate { position: fixed; inset: 0; z-index: 99999; display: flex; align-items: center; justify-content: center; padding: 20px; background: var(--bg, #10131a); }
+    #ramLoginGate .login-card { width: min(100%, 440px); padding: 24px; border-radius: 18px; background: var(--panel, #1b202b); border: 1px solid #414958; box-shadow: 0 18px 50px #0007; }
+    #ramLoginGate h2 { margin-top: 0; }
+    #ramLoginGate label { display:block; margin: 14px 0 6px; }
+    #ramLoginGate input { width:100%; box-sizing:border-box; padding:12px; border-radius:10px; border:1px solid #697386; background:var(--input-bg, #11151d); color:inherit; font:inherit; }
+    #ramLoginGate button { width:100%; margin-top:16px; padding:12px; border-radius:10px; font:inherit; cursor:pointer; }
+    #ramLoginMessage { margin-top:12px; line-height:1.6; overflow-wrap:anywhere; }
+    #roleSelect { display:none !important; }
+    #ramLogoutBtn[hidden] { display:none !important; }
+
+  </style>
+</head>
+<body>
+
+  <section id="ramLoginGate" role="dialog" aria-modal="true" aria-labelledby="ramLoginTitle">
+    <div class="login-card">
+      <h2 id="ramLoginTitle">تسجيل الدخول إلى RAM Care</h2>
+      <p>سجّلي الدخول بحساب المدير المصرّح به للوصول إلى لوحة العيادة.</p>
+      <form id="ramLoginForm" autocomplete="on">
+        <label for="ramLoginEmail">البريد الإلكتروني</label>
+        <input id="ramLoginEmail" type="email" autocomplete="username" required />
+        <label for="ramLoginPassword">كلمة المرور</label>
+        <input id="ramLoginPassword" type="password" autocomplete="current-password" required />
+        <button id="ramLoginSubmit" type="submit">تسجيل الدخول</button>
+      </form>
+      <p id="ramLoginMessage" role="status" aria-live="polite">يلزم الاتصال بالإنترنت لأول تسجيل دخول.</p>
+    </div>
+  </section>
+
+  <div id="drawerBackdrop" class="drawer-backdrop"></div>
+
+  <!-- القائمة الجانبية المنسدلة عند الضغط على الـ 3 شرط -->
+  <aside id="sideDrawer" class="side-drawer" aria-label="قائمة الأقسام">
+    <div class="drawer-header">
+      <strong>أقسام RAM Care</strong>
+      <button type="button" id="closeDrawerBtn" class="secondary sm">✕</button>
+    </div>
+    <button type="button" class="drawer-item active" data-tab="tabPatients">1. المرضى والكشوفات</button>
+    <button type="button" class="drawer-item" data-tab="tabBookings">2. الحجز أونلاين والمواعيد</button>
+    <button type="button" class="drawer-item" data-tab="tabSessions">3. الجلسات</button>
+    <button type="button" class="drawer-item" data-tab="tabSubscriptions">4. الاشتراكات</button>
+    <button type="button" class="drawer-item" data-tab="tabInventory">5. الصيدلية والأجهزة والتسعير</button>
+    <button type="button" class="drawer-item" data-tab="tabReports">6. التقارير والإحصائيات</button>
+  </aside>
+
+  <div class="container">
+    <header>
+      <div class="brand-row">
+        <button type="button" id="openDrawerBtn" class="hamburger-btn" aria-label="فتح القائمة">☰</button>
+        <div class="brand">
+          <h1>RAM Care | رام كير</h1>
+          <p id="currentSectionLabel">السكشن الحالي: 1. المرضى والكشوفات</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <span id="syncStatus" class="sync-badge">جاري الاتصال بـ Firebase...</span>
+        <select id="roleSelect" aria-label="الصلاحية">
+          <option value="admin">مدير / إدارة (صلاحيات كاملة)</option>
+          <option value="doctor">طبيب بالمركز (التشخيص والعلاج)</option>
+          <option value="reception">الريسبشن (حجز ومتابعة وملاحظات)</option>
+          <option value="nursing">التمريض (صرف العلاج والجلسات)</option>
+          <option value="intern">طبيب امتياز (استعراض فقط)</option>
+          <option value="patient">بوابة المريض (حجز وكارت المتابعة)</option>
+        </select>
+        <button id="themeBtn" class="secondary" type="button">الوضع النهاري</button>
+        <button id="ramLogoutBtn" class="danger" type="button" hidden>تسجيل الخروج</button>
+      </div>
+    </header>
+
+    <!-- إحصائيات عامة -->
+    <section class="grid-stats">
+      <div class="stat-card">
+        <div class="label">إجمالي المرضى</div>
+        <div id="statTotalPatients" class="value">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">حجوزات أونلاين معلقة</div>
+        <div id="statPendingBookings" class="value">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">جلسات منفذة / إجمالي</div>
+        <div id="statSessionsCount" class="value">0 / 0</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">اشتراكات نشطة</div>
+        <div id="statActiveSubs" class="value">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">إجمالي المدفوعات (ج.م)</div>
+        <div id="statTotalRevenue" class="value">0</div>
+      </div>
+    </section>
+
+    <!-- ==================== 1. سكشن المرضى والكشوفات ==================== -->
+    <div id="tabPatients" class="tab-section active">
+      <section id="patientFormPanel" class="panel no-print">
+        <h2>تسجيل بيانات المريض والكشف الطبي (مسار: ريسبشن ← طبيب ← تمريض/ريسبشن)</h2>
+        <form id="patientForm">
+          <input type="hidden" id="patId" />
+          <h3>بيانات المريض الأساسية (الريسبشن / الإدارة)</h3>
+          <div class="form-grid">
+            <div class="field">
+              <label>اسم المريض *</label>
+              <input id="patName" type="text" required placeholder="الاسم ثلاثي" />
+            </div>
+            <div class="field">
+              <label>رقم التليفون / واتساب *</label>
+              <input id="patPhone" type="tel" required placeholder="01xxxxxxxxx" />
+            </div>
+            <div class="field">
+              <label>العنوان</label>
+              <input id="patAddress" type="text" placeholder="المدينة / المنطقة" />
+            </div>
+            <div class="field">
+              <label>العمر</label>
+              <input id="patAge" type="number" min="1" max="120" placeholder="مثال: 32" />
+            </div>
+            <div class="field">
+              <label>الوظيفة</label>
+              <input id="patJob" type="text" placeholder="المهنة" />
+            </div>
+            <div class="field">
+              <label>الفرع الذي يتوجه إليه المريض</label>
+              <select id="patBranch">
+                <option value="الفرع الرئيسي">الفرع الرئيسي</option>
+                <option value="فرع التغذية العلاجية">فرع التغذية العلاجية</option>
+                <option value="فرع العلاج الطبيعي">فرع العلاج الطبيعي</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>نوع الحالة / التخصص</label>
+              <select id="patType">
+                <option value="تغذية علاجية">تغذية علاجية (تخسيس / نحافة)</option>
+                <option value="علاج طبيعي">علاج طبيعي</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>اسم الطبيب المختص بالكشف</label>
+              <input id="patDoctor" type="text" value="د. رامز يسري" />
+            </div>
+            <div class="field">
+              <label>قيمة الكشف المدفوعة (ج.م)</label>
+              <input id="patExamFee" type="number" min="0" value="0" />
+            </div>
+            <div class="field">
+              <label>مرحلة الملف الحالية</label>
+              <select id="patStage">
+                <option value="موجّه للطبيب للكشف">موجّه للطبيب للكشف</option>
+                <option value="تم الكشف — موجّه للريسبشن/التمريض">تم الكشف — موجّه للريسبشن/التمريض</option>
+                <option value="تم صرف العلاج وجدولة الجلسات">تم صرف العلاج وجدولة الجلسات</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field" style="margin-top:10px;">
+            <label>التاريخ المرضي</label>
+            <textarea id="patHistory" placeholder="أمراض مزمنة، عمليات سابقة، حساسية أدوية..."></textarea>
+          </div>
+
+          <h3>بيانات الطبيب (التشخيص والبرنامج العلاجي والأدوية والجلسات)</h3>
+          <div class="form-grid">
+            <div class="field">
+              <label>التشخيص الطبي</label>
+              <input id="patDiagnosis" type="text" placeholder="التشخيص" />
+            </div>
+            <div class="field">
+              <label>الأدوية وقيمتها (ج.م)</label>
+              <input id="patMedsCost" type="number" min="0" value="0" />
+            </div>
+            <div class="field">
+              <label>نوع الجلسات المقررة وقيمتها</label>
+              <input id="patSessionsPlan" type="text" placeholder="مثال: 6 جلسات ليزر + تأهيل (1200 ج)" />
+            </div>
+          </div>
+
+          <div class="form-grid" style="margin-top:10px;">
+            <div class="field">
+              <label>البرنامج العلاجي / الغذائي وتفاصيل الأدوية</label>
+              <textarea id="patTreatment" placeholder="يكتبه الطبيب: الروشتة والنظام الغذائي/العلاجي..."></textarea>
+            </div>
+            <div class="field">
+              <label>ملاحظات الريسبشن / التمريض (متاحة للريسبشن بدون تعديل العلاج)</label>
+              <textarea id="patReceptionNotes" placeholder="ملاحظات المتابعة، مواعيد الحضور، استلام العلاج..."></textarea>
+            </div>
+          </div>
+
+          <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:12px;">
+            <button type="submit">Submit — حفظ وتوجيه الملف</button>
+            <button type="button" id="cancelPatEdit" class="secondary" style="display:none;">إلغاء التعديل</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel">
+        <div class="toolbar">
+          <h2 style="margin:0;">كروت وسجلات المرضى</h2>
+          <div style="display:flex; flex-wrap:wrap; gap:8px;">
+            <input id="patSearch" type="search" placeholder="بحث بالاسم أو الهاتف أو الفرع..." style="width:230px;" />
+            <button type="button" class="secondary no-print" onclick="window.print()">طباعة السجل</button>
+          </div>
+        </div>
+        <div id="patientsList" class="cards-list"></div>
+      </section>
+    </div>
+
+    <!-- ==================== 2. سكشن الحجز أونلاين والمواعيد ==================== -->
+    <div id="tabBookings" class="tab-section">
+      <section class="panel no-print">
+        <h2>حجز موعد أونلاين أو تسجيل موعد مسبق</h2>
+        <p class="meta">يختار المريض الفرع والموعد المتاح، ويؤكده الريسبشن لتجنب تداخل المواعيد، مع إمكانية إرسال تذكير واتساب قبل الموعد بيوم على الأقل.</p>
+        <form id="bookingForm">
+          <div class="form-grid">
+            <div class="field">
+              <label>اسم المريض *</label>
+              <input id="bkName" type="text" required placeholder="اسم المريض" />
+            </div>
+            <div class="field">
+              <label>رقم الهاتف / واتساب *</label>
+              <input id="bkPhone" type="tel" required placeholder="01xxxxxxxxx" />
+            </div>
+            <div class="field">
+              <label>الفرع *</label>
+              <select id="bkBranch">
+                <option value="الفرع الرئيسي">الفرع الرئيسي</option>
+                <option value="فرع التغذية العلاجية">فرع التغذية العلاجية</option>
+                <option value="فرع العلاج الطبيعي">فرع العلاج الطبيعي</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>نوع الزيارة</label>
+              <select id="bkVisitType">
+                <option value="كشف جديد">كشف جديد</option>
+                <option value="متابعة">متابعة</option>
+                <option value="جلسة علاج طبيعي">جلسة علاج طبيعي</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>التاريخ المفضل *</label>
+              <input id="bkDate" type="date" required />
+            </div>
+            <div class="field">
+              <label>الموعد المتاح *</label>
+              <select id="bkTime">
+                <option value="04:00 م">04:00 م</option>
+                <option value="04:30 م">04:30 م</option>
+                <option value="05:00 م">05:00 م</option>
+                <option value="05:30 م">05:30 م</option>
+                <option value="06:00 م">06:00 م</option>
+                <option value="06:30 م">06:30 م</option>
+                <option value="07:00 م">07:00 م</option>
+                <option value="07:30 م">07:30 م</option>
+                <option value="08:00 م">08:00 م</option>
+                <option value="08:30 م">08:30 م</option>
+                <option value="09:00 م">09:00 م</option>
+              </select>
+            </div>
+          </div>
+          <div style="margin-top:12px;">
+            <button type="submit">تأكيد طلب الحجز</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel">
+        <div class="toolbar">
+          <h2 style="margin:0;">جدول الحجوزات والمواعيد</h2>
+        </div>
+        <div id="bookingsList" class="cards-list"></div>
+      </section>
+    </div>
+
+    <!-- ==================== 3. سكشن الجلسات ==================== -->
+    <div id="tabSessions" class="tab-section">
+      <section id="sessionFormPanel" class="panel no-print">
+        <h2>تسجيل جلسة فردية للمريض ونسبة الدكتور</h2>
+        <form id="sessionForm">
+          <div class="form-grid">
+            <div class="field">
+              <label>اسم المريض *</label>
+              <input id="sesPatientName" type="text" required list="patientsDatalist" placeholder="اختر أو اكتب اسم المريض" />
+              <datalist id="patientsDatalist"></datalist>
+            </div>
+            <div class="field">
+              <label>نوع الجلسة / الجهاز *</label>
+              <input id="sesType" type="text" required placeholder="مثال: علاج طبيعي / موجات صوتية" />
+            </div>
+            <div class="field">
+              <label>قيمة الجلسة (ج.م) *</label>
+              <input id="sesPrice" type="number" min="0" value="200" required />
+            </div>
+            <div class="field">
+              <label>الدكتور / الممرض المنفذ *</label>
+              <input id="sesDoctor" type="text" value="د. رامز يسري" required />
+            </div>
+            <div class="field">
+              <label>نسبة الدكتور (%)</label>
+              <input id="sesDocPercent" type="number" min="0" max="100" value="50" />
+            </div>
+            <div class="field">
+              <label>تاريخ الجلسة</label>
+              <input id="sesDate" type="date" />
+            </div>
+            <div class="field">
+              <label>حالة الجلسة</label>
+              <select id="sesStatus">
+                <option value="لم تتم بعد">لم تتم بعد</option>
+                <option value="تمت">تمت</option>
+              </select>
+            </div>
+          </div>
+          <div style="margin-top:12px;">
+            <button type="submit">حفظ الجلسة</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel">
+        <h2>سجل الجلسات</h2>
+        <div id="sessionsList" class="cards-list"></div>
+      </section>
+    </div>
+
+    <!-- ==================== 4. سكشن الاشتراكات ==================== -->
+    <div id="tabSubscriptions" class="tab-section">
+      <section id="subFormPanel" class="panel no-print">
+        <h2>تسجيل اشتراك باقة جلسات</h2>
+        <form id="subForm">
+          <div class="form-grid">
+            <div class="field">
+              <label>اسم المريض *</label>
+              <input id="subPatientName" type="text" required list="patientsDatalist" placeholder="اسم المريض" />
+            </div>
+            <div class="field">
+              <label>نوع الجلسات ونوع الأجهزة *</label>
+              <input id="subType" type="text" required placeholder="مثال: باقة تخسيس كافيتيشن + ليزر" />
+            </div>
+            <div class="field">
+              <label>عدد جلسات الاشتراك *</label>
+              <input id="subCount" type="number" min="1" max="60" value="8" required />
+            </div>
+            <div class="field">
+              <label>قيمة الاشتراك الإجمالية (ج.م) *</label>
+              <input id="subTotal" type="number" min="0" value="1500" required />
+            </div>
+            <div class="field">
+              <label>المبلغ المدفوع (ج.م) *</label>
+              <input id="subPaid" type="number" min="0" value="1000" required />
+            </div>
+            <div class="field">
+              <label>الدكتور / الممرض المسؤول</label>
+              <input id="subStaff" type="text" value="د. رامز يسري" />
+            </div>
+            <div class="field">
+              <label>نسبة الدكتور / الممرض (%)</label>
+              <input id="subStaffPercent" type="number" min="0" max="100" value="40" />
+            </div>
+          </div>
+          <div style="margin-top:12px;">
+            <button type="submit">إنشاء الاشتراك وجدول الجلسات</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel">
+        <h2>الاشتراكات النشطة وجداول الجلسات والتنبيهات</h2>
+        <div id="subsList" class="cards-list"></div>
+      </section>
+    </div>
+
+    <!-- ==================== 5. سكشن الصيدلية والأجهزة والتسعير ==================== -->
+    <div id="tabInventory" class="tab-section">
+      <section id="invFormPanel" class="panel no-print">
+        <h2>إضافة دواء / مستهلكات / جهاز جلسات وتحديد القيمة السعرية</h2>
+        <form id="invForm">
+          <div class="form-grid">
+            <div class="field">
+              <label>النوع *</label>
+              <select id="invCategory">
+                <option value="دواء / مكمل">دواء / مكمل غذائي (صيدلية)</option>
+                <option value="مستهلكات طبية">مستهلكات طبية</option>
+                <option value="جهاز جلسات">جهاز جلسات علاج طبيعي / تغذية</option>
+                <option value="تسعير كشف / باقة">تسعير كشف / باقة</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>اسم الصنف أو الجهاز *</label>
+              <input id="invName" type="text" required placeholder="مثال: جهاز كافيتيشن / فيتامين د" />
+            </div>
+            <div class="field">
+              <label>القيمة السعرية (ج.م) *</label>
+              <input id="invPrice" type="number" min="0" required placeholder="السعر" />
+            </div>
+            <div class="field">
+              <label>الكمية المتاحة (للأدوية والمستهلكات)</label>
+              <input id="invQty" type="number" min="0" value="10" />
+            </div>
+          </div>
+          <div style="margin-top:12px;">
+            <button type="submit">إضافة للقائمة والتسعير</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel">
+        <div class="toolbar">
+          <h2 style="margin:0;">قائمة الأدوية والمستهلكات والأجهزة والتسعير</h2>
+          <button type="button" class="secondary no-print" onclick="window.print()">طباعة قائمة الأسعار</button>
+        </div>
+        <div id="inventoryList" class="cards-list"></div>
+      </section>
+    </div>
+
+    <!-- ==================== 6. سكشن التقارير والإحصائيات والنسخ الاحتياطي ==================== -->
+    <div id="tabReports" class="tab-section">
+      <section class="panel">
+        <h2>تقارير المرضى والأطباء والمدفوعات</h2>
+        <div class="form-grid no-print">
+          <div class="field">
+            <label>الفترة الزمنية للتقرير</label>
+            <select id="repPeriod">
+              <option value="all">كل الفترات</option>
+              <option value="daily">تقرير يومي (اليوم)</option>
+              <option value="weekly">تقرير أسبوعي (آخر 7 أيام)</option>
+              <option value="monthly">تقرير شهري (آخر 30 يوم)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>تصفية حسب الطبيب</label>
+            <input id="repDoctorFilter" type="text" placeholder="اكتب اسم الدكتور أو اتركه فارغاً للكل" />
+          </div>
+          <div class="field">
+            <label>تقرير مريض محدد</label>
+            <input id="repPatientFilter" type="text" placeholder="اسم المريض لعرض تقريره" />
+          </div>
+        </div>
+
+        <div id="reportSummaryBox" class="box-detail" style="margin-top:14px;"></div>
+
+        <h3>تقرير نسب وحالات الأطباء</h3>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>اسم الدكتور / الممرض</th>
+                <th>عدد الجلسات/الحالات</th>
+                <th>إجمالي قيمة الجلسات (ج.م)</th>
+                <th>صافي نسبة الدكتور (ج.م)</th>
+              </tr>
+            </thead>
+            <tbody id="doctorsReportBody"></tbody>
+          </table>
+        </div>
+
+        <div class="toolbar no-print" style="margin-top:18px; border-top:1px solid var(--border); padding-top:14px;">
+          <div style="display:flex; flex-wrap:wrap; gap:8px;">
+            <button type="button" id="exportExcelBtn" class="success">تصدير Excel (CSV)</button>
+            <button type="button" id="backupJsonBtn" class="secondary">تحميل نسخة احتياطية (JSON)</button>
+            <label class="drawer-item" style="cursor:pointer; width:auto; padding:8px 14px;">
+              استيراد نسخة بيانات
+              <input id="importJsonInput" type="file" accept=".json" style="display:none;" />
+            </label>
+            <button type="button" class="secondary" onclick="window.print()">طباعة التقرير</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="footer-note">
+      RAM Care Clinic System — يعمل أونلاين وأوفلاين — <a href="./privacy.html">سياسة الخصوصية</a>
+    </div>
+  </div>
+
+  <!-- سكربت مستقل لضمان عمل زر القائمة الجانبية (☰) والوضع الليلي/النهاري فوراً -->
+  <script>
+    (function () {
+      const sideDrawer = document.getElementById("sideDrawer");
+      const drawerBackdrop = document.getElementById("drawerBackdrop");
+      const openBtn = document.getElementById("openDrawerBtn");
+      const closeBtn = document.getElementById("closeDrawerBtn");
+      const sectionLabel = document.getElementById("currentSectionLabel");
+
+      function openMenu() {
+        if (!sideDrawer || !drawerBackdrop) return;
+        sideDrawer.style.right = "0px";
+        sideDrawer.classList.add("open");
+        drawerBackdrop.style.display = "block";
+        drawerBackdrop.classList.add("open");
+      }
+
+      function closeMenu() {
+        if (!sideDrawer || !drawerBackdrop) return;
+        sideDrawer.style.right = "-310px";
+        sideDrawer.classList.remove("open");
+        drawerBackdrop.style.display = "none";
+        drawerBackdrop.classList.remove("open");
+      }
+
+      if (openBtn) {
+        openBtn.addEventListener("click", function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          openMenu();
+        });
+      }
+
+      if (closeBtn) {
+        closeBtn.addEventListener("click", function (e) {
+          e.preventDefault();
+          closeMenu();
+        });
+      }
+
+      if (drawerBackdrop) {
+        drawerBackdrop.addEventListener("click", closeMenu);
+      }
+
+      document.querySelectorAll(".drawer-item[data-tab]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          const targetId = btn.getAttribute("data-tab");
+          document.querySelectorAll(".drawer-item[data-tab]").forEach(function (b) {
+            b.classList.remove("active");
+          });
+          document.querySelectorAll(".tab-section").forEach(function (sec) {
+            sec.classList.remove("active");
+            sec.style.display = "none";
+          });
+
+          btn.classList.add("active");
+          const targetSec = document.getElementById(targetId);
+          if (targetSec) {
+            targetSec.classList.add("active");
+            targetSec.style.display = "block";
+          }
+
+          if (sectionLabel) {
+            sectionLabel.textContent = "السكشن الحالي: " + btn.textContent.trim();
+          }
+
+          if (targetId === "tabReports" && typeof window.renderReports === "function") {
+            window.renderReports();
+          }
+
+          closeMenu();
+        });
+      });
+
+      document.querySelectorAll(".tab-section").forEach(function (sec, index) {
+        if (index === 0 || sec.classList.contains("active")) {
+          sec.style.display = "block";
+        } else {
+          sec.style.display = "none";
+        }
+      });
+
+      // تبديل الوضع الليلي والنهاري بشكل مستقل وفوري
+      const themeBtn = document.getElementById("themeBtn");
+      function applyThemeMode(mode) {
+        const nextMode = mode === "light" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", nextMode);
+        document.body.setAttribute("data-theme", nextMode);
+        try {
+          localStorage.setItem("ram_care_theme_v1", nextMode);
+        } catch (e) {}
+        if (themeBtn) {
+          themeBtn.textContent = nextMode === "dark" ? "الوضع النهاري" : "الوضع الليلي";
+        }
+      }
+
+      let savedTheme = "dark";
+      try {
+        savedTheme = localStorage.getItem("ram_care_theme_v1") || "dark";
+      } catch (e) {}
+      applyThemeMode(savedTheme);
+
+      if (themeBtn) {
+        themeBtn.addEventListener("click", function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          const current = document.documentElement.getAttribute("data-theme") || "dark";
+          applyThemeMode(current === "dark" ? "light" : "dark");
+        });
+      }
+    })();
+  </script>
+
+  <script>
+    // تسجيل التخزين المؤقت للتطبيق بعد أول زيارة على الإنترنت.
+    if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js", { scope: "./" })
+          .catch(err => console.warn("تعذر تسجيل Service Worker:", err));
+      });
+    }
+  </script>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import {
+      getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut,
+      setPersistence, browserLocalPersistence
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDRxpc9fLbB0NfZ7xrOpyjCdcHbFSbWIrU",
+      authDomain: "ram-care-clinic-7496f.firebaseapp.com",
+      projectId: "ram-care-clinic-7496f",
+      storageBucket: "ram-care-clinic-7496f.firebasestorage.app",
+      messagingSenderId: "71896035577",
+      appId: "1:71896035577:web:ce973624720d1e46efb228",
+      measurementId: "G-ZZL5LKJS93"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const auth = getAuth(app);
+    const ADMIN_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1"; // حساب المدير المؤقت المصرّح به
+
+    const cols = {
+      patients: collection(db, "ram_care_patients"),
+      bookings: collection(db, "ram_care_bookings"),
+      sessions: collection(db, "ram_care_sessions"),
+      subs: collection(db, "ram_care_subscriptions"),
+      inventory: collection(db, "ram_care_inventory")
+    };
+
+    const STORE_KEYS = {
+      patients: "ram_v2_patients",
+      bookings: "ram_v2_bookings",
+      sessions: "ram_v2_sessions",
+      subs: "ram_v2_subs",
+      inventory: "ram_v2_inventory",
+      theme: "ram_care_theme_v1",
+      pending: "ram_v2_pending_operations"
+    };
+
+    // قراءة محلية آمنة: لا نوقف التطبيق لو كانت بيانات التخزين تالفة.
+    function readArray(key) {
+      try {
+        const value = JSON.parse(localStorage.getItem(key) || "[]");
+        return Array.isArray(value) ? value : [];
+      } catch (e) {
+        console.error("تعذر قراءة التخزين المحلي:", key, e);
+        return [];
+      }
+    }
+    function storeArray(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+        return true;
+      } catch (e) {
+        console.error("تعذر حفظ التخزين المحلي:", key, e);
+        if (syncStatusEl) syncStatusEl.textContent = "مساحة التخزين المحلي ممتلئة أو غير متاحة";
+        return false;
+      }
+    }
+
+    let state = {
+      patients: readArray("ram_v2_patients"),
+      bookings: readArray("ram_v2_bookings"),
+      sessions: readArray("ram_v2_sessions"),
+      subs: readArray("ram_v2_subs"),
+      inventory: readArray("ram_v2_inventory")
+    };
+    let pendingOperations = readArray("ram_v2_pending_operations");
+    let isSyncingQueue = false;
+    const firstServerSnapshotReceived = new Set();
+    let currentRole = "admin";
+    let isAdminAuthenticated = false;
+    let firestoreUnsubscribers = [];
+    let listenersStarted = false;
+    const syncStatusEl = document.getElementById("syncStatus");
+    const loginGate = document.getElementById("ramLoginGate");
+    const loginForm = document.getElementById("ramLoginForm");
+    const loginEmail = document.getElementById("ramLoginEmail");
+    const loginPassword = document.getElementById("ramLoginPassword");
+    const loginMessage = document.getElementById("ramLoginMessage");
+    const loginSubmit = document.getElementById("ramLoginSubmit");
+    const logoutBtn = document.getElementById("ramLogoutBtn");
+
+    function setStatus(message) {
+      if (syncStatusEl) syncStatusEl.textContent = message;
+    }
+    function saveQueue() {
+      storeArray(STORE_KEYS.pending, pendingOperations);
+    }
+    // نحتفظ بآخر عملية لكل سجل، بحيث لا يرفع الحذف ثم يعيده رفع تعديل قديم.
+    function enqueueOperation(op, type, id, item = null) {
+      pendingOperations = pendingOperations.filter(x => !(x.type === type && x.id === id));
+      pendingOperations.push({
+        op, type, id,
+        item: item ? { ...item } : null,
+        queuedAt: new Date().toISOString()
+      });
+      saveQueue();
+    }
+    function pendingFor(type) {
+      return pendingOperations.filter(x => x.type === type);
+    }
+    function errorMessage(e) {
+      const code = e && e.code ? String(e.code) : "unknown";
+      if (code.includes("permission-denied")) return "Firebase رفض الوصول (permission-denied) — راجعي تسجيل الدخول وقواعد Firestore";
+      if (code.includes("unauthenticated")) return "Firebase يحتاج تسجيل دخول (unauthenticated)";
+      if (!navigator.onLine || code.includes("unavailable") || code.includes("network")) return "لا يوجد اتصال بالخادم؛ البيانات المحفوظة محليًا تنتظر المزامنة";
+      return "تعذر الاتصال بـ Firebase (" + code + ")";
+    }
+
+    // ========== الصلاحيات الحالية (واجهة فقط وليست حماية أمنية) ==========
+    const roleSelect = document.getElementById("roleSelect");
+    function applyPermissions() {
+      currentRole = roleSelect.value;
+      const isReadOnly = currentRole === "intern" || currentRole === "patient";
+      document.getElementById("patientFormPanel").style.display = isReadOnly ? "none" : "block";
+      document.getElementById("sessionFormPanel").style.display = (isReadOnly || currentRole === "nursing") ? "none" : "block";
+      document.getElementById("subFormPanel").style.display = (isReadOnly || currentRole === "nursing") ? "none" : "block";
+      document.getElementById("invFormPanel").style.display = (currentRole === "admin" || currentRole === "doctor") ? "block" : "none";
+      const lockMedical = currentRole === "reception" || currentRole === "nursing";
+      ["patDiagnosis", "patTreatment", "patMedsCost", "patSessionsPlan"].forEach(id => {
+        document.getElementById(id).disabled = lockMedical;
+      });
+      document.getElementById("patReceptionNotes").disabled = false;
+      renderAll();
+    }
+    roleSelect.addEventListener("change", applyPermissions);
+
+    // ========== حفظ محلي أولاً + قائمة مزامنة قابلة للاستئناف ==========
+    async function flushPendingOperations() {
+      if (!isAdminAuthenticated) {
+        setStatus("سجّلي الدخول بحساب المدير لمزامنة البيانات");
+        return;
+      }
+      if (isSyncingQueue) return;
+      if (!navigator.onLine) {
+        setStatus("أوفلاين — التعديلات محفوظة محليًا: " + pendingOperations.length);
+        return;
+      }
+      if (!pendingOperations.length) {
+        setStatus("متصل — لا توجد تعديلات معلقة");
+        return;
+      }
+      isSyncingQueue = true;
+      setStatus("جاري مزامنة " + pendingOperations.length + " تعديل...");
+      try {
+        while (pendingOperations.length && navigator.onLine) {
+          const op = pendingOperations[0];
+          if (!cols[op.type]) {
+            pendingOperations.shift();
+            saveQueue();
+            continue;
+          }
+          if (op.op === "delete") {
+            await deleteDoc(doc(cols[op.type], op.id));
+          } else if (op.op === "upsert" && op.item) {
+            await setDoc(doc(cols[op.type], op.id), op.item, { merge: true });
+          }
+          pendingOperations.shift();
+          saveQueue();
+        }
+        setStatus(pendingOperations.length
+          ? "المزامنة معلقة — التعديلات المتبقية: " + pendingOperations.length
+          : "متصل — تمت مزامنة التعديلات المحفوظة");
+      } catch (e) {
+        console.error("Firebase sync failed:", e);
+        setStatus(errorMessage(e) + " | تعديلات معلقة: " + pendingOperations.length);
+      } finally {
+        isSyncingQueue = false;
+      }
+    }
+
+    async function saveRecord(type, item) {
+      if (!cols[type]) throw new Error("Unknown record type: " + type);
+      const idx = state[type].findIndex(x => x.id === item.id);
+      if (idx >= 0) state[type][idx] = item;
+      else state[type].unshift(item);
+      storeArray(STORE_KEYS[type], state[type]);
+      enqueueOperation("upsert", type, item.id, item);
+      renderAll();
+      if (!navigator.onLine) setStatus("محفوظ محليًا — ينتظر المزامنة (" + pendingOperations.length + ")");
+      else await flushPendingOperations();
+    }
+
+    async function deleteRecord(type, id) {
+      state[type] = state[type].filter(x => x.id !== id);
+      storeArray(STORE_KEYS[type], state[type]);
+      enqueueOperation("delete", type, id);
+      renderAll();
+      await flushPendingOperations();
+    }
+
+    // مزامنة اللقطة: الكاش مؤقت، ولقطة الخادم الأولى هي المرجع للسجلات المتزامنة.
+    // لا نعيد رفع كل سجل محلي غائب عن الخادم تلقائيًا؛ قد يكون محذوفًا من جهاز آخر.
+    // السجلات التي أُنشئت أو عُدلت دون اتصال يجب أن تكون محفوظة في قائمة العمليات المعلقة.
+    function reconcileSnapshot(type, cloudItems, isFromCache) {
+      const cloudById = new Map(cloudItems.map(x => [x.id, x]));
+      // أثناء انتظار لقطة الخادم، نحتفظ محليًا بما ليس في لقطة الكاش.
+      if (isFromCache) {
+        for (const localItem of state[type]) {
+          if (localItem && localItem.id && !cloudById.has(localItem.id)) cloudById.set(localItem.id, localItem);
+        }
+      }
+      if (!isFromCache) firstServerSnapshotReceived.add(type);
+      // السجلات التي تنتظر المزامنة لها الأولوية على نتيجة الخادم، بما فيها عمليات الحذف.
+      for (const op of pendingFor(type)) {
+        if (op.op === "delete") cloudById.delete(op.id);
+        else if (op.op === "upsert" && op.item) cloudById.set(op.id, op.item);
+      }
+      state[type] = Array.from(cloudById.values())
+        .sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
+      storeArray(STORE_KEYS[type], state[type]);
+      renderAll();
+    }
+
+    function stopFirestoreListeners() {
+      firestoreUnsubscribers.forEach(unsub => { try { unsub(); } catch (e) {} });
+      firestoreUnsubscribers = [];
+      listenersStarted = false;
+    }
+    function startFirestoreListeners() {
+      if (listenersStarted || !isAdminAuthenticated) return;
+      listenersStarted = true;
+      Object.keys(cols).forEach(type => {
+        const unsub = onSnapshot(cols[type], { includeMetadataChanges: true }, snap => {
+          if (!isAdminAuthenticated) return;
+          reconcileSnapshot(type, snap.docs.map(d => ({ id: d.id, ...d.data() })), snap.metadata.fromCache);
+          if (snap.metadata.fromCache) {
+            setStatus("بيانات من التخزين المحلي/الكاش — جاري التحقق من الخادم");
+          } else {
+            void flushPendingOperations();
+            if (!pendingOperations.length) setStatus("متصل — تم تحميل بيانات Firestore");
+          }
+        }, e => {
+          console.error("Firestore listener failed:", type, e);
+          setStatus(errorMessage(e));
+        });
+        firestoreUnsubscribers.push(unsub);
+      });
+    }
+    loginForm.addEventListener("submit", async e => {
+      e.preventDefault();
+      loginSubmit.disabled = true;
+      loginMessage.textContent = "جاري التحقق من بيانات الدخول...";
+      try {
+        await setPersistence(auth, browserLocalPersistence);
+        const credential = await signInWithEmailAndPassword(auth, loginEmail.value.trim(), loginPassword.value);
+        if (credential.user.uid !== ADMIN_UID) {
+          await signOut(auth);
+          loginMessage.textContent = "تم تسجيل الدخول لكن هذا الحساب غير مخوّل للوصول إلى لوحة الإدارة. تواصلي مع مسؤول النظام.";
+        }
+      } catch (e) {
+        console.error("Login failed:", e);
+        loginMessage.textContent = e.code === "auth/invalid-credential" || e.code === "auth/wrong-password" || e.code === "auth/user-not-found"
+          ? "البريد الإلكتروني أو كلمة المرور غير صحيحة."
+          : "تعذر تسجيل الدخول (" + (e.code || "خطأ غير معروف") + "). تأكدي من الاتصال والبيانات.";
+      } finally {
+        loginSubmit.disabled = false;
+      }
+    });
+    function clearSensitiveLocalData() {
+      // Stop listeners first so a late snapshot cannot repopulate the local cache after logout.
+      isAdminAuthenticated = false;
+      stopFirestoreListeners();
+      Object.keys(cols).forEach(type => {
+        state[type] = [];
+        try { localStorage.removeItem(STORE_KEYS[type]); }
+        catch (e) { console.warn("تعذر مسح التخزين المحلي:", type, e); }
+      });
+      pendingOperations = [];
+      try { localStorage.removeItem(STORE_KEYS.pending); }
+      catch (e) { console.warn("تعذر مسح قائمة المزامنة المحلية", e); }
+      firstServerSnapshotReceived.clear();
+      renderAll();
+    }
+
+    logoutBtn.addEventListener("click", async () => {
+      if (!window.confirm("تسجيل الخروج من RAM Care؟ سيتم مسح نسخة البيانات الحساسة المحفوظة على هذا الجهاز بعد التأكد من اكتمال المزامنة.")) return;
+
+      // Do not discard queued patient changes. Try to sync them before allowing logout.
+      if (pendingOperations.length) {
+        if (!navigator.onLine) {
+          window.alert("لا يمكن تسجيل الخروج الآن: توجد تعديلات لم تتم مزامنتها. أعيدي الاتصال بالإنترنت ثم حاولي مرة أخرى.");
+          return;
+        }
+        await flushPendingOperations();
+        if (pendingOperations.length) {
+          window.alert("لم يتم تسجيل الخروج لأن بعض التعديلات لم تتم مزامنتها. راجعي رسالة حالة Firebase وحاولي مرة أخرى بعد حل المشكلة.");
+          return;
+        }
+      }
+
+      try {
+        await signOut(auth);
+        clearSensitiveLocalData();
+        loginMessage.textContent = "تم تسجيل الخروج. سجّلي الدخول للمتابعة.";
+        setStatus("تم تسجيل الخروج — تم مسح البيانات الحساسة المحلية");
+      } catch (e) {
+        console.error("Logout failed:", e);
+        // If Firebase still has the manager signed in, restore the listener after a failed logout attempt.
+        if (auth.currentUser && auth.currentUser.uid === ADMIN_UID) {
+          isAdminAuthenticated = true;
+          startFirestoreListeners();
+        }
+        window.alert("تعذر تسجيل الخروج. حاولي مرة أخرى.");
+      }
+    });
+    onAuthStateChanged(auth, user => {
+      if (user && user.uid === ADMIN_UID) {
+        isAdminAuthenticated = true;
+        currentRole = "admin";
+        roleSelect.value = "admin";
+        roleSelect.disabled = true;
+        loginGate.style.display = "none";
+        logoutBtn.hidden = false;
+        loginMessage.textContent = "تم تسجيل الدخول بنجاح.";
+        setStatus("تم التحقق من حساب المدير — جاري تحميل البيانات");
+        startFirestoreListeners();
+        void flushPendingOperations();
+      } else {
+        isAdminAuthenticated = false;
+        stopFirestoreListeners();
+        roleSelect.disabled = false;
+        loginGate.style.display = "flex";
+        logoutBtn.hidden = true;
+        if (!user) setStatus("يلزم تسجيل الدخول");
+      }
+    });
+    window.addEventListener("online", () => { setStatus("عاد الاتصال — جاري استئناف المزامنة"); void flushPendingOperations(); });
+    window.addEventListener("offline", () => setStatus("أوفلاين — التعديلات الجديدة ستُحفظ محليًا"));
+    if (!navigator.onLine) setStatus("أوفلاين — التعديلات الجديدة ستُحفظ محليًا");
+
+    function esc(s) {
+      return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function waUrl(phone, msg) {
+      const clean = String(phone || "").replace(/\D/g, "");
+      const intl = clean.startsWith("0") ? "20" + clean.slice(1) : clean;
+      return `https://wa.me/${intl}?text=${encodeURIComponent(msg)}`;
+    }
+
+    // ========== 1. إدارة المرضى والكشوفات ==========
+    const patientForm = document.getElementById("patientForm");
+    patientForm.addEventListener("submit", async e => {
+      e.preventDefault();
+      const id = document.getElementById("patId").value || ("pat_" + Date.now());
+      const existing = state.patients.find(p => p.id === id) || {};
+
+      let stage = document.getElementById("patStage").value;
+      if (currentRole === "reception" && !existing.id) stage = "موجّه للطبيب للكشف";
+      if (currentRole === "doctor") stage = "تم الكشف — موجّه للريسبشن/التمريض";
+
+      const item = {
+        id,
+        name: document.getElementById("patName").value.trim(),
+        phone: document.getElementById("patPhone").value.trim(),
+        address: document.getElementById("patAddress").value.trim(),
+        age: document.getElementById("patAge").value,
+        job: document.getElementById("patJob").value.trim(),
+        branch: document.getElementById("patBranch").value,
+        type: document.getElementById("patType").value,
+        doctor: document.getElementById("patDoctor").value.trim(),
+        examFee: Number(document.getElementById("patExamFee").value || 0),
+        stage,
+        history: document.getElementById("patHistory").value.trim(),
+        diagnosis: currentRole === "reception" ? (existing.diagnosis || "") : document.getElementById("patDiagnosis").value.trim(),
+        medsCost: currentRole === "reception" ? (existing.medsCost || 0) : Number(document.getElementById("patMedsCost").value || 0),
+        sessionsPlan: currentRole === "reception" ? (existing.sessionsPlan || "") : document.getElementById("patSessionsPlan").value.trim(),
+        treatment: currentRole === "reception" ? (existing.treatment || "") : document.getElementById("patTreatment").value.trim(),
+        receptionNotes: document.getElementById("patReceptionNotes").value.trim(),
+        updatedAt: new Date().toISOString()
+      };
+
+      await saveRecord("patients", item);
+      patientForm.reset();
+      document.getElementById("patId").value = "";
+      document.getElementById("cancelPatEdit").style.display = "none";
+    });
+
+    document.getElementById("cancelPatEdit").onclick = () => {
+      patientForm.reset();
+      document.getElementById("patId").value = "";
+      document.getElementById("cancelPatEdit").style.display = "none";
+    };
+
+    document.getElementById("patSearch").addEventListener("input", renderPatients);
+
+    function renderPatients() {
+      const term = (document.getElementById("patSearch").value || "").trim().toLowerCase();
+      const list = state.patients.filter(p =>
+        !term ||
+        (p.name || "").toLowerCase().includes(term) ||
+        (p.phone || "").includes(term) ||
+        (p.branch || "").toLowerCase().includes(term)
+      );
+
+      document.getElementById("patientsDatalist").innerHTML = state.patients
+        .map(p => `<option value="${esc(p.name)}">`).join("");
+
+      const container = document.getElementById("patientsList");
+      if (!list.length) {
+        container.innerHTML = `<p class="meta">لا توجد ملفات مرضى مسجلة بعد.</p>`;
+        return;
+      }
+
+      container.innerHTML = list.map(p => {
+        const patSessions = state.sessions.filter(s => s.patientName === p.name);
+        const patSubs = state.subs.filter(s => s.patientName === p.name);
+        const msg = `مرحباً ${p.name}، كارت متابعة عيادة RAM Care (${p.branch}):\nالتخصص: ${p.type}\nالطبيب: ${p.doctor}\nالتشخيص: ${p.diagnosis || "-"}\nالبرنامج العلاجي: ${p.treatment || "-"}`;
+
+        return `
+          <article class="item-card">
+            <div class="card-top">
+              <h3 class="card-title">${esc(p.name)} (${esc(p.age || "-")} سنة)</h3>
+              <span class="tag">${esc(p.type)}</span>
+            </div>
+            <div class="meta">الهاتف: ${esc(p.phone)} | الفرع: <strong>${esc(p.branch)}</strong></div>
+            <div class="meta">الطبيب: ${esc(p.doctor)} | العنوان: ${esc(p.address || "-")} | الوظيفة: ${esc(p.job || "-")}</div>
+            <div class="meta">الحالة: <span class="tag ok">${esc(p.stage)}</span></div>
+            <div class="meta">الكشف: ${Number(p.examFee || 0)} ج.م | الأدوية: ${Number(p.medsCost || 0)} ج.م</div>
+            <div class="box-detail"><strong>التاريخ المرضي:</strong> ${esc(p.history || "لا يوجد")}
+<strong>التشخيص:</strong> ${esc(p.diagnosis || "في انتظار كشف الطبيب")}
+<strong>البرنامج العلاجي والأدوية:</strong> ${esc(p.treatment || "-")}
+<strong>الجلسات المقررة:</strong> ${esc(p.sessionsPlan || "-")}
+<strong>ملاحظات الريسبشن/التمريض:</strong> ${esc(p.receptionNotes || "-")}</div>
+            <div class="meta">ملخص النشاط: <strong>${patSessions.length}</strong> جلسات مسجلة | <strong>${patSubs.length}</strong> اشتراكات</div>
+            <div class="card-actions no-print">
+              <a href="${waUrl(p.phone, msg)}" target="_blank"><button type="button" class="success sm">واتساب</button></a>
+              ${(currentRole !== "intern" && currentRole !== "patient") ? `<button type="button" class="secondary sm" data-edit-pat="${p.id}">تعديل / استكمال</button>` : ""}
+              ${currentRole === "nursing" ? `<button type="button" class="warning sm" data-dispense-pat="${p.id}">تم صرف العلاج</button>` : ""}
+              ${currentRole === "admin" ? `<button type="button" class="danger sm" data-del-pat="${p.id}">حذف</button>` : ""}
+            </div>
+          </article>
+        `;
+      }).join("");
+
+      container.querySelectorAll("[data-edit-pat]").forEach(btn => {
+        btn.onclick = () => {
+          const p = state.patients.find(x => x.id === btn.dataset.editPat);
+          if (!p) return;
+          document.getElementById("patId").value = p.id;
+          document.getElementById("patName").value = p.name || "";
+          document.getElementById("patPhone").value = p.phone || "";
+          document.getElementById("patAddress").value = p.address || "";
+          document.getElementById("patAge").value = p.age || "";
+          document.getElementById("patJob").value = p.job || "";
+          document.getElementById("patBranch").value = p.branch || "الفرع الرئيسي";
+          document.getElementById("patType").value = p.type || "تغذية علاجية";
+          document.getElementById("patDoctor").value = p.doctor || "";
+          document.getElementById("patExamFee").value = p.examFee || 0;
+          document.getElementById("patStage").value = p.stage || "موجّه للطبيب للكشف";
+          document.getElementById("patHistory").value = p.history || "";
+          document.getElementById("patDiagnosis").value = p.diagnosis || "";
+          document.getElementById("patMedsCost").value = p.medsCost || 0;
+          document.getElementById("patSessionsPlan").value = p.sessionsPlan || "";
+          document.getElementById("patTreatment").value = p.treatment || "";
+          document.getElementById("patReceptionNotes").value = p.receptionNotes || "";
+          document.getElementById("cancelPatEdit").style.display = "inline-block";
+          document.getElementById("patientFormPanel").scrollIntoView({ behavior: "smooth" });
+        };
+      });
+
+      container.querySelectorAll("[data-dispense-pat]").forEach(btn => {
+        btn.onclick = async () => {
+          const p = state.patients.find(x => x.id === btn.dataset.dispensePat);
+          if (!p) return;
+          p.stage = "تم صرف العلاج وجدولة الجلسات";
+          p.updatedAt = new Date().toISOString();
+          await saveRecord("patients", p);
+        };
+      });
+
+      container.querySelectorAll("[data-del-pat]").forEach(btn => {
+        btn.onclick = () => deleteRecord("patients", btn.dataset.delPat);
+      });
+    }
+
+    // ========== 2. الحجز أونلاين والمواعيد ==========
+    document.getElementById("bookingForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const date = document.getElementById("bkDate").value;
+      const time = document.getElementById("bkTime").value;
+      const branch = document.getElementById("bkBranch").value;
+
+      const conflict = state.bookings.find(b => b.date === date && b.time === time && b.branch === branch && b.status !== "ملغي");
+      if (conflict) {
+        alert("هذا الموعد محجوز مسبقاً في نفس الفرع، يرجى اختيار موعد آخر.");
+        return;
+      }
+
+      const item = {
+        id: "bk_" + Date.now(),
+        name: document.getElementById("bkName").value.trim(),
+        phone: document.getElementById("bkPhone").value.trim(),
+        branch,
+        visitType: document.getElementById("bkVisitType").value,
+        date,
+        time,
+        status: currentRole === "patient" ? "في انتظار تأكيد الريسبشن" : "مؤكد",
+        arrived: false,
+        updatedAt: new Date().toISOString()
+      };
+      await saveRecord("bookings", item);
+      e.target.reset();
+    });
+
+    function renderBookings() {
+      const container = document.getElementById("bookingsList");
+      if (!state.bookings.length) {
+        container.innerHTML = `<p class="meta">لا توجد حجوزات مسجلة حالياً.</p>`;
+        return;
+      }
+      container.innerHTML = state.bookings.map(b => {
+        const msg = `مرحباً ${b.name}، تذكير بموعدك في عيادة RAM Care (${b.branch}) يوم ${b.date} الساعة ${b.time} (${b.visitType}). نرحب بكم دائماً.`;
+        return `
+          <article class="item-card">
+            <div class="card-top">
+              <h3 class="card-title">${esc(b.name)}</h3>
+              <span class="tag ${b.arrived ? "ok" : "warn"}">${b.arrived ? "حضر العيادة" : esc(b.status)}</span>
+            </div>
+            <div class="meta">الهاتف: ${esc(b.phone)} | الفرع: <strong>${esc(b.branch)}</strong></div>
+            <div class="meta">الموعد: <strong>${esc(b.date)} — ${esc(b.time)}</strong> (${esc(b.visitType)})</div>
+            <div class="card-actions no-print">
+              <a href="${waUrl(b.phone, msg)}" target="_blank"><button type="button" class="success sm">تذكير / ترحيب واتساب</button></a>
+              ${(currentRole !== "patient" && currentRole !== "intern") ? `
+                <button type="button" class="secondary sm" data-confirm-bk="${b.id}">تأكيد الموعد</button>
+                <button type="button" class="warning sm" data-arrive-bk="${b.id}">تسجيل حضور (Finish)</button>
+                <button type="button" class="danger sm" data-del-bk="${b.id}">إلغاء</button>
+              ` : ""}
+            </div>
+          </article>
+        `;
+      }).join("");
+
+      container.querySelectorAll("[data-confirm-bk]").forEach(btn => {
+        btn.onclick = async () => {
+          const b = state.bookings.find(x => x.id === btn.dataset.confirmBk);
+          if (!b) return;
+          b.status = "مؤكد";
+          b.updatedAt = new Date().toISOString();
+          await saveRecord("bookings", b);
+        };
+      });
+
+      container.querySelectorAll("[data-arrive-bk]").forEach(btn => {
+        btn.onclick = async () => {
+          const b = state.bookings.find(x => x.id === btn.dataset.arriveBk);
+          if (!b) return;
+          b.arrived = true;
+          b.status = "تم الدخول للطبيب";
+          b.updatedAt = new Date().toISOString();
+          await saveRecord("bookings", b);
+        };
+      });
+
+      container.querySelectorAll("[data-del-bk]").forEach(btn => {
+        btn.onclick = () => deleteRecord("bookings", btn.dataset.delBk);
+      });
+    }
+
+    // ========== 3. الجلسات ونسبة الدكتور ==========
+    document.getElementById("sessionForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const price = Number(document.getElementById("sesPrice").value || 0);
+      const percent = Number(document.getElementById("sesDocPercent").value || 0);
+      const item = {
+        id: "ses_" + Date.now(),
+        patientName: document.getElementById("sesPatientName").value.trim(),
+        type: document.getElementById("sesType").value.trim(),
+        price,
+        doctor: document.getElementById("sesDoctor").value.trim(),
+        docPercent: percent,
+        docShare: Math.round((price * percent) / 100),
+        date: document.getElementById("sesDate").value || new Date().toISOString().slice(0, 10),
+        status: document.getElementById("sesStatus").value,
+        updatedAt: new Date().toISOString()
+      };
+      await saveRecord("sessions", item);
+      e.target.reset();
+    });
+
+    function renderSessions() {
+      const container = document.getElementById("sessionsList");
+      if (!state.sessions.length) {
+        container.innerHTML = `<p class="meta">لا توجد جلسات مسجلة بعد.</p>`;
+        return;
+      }
+      container.innerHTML = state.sessions.map(s => `
+        <article class="item-card">
+          <div class="card-top">
+            <h3 class="card-title">${esc(s.patientName)}</h3>
+            <span class="tag ${s.status === "تمت" ? "ok" : "warn"}">${esc(s.status)}</span>
+          </div>
+          <div class="meta">نوع الجلسة: <strong>${esc(s.type)}</strong> | التاريخ: ${esc(s.date)}</div>
+          <div class="meta">القيمة: <strong>${s.price} ج.م</strong> | الدكتور: ${esc(s.doctor)} (${s.docPercent}% = <strong>${s.docShare} ج.م</strong>)</div>
+          <div class="card-actions no-print">
+            ${(currentRole !== "patient" && currentRole !== "intern") ? `
+              <button type="button" class="success sm" data-toggle-ses="${s.id}">${s.status === "تمت" ? "إعادة لغير منفذة" : "تأكيد تنفيذ الجلسة"}</button>
+            ` : ""}
+            ${currentRole === "admin" ? `<button type="button" class="danger sm" data-del-ses="${s.id}">حذف</button>` : ""}
+          </div>
+        </article>
+      `).join("");
+
+      container.querySelectorAll("[data-toggle-ses]").forEach(btn => {
+        btn.onclick = async () => {
+          const s = state.sessions.find(x => x.id === btn.dataset.toggleSes);
+          if (!s) return;
+          s.status = s.status === "تمت" ? "لم تتم بعد" : "تمت";
+          s.updatedAt = new Date().toISOString();
+          await saveRecord("sessions", s);
+        };
+      });
+
+      container.querySelectorAll("[data-del-ses]").forEach(btn => {
+        btn.onclick = () => deleteRecord("sessions", btn.dataset.delSes);
+      });
+    }
+
+    // ========== 4. الاشتراكات ==========
+    document.getElementById("subForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const count = Math.max(1, Number(document.getElementById("subCount").value || 1));
+      const total = Number(document.getElementById("subTotal").value || 0);
+      const paid = Number(document.getElementById("subPaid").value || 0);
+      const staff = document.getElementById("subStaff").value.trim();
+      const staffPercent = Number(document.getElementById("subStaffPercent").value || 0);
+
+      const slots = Array.from({ length: count }, (_, i) => ({
+        index: i + 1,
+        done: false,
+        date: ""
+      }));
+
+      const item = {
+        id: "sub_" + Date.now(),
+        patientName: document.getElementById("subPatientName").value.trim(),
+        type: document.getElementById("subType").value.trim(),
+        count,
+        total,
+        paid,
+        remaining: Math.max(0, total - paid),
+        staff,
+        staffPercent,
+        staffShare: Math.round((total * staffPercent) / 100),
+        slots,
+        updatedAt: new Date().toISOString()
+      };
+
+      await saveRecord("subs", item);
+      e.target.reset();
+    });
+
+    function renderSubs() {
+      const container = document.getElementById("subsList");
+      if (!state.subs.length) {
+        container.innerHTML = `<p class="meta">لا توجد اشتراكات مسجلة بعد.</p>`;
+        return;
+      }
+
+      container.innerHTML = state.subs.map(sub => {
+        const doneCount = (sub.slots || []).filter(x => x.done).length;
+        const remainingSessions = sub.count - doneCount;
+        const slotsHtml = (sub.slots || []).map((slot, idx) => `
+          <div class="session-slot ${slot.done ? "done" : ""}">
+            <div><strong>جلسة ${slot.index}</strong></div>
+            <div>${slot.done ? `تمت (${esc(slot.date || "اليوم")})` : "لم تتم"}</div>
+            ${(currentRole !== "patient" && currentRole !== "intern") ? `
+              <button type="button" class="secondary sm" style="margin-top:4px; width:100%;" data-toggle-slot="${sub.id}|${idx}">
+                ${slot.done ? "إلغاء التنفيذ" : "تم تنفيذها"}
+              </button>
+            ` : ""}
+          </div>
+        `).join("");
+
+        return `
+          <article class="item-card">
+            <div class="card-top">
+              <h3 class="card-title">${esc(sub.patientName)} — ${esc(sub.type)}</h3>
+              <span class="tag ${remainingSessions <= 1 ? "danger" : "ok"}">متبقي ${remainingSessions} من ${sub.count}</span>
+            </div>
+            <div class="meta">الإجمالي: <strong>${sub.total} ج.م</strong> | المدفوع: <strong>${sub.paid} ج.م</strong> | المتبقي: <strong>${sub.remaining} ج.م</strong></div>
+            <div class="meta">المسؤول: ${esc(sub.staff || "-")} (${sub.staffPercent || 0}% = <strong>${sub.staffShare || 0} ج.م</strong>)</div>
+            ${sub.remaining > 0 ? `<div class="meta"><span class="tag warn">تنبيه: يوجد رصيد متبقي ${sub.remaining} ج.م</span></div>` : ""}
+            ${remainingSessions <= 1 ? `<div class="meta"><span class="tag danger">تنبيه: الاشتراك أوشك على الانتهاء أو انتهى</span></div>` : ""}
+            <div class="sessions-grid">${slotsHtml}</div>
+            <div class="card-actions no-print">
+              ${currentRole === "admin" ? `<button type="button" class="danger sm" data-del-sub="${sub.id}">حذف الاشتراك</button>` : ""}
+            </div>
+          </article>
+        `;
+      }).join("");
+
+      container.querySelectorAll("[data-toggle-slot]").forEach(btn => {
+        btn.onclick = async () => {
+          const [subId, idxStr] = btn.dataset.toggleSlot.split("|");
+          const sub = state.subs.find(x => x.id === subId);
+          const idx = Number(idxStr);
+          if (!sub || !sub.slots || !sub.slots[idx]) return;
+          const nextDone = !sub.slots[idx].done;
+          sub.slots[idx].done = nextDone;
+          sub.slots[idx].date = nextDone ? new Date().toISOString().slice(0, 10) : "";
+          sub.updatedAt = new Date().toISOString();
+          await saveRecord("subs", sub);
+        };
+      });
+
+      container.querySelectorAll("[data-del-sub]").forEach(btn => {
+        btn.onclick = () => deleteRecord("subs", btn.dataset.delSub);
+      });
+    }
+
+    // ========== 5. الصيدلية والأجهزة والتسعير ==========
+    document.getElementById("invForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const item = {
+        id: "inv_" + Date.now(),
+        category: document.getElementById("invCategory").value,
+        name: document.getElementById("invName").value.trim(),
+        price: Number(document.getElementById("invPrice").value || 0),
+        qty: Number(document.getElementById("invQty").value || 0),
+        updatedAt: new Date().toISOString()
+      };
+      await saveRecord("inventory", item);
+      e.target.reset();
+    });
+
+    function renderInventory() {
+      const container = document.getElementById("inventoryList");
+      if (!state.inventory.length) {
+        container.innerHTML = `<p class="meta">لا توجد أصناف أو أجهزة مسجلة بعد.</p>`;
+        return;
+      }
+      container.innerHTML = state.inventory.map(item => `
+        <article class="item-card">
+          <div class="card-top">
+            <h3 class="card-title">${esc(item.name)}</h3>
+            <span class="tag">${esc(item.category)}</span>
+          </div>
+          <div class="meta">القيمة السعرية: <strong>${item.price} ج.م</strong> | الكمية: <strong>${item.qty}</strong></div>
+          <div class="card-actions no-print">
+            ${currentRole === "admin" ? `<button type="button" class="danger sm" data-del-inv="${item.id}">حذف</button>` : ""}
+          </div>
+        </article>
+      `).join("");
+
+      container.querySelectorAll("[data-del-inv]").forEach(btn => {
+        btn.onclick = () => deleteRecord("inventory", btn.dataset.delInv);
+      });
+    }
+
+    // ========== 6. التقارير والإحصائيات ==========
+    function inPeriod(dateStr, period) {
+      if (period === "all" || !dateStr) return true;
+      const d = new Date(dateStr);
+      if (isNaN(d.getTime())) return true;
+      const now = new Date();
+      const diffDays = (now - d) / (1000 * 60 * 60 * 24);
+      if (period === "daily") return d.toDateString() === now.toDateString();
+      if (period === "weekly") return diffDays <= 7;
+      if (period === "monthly") return diffDays <= 30;
+      return true;
+    }
+
+    window.renderReports = function renderReports() {
+      const period = document.getElementById("repPeriod").value;
+      const docFilter = (document.getElementById("repDoctorFilter").value || "").trim().toLowerCase();
+      const patFilter = (document.getElementById("repPatientFilter").value || "").trim().toLowerCase();
+
+      const filteredPatients = state.patients.filter(p =>
+        inPeriod(p.updatedAt, period) &&
+        (!docFilter || (p.doctor || "").toLowerCase().includes(docFilter)) &&
+        (!patFilter || (p.name || "").toLowerCase().includes(patFilter))
+      );
+
+      const filteredSessions = state.sessions.filter(s =>
+        inPeriod(s.date || s.updatedAt, period) &&
+        (!docFilter || (s.doctor || "").toLowerCase().includes(docFilter)) &&
+        (!patFilter || (s.patientName || "").toLowerCase().includes(patFilter))
+      );
+
+      const filteredSubs = state.subs.filter(s =>
+        inPeriod(s.updatedAt, period) &&
+        (!docFilter || (s.staff || "").toLowerCase().includes(docFilter)) &&
+        (!patFilter || (s.patientName || "").toLowerCase().includes(patFilter))
+      );
+
+      const examSum = filteredPatients.reduce((acc, p) => acc + Number(p.examFee || 0), 0);
+      const medsSum = filteredPatients.reduce((acc, p) => acc + Number(p.medsCost || 0), 0);
+      const sesSum = filteredSessions.reduce((acc, s) => acc + Number(s.price || 0), 0);
+      const subPaidSum = filteredSubs.reduce((acc, s) => acc + Number(s.paid || 0), 0);
+      const totalCollected = examSum + medsSum + sesSum + subPaidSum;
+
+      document.getElementById("reportSummaryBox").innerHTML =
+        `عدد المرضى المطابقين: <strong>${filteredPatients.length}</strong> | عدد الجلسات: <strong>${filteredSessions.length}</strong> | عدد الاشتراكات: <strong>${filteredSubs.length}</strong>\n` +
+        `إيرادات الكشوفات: <strong>${examSum} ج.م</strong> | الأدوية: <strong>${medsSum} ج.م</strong> | الجلسات الفردية: <strong>${sesSum} ج.م</strong> | مدفوعات الاشتراكات: <strong>${subPaidSum} ج.م</strong>\n` +
+        `الإجمالي المحصل للفترة: <strong>${totalCollected} ج.م</strong>`;
+
+      const docMap = {};
+      filteredSessions.forEach(s => {
+        const key = s.doctor || "غير محدد";
+        if (!docMap[key]) docMap[key] = { count: 0, total: 0, share: 0 };
+        docMap[key].count += 1;
+        docMap[key].total += Number(s.price || 0);
+        docMap[key].share += Number(s.docShare || 0);
+      });
+
+      const tbody = document.getElementById("doctorsReportBody");
+      const entries = Object.entries(docMap);
+      tbody.innerHTML = entries.length
+        ? entries.map(([name, info]) => `
+            <tr>
+              <td>${esc(name)}</td>
+              <td>${info.count}</td>
+              <td>${info.total} ج.م</td>
+              <td><strong>${info.share} ج.م</strong></td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="4" class="meta">لا توجد بيانات جلسات للأطباء ضمن التصفية الحالية.</td></tr>`;
+    };
+
+    ["repPeriod", "repDoctorFilter", "repPatientFilter"].forEach(id => {
+      document.getElementById(id).addEventListener("input", window.renderReports);
+      document.getElementById(id).addEventListener("change", window.renderReports);
+    });
+
+    // تصدير CSV ونسخ احتياطي JSON
+    document.getElementById("exportExcelBtn").onclick = () => {
+      const rows = [
+        ["النوع", "الاسم", "الهاتف/التفاصيل", "القيمة/الحالة", "التاريخ"],
+        ...state.patients.map(p => ["مريض", p.name, p.phone, p.stage, p.updatedAt || ""]),
+        ...state.sessions.map(s => ["جلسة", s.patientName, s.type, s.price, s.date || ""]),
+        ...state.subs.map(s => ["اشتراك", s.patientName, s.type, s.paid, s.updatedAt || ""])
+      ];
+      const csv = "\uFEFF" + rows.map(r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "ram-care-report.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    document.getElementById("backupJsonBtn").onclick = () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "ram-care-backup.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    document.getElementById("importJsonInput").addEventListener("change", async e => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        ["patients", "bookings", "sessions", "subs", "inventory"].forEach(k => {
+          if (Array.isArray(parsed[k])) {
+            state[k] = parsed[k];
+            storeArray(STORE_KEYS[k], state[k]);
+            state[k].forEach(item => {
+              if (item && item.id) enqueueOperation("upsert", k, item.id, item);
+            });
+          }
+        });
+        renderAll();
+        void flushPendingOperations();
+        alert("تم استيراد النسخة محليًا ووضع السجلات في قائمة المزامنة. تحققي من حالة المزامنة قبل الاعتماد عليها.");
+      } catch (err) {
+        alert("تعذر قراءة ملف النسخة الاحتياطية.");
+      }
+      e.target.value = "";
+    });
+
+    // ========== تحديث الإحصائيات والواجهة ==========
+    function renderStats() {
+      document.getElementById("statTotalPatients").textContent = state.patients.length;
+      document.getElementById("statPendingBookings").textContent = state.bookings.filter(b => !b.arrived && b.status !== "ملغي").length;
+
+      const doneSes = state.sessions.filter(s => s.status === "تمت").length;
+      const doneSubSlots = state.subs.reduce((acc, sub) => acc + (sub.slots || []).filter(x => x.done).length, 0);
+      const totalSubSlots = state.subs.reduce((acc, sub) => acc + Number(sub.count || 0), 0);
+      document.getElementById("statSessionsCount").textContent = `${doneSes + doneSubSlots} / ${state.sessions.length + totalSubSlots}`;
+
+      const activeSubs = state.subs.filter(sub => {
+        const done = (sub.slots || []).filter(x => x.done).length;
+        return done < Number(sub.count || 0);
+      }).length;
+      document.getElementById("statActiveSubs").textContent = activeSubs;
+
+      const examRev = state.patients.reduce((a, p) => a + Number(p.examFee || 0), 0);
+      const medsRev = state.patients.reduce((a, p) => a + Number(p.medsCost || 0), 0);
+      const sesRev = state.sessions.reduce((a, s) => a + Number(s.price || 0), 0);
+      const subRev = state.subs.reduce((a, s) => a + Number(s.paid || 0), 0);
+      document.getElementById("statTotalRevenue").textContent = examRev + medsRev + sesRev + subRev;
+    }
+
+    function renderAll() {
+      renderStats();
+      renderPatients();
+      renderBookings();
+      renderSessions();
+      renderSubs();
+      renderInventory();
+      if (typeof window.renderReports === "function") {
+        window.renderReports();
+      }
+    }
+
+    applyPermissions();
+  </script>
+</body>
+</html>
