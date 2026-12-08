@@ -1168,7 +1168,10 @@
             await setDoc(doc(cols[op.type], op.id), op.item, { merge: true });
           }
           pendingOperations.shift();
-          saveQueue();
+          if (!saveQueue()) {
+            setStatus("تم إرسال العملية إلى Firebase، لكن تعذر تحديث النسخة المحلية من قائمة المزامنة. سيُعاد التحقق عند فتح التطبيق.");
+            return;
+          }
         }
         setStatus(pendingOperations.length
           ? "المزامنة معلقة — التعديلات المتبقية: " + pendingOperations.length
@@ -1337,7 +1340,9 @@
         loginGate.style.display = "none";
         logoutBtn.hidden = false;
         loginMessage.textContent = "تم تسجيل الدخول بنجاح.";
-        setStatus("تم التحقق من حساب المدير — جاري تحميل البيانات");
+        setStatus(queueRestoreBlocked
+          ? "تم دخول المدير، لكن مزامنة قائمة أوفلاين غير معتمدة متوقفة للحماية."
+          : "تم التحقق من حساب المدير — جاري تحميل البيانات");
         startFirestoreListeners();
         void flushPendingOperations();
       } else {
