@@ -1,0 +1,105 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { splitPatientBackup } from "../scripts/split-patient-backup.mjs";
+
+test("splits a synthetic combined patient record into least-privilege documents", () => {
+  const result = splitPatientBackup({
+    patients: [{
+      id: "patient-test-1",
+      name: "Synthetic Patient",
+      phone: "01000000000",
+      address: "synthetic address",
+      age: "40",
+      job: "synthetic job",
+      branch: "test",
+      type: "synthetic specialty",
+      doctor: "synthetic doctor",
+      examFee: 150,
+      stage: "synthetic stage",
+      history: "synthetic medical history",
+      diagnosis: "synthetic diagnosis",
+      medsCost: 75,
+      sessionsPlan: "four synthetic sessions",
+      treatment: "synthetic treatment plan",
+      receptionNotes: "please call before arrival",
+      updatedAt: "2099-01-01T00:00:00.000Z",
+    }],
+    bookings: [{ id: "booking-1" }],
+    sessions: [{ id: "session-1" }],
+    subs: [],
+    inventory: [],
+  });
+
+  assert.deepEqual(result.contacts, [{
+    id: "patient-test-1",
+    data: { name: "Synthetic Patient", phone: "01000000000" },
+  }]);
+  assert.deepEqual(result.medical, [{
+    id: "patient-test-1",
+    data: { history: "synthetic medical history", diagnosis: "synthetic diagnosis" },
+  }]);
+  assert.deepEqual(result.treatment, [{
+    id: "patient-test-1",
+    data: { treatmentPlan: "synthetic treatment plan", sessionsPlan: "four synthetic sessions" },
+  }]);
+  assert.deepEqual(result.finance, [{
+    id: "patient-test-1",
+    data: { examFee: 150, medsCost: 75 },
+  }]);
+  assert.deepEqual(result.receptionNotesForReview, [{
+    id: "patient-test-1", data: { notes: "please call before arrival" },
+  }]);
+  assert.equal(result.report.acceptedPatientCount, 1);
+  assert.equal(result.report.contactCount, 1);
+  assert.equal(result.report.medicalCount, 1);
+  assert.equal(result.report.treatmentCount, 1);
+  assert.equal(result.report.financeCount, 1);
+  assert.equal(result.report.receptionNotesForReviewCount, 1);
+  assert.equal(result.report.inputCollectionCounts.bookings, 1);
+
+  // Contact docs contain only name/phone; diagnosis, finance, and notes are never copied there.
+  assert.deepEqual(Object.keys(result.contacts[0].data).sort(), ["name", "phone"]);
+});
+
+test("blocks duplicate IDs, missing IDs and records with unknown fields instead of guessing", () => {
+  const result = splitPatientBackup({
+    patients: [
+      { id: "duplicate", name: "A", phone: "01000000001" },
+      { id: "duplicate", name: "B", phone: "01000000002" },
+      { name: "Missing ID", phone: "01000000003" },
+      { id: "unknown", name: "Unknown", phone: "01000000004", unexpectedClinicalField: "do not map" },
+    ],
+  });
+
+  assert.equal(result.contacts.length, 0);
+  assert.equal(result.report.acceptedPatientCount, 0);
+  assert.deepEqual(result.report.duplicateIds, ["duplicate"]);
+  assert.equal(result.report.blockedRecords.length, 4);
+  assert.deepEqual(result.report.unknownFields, [{
+    recordIndex: 4, id: "unknown", fields: ["unexpectedClinicalField"],
+  }]);
+});
+
+test("flags incomplete contact records and invalid financial amounts for manual review", () => {
+  const result = splitPatientBackup({
+    patients: [
+      { id: "missing-phone", name: "Synthetic", diagnosis: "test diagnosis" },
+      { id: "bad-finance", name: "Synthetic", phone: "01000000005", examFee: -2 },
+    ],
+  });
+
+  assert.equal(result.contacts.length, 1);
+  assert.equal(result.medical.length, 1);
+  assert.equal(result.finance.length, 0);
+  assert.deepEqual(result.report.invalidContactRecords, [{
+    recordIndex: 1, id: "missing-phone", missing: ["phone"],
+  }]);
+  assert.deepEqual(result.report.invalidFinanceRecords, [{
+    recordIndex: 2, id: "bad-finance", fields: ["examFee"],
+  }]);
+});
+
+test("rejects non-object backups and a missing patients array", () => {
+  assert.throws(() => splitPatientBackup(null), /Backup must be a JSON object/);
+  assert.throws(() => splitPatientBackup({}), /must contain a patients array/);
+});
