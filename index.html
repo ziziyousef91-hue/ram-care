@@ -1277,12 +1277,12 @@
         loginSubmit.disabled = false;
       }
     });
-    function clearSensitiveLocalData(uid = activeUserUid) {
+    function clearSensitiveLocalData(uid = activeUserUid, removeQueue = true) {
       // Stop listeners first so a late snapshot cannot repopulate the local cache after logout.
       isAdminAuthenticated = false;
       stopFirestoreListeners();
       Object.keys(cols).forEach(type => { state[type] = []; });
-      removeUserCaches(uid, true);
+      removeUserCaches(uid, removeQueue);
       pendingOperations = [];
       activeUserUid = null;
       queueRestoreBlocked = false;
@@ -1291,12 +1291,12 @@
     }
 
     logoutBtn.addEventListener("click", async () => {
-      if (queueRestoreBlocked) {
-        window.alert("تسجيل الخروج متوقف مؤقتًا لأن قائمة التعديلات المحلية تحتاج مراجعة. لم تُحذف القائمة ولم تُرسل أي تعديلات غير معتمدة.");
-        return;
+      const preserveQueueOnLogout = queueRestoreBlocked;
+      if (preserveQueueOnLogout) {
+        window.alert("قائمة تعديلات الأوفلاين غير سليمة أو غير مؤكدة الهوية؛ لن تتم مزامنتها، وستظل محفوظة للمراجعة بعد تسجيل الخروج.");
       }
       const uidToClear = activeUserUid || (auth.currentUser && auth.currentUser.uid === ADMIN_UID ? ADMIN_UID : null);
-      if (!window.confirm("تسجيل الخروج من RAM Care؟ سيتم مسح الكاش المرتبط بهذا الحساب بعد التأكد من اكتمال المزامنة.")) return;
+      if (!window.confirm("تسجيل الخروج من RAM Care؟ سيتم مسح الكاش المرتبط بهذا الحساب، مع الاحتفاظ بأي قائمة أوفلاين غير معتمدة.")) return;
 
       // Do not discard queued patient changes. Try to sync them before allowing logout.
       if (pendingOperations.length) {
@@ -1313,7 +1313,7 @@
 
       try {
         await signOut(auth);
-        clearSensitiveLocalData(uidToClear);
+        clearSensitiveLocalData(uidToClear, !preserveQueueOnLogout);
         loginMessage.textContent = "تم تسجيل الخروج. سجّلي الدخول للمتابعة.";
         setStatus("تم تسجيل الخروج — تم مسح البيانات الحساسة المحلية");
       } catch (e) {
