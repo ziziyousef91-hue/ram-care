@@ -21,43 +21,65 @@ service cloud.firestore {
         && get(userProfilePath()).data.role in allowedRoles;
     }
 
-    function validBookingRecord() {
-      return request.resource.data.keys().hasOnly([
+    function safeBookingRecord(data) {
+      return data.keys().hasOnly([
           "name", "phone", "branch", "visitType", "date", "time",
           "status", "arrived", "updatedAt"
         ])
-        && request.resource.data.keys().hasAll([
+        && data.keys().hasAll([
           "name", "phone", "branch", "visitType", "date", "time", "status"
         ])
-        && request.resource.data.name is string
-        && request.resource.data.phone is string
-        && request.resource.data.branch is string
-        && request.resource.data.date is string
-        && request.resource.data.time is string
-        && request.resource.data.status is string;
+        && data.name is string
+        && data.phone is string
+        && data.branch is string
+        && data.date is string
+        && data.time is string
+        && data.status is string;
+    }
+
+    function validBookingRecord() {
+      return safeBookingRecord(request.resource.data);
+    }
+
+    function safeContactRecord(data) {
+      return data.keys().hasOnly(["name", "phone"])
+        && data.keys().hasAll(["name", "phone"])
+        && data.name is string
+        && data.phone is string
+        && data.name.size() > 0
+        && data.phone.size() > 0;
     }
 
     function validContactRecord() {
-      return request.resource.data.keys().hasOnly(["name", "phone"])
-        && request.resource.data.keys().hasAll(["name", "phone"])
-        && request.resource.data.name is string
-        && request.resource.data.phone is string
-        && request.resource.data.name.size() > 0
-        && request.resource.data.phone.size() > 0;
+      return safeContactRecord(request.resource.data);
     }
 
-    function validMedicalRecord() {
-      return request.resource.data.keys().hasOnly([
+    function safeMedicalRecord(data) {
+      return data.keys().hasOnly([
           "history", "diagnosis", "clinicalNotes", "updatedAt", "updatedBy"
         ]);
     }
 
-    function validReceptionNote() {
-      return request.resource.data.keys().hasOnly([
+    function validMedicalRecord() {
+      return safeMedicalRecord(request.resource.data);
+    }
+
+    function safeTreatmentRecord(data) {
+      return data.keys().hasOnly([
+          "medicationPlan", "treatmentPlan", "sessionsPlan", "updatedAt", "updatedBy"
+        ]);
+    }
+
+    function safeReceptionNote(data) {
+      return data.keys().hasOnly([
           "notes", "createdAt", "createdBy", "updatedAt", "updatedBy"
         ])
-        && request.resource.data.keys().hasAll(["notes"])
-        && request.resource.data.notes is string;
+        && data.keys().hasAll(["notes"])
+        && data.notes is string;
+    }
+
+    function validReceptionNote() {
+      return safeReceptionNote(request.resource.data);
     }
 
     // Admin owns employee profiles. Staff may read only their own profile;
@@ -71,7 +93,7 @@ service cloud.firestore {
     // Booking records contain scheduling/contact fields only. Clinical fields
     // are explicitly disallowed so reception-accessible bookings cannot leak them.
     match /ram_care_bookings/{bookingId} {
-      allow read: if isAdmin() || hasActiveRole(["reception", "doctor", "nursing"]);
+      allow read: if isAdmin() || (hasActiveRole(["reception", "doctor", "nursing"]) && safeBookingRecord(resource.data));
       allow create, update: if (isAdmin() || hasActiveRole(["reception"]))
         && validBookingRecord();
       allow delete: if isAdmin() || hasActiveRole(["reception"]);
@@ -80,7 +102,7 @@ service cloud.firestore {
     // New separated contact/admin data. The field allowlist prevents clinical
     // fields from being smuggled into a collection readable by reception.
     match /ram_care_patient_contacts/{patientId} {
-      allow read: if isAdmin() || hasActiveRole(["reception", "doctor", "nursing"]);
+      allow read: if isAdmin() || (hasActiveRole(["reception", "doctor", "nursing"]) && safeContactRecord(resource.data));
       allow create, update: if (isAdmin() || hasActiveRole(["reception"]))
         && validContactRecord();
       allow delete: if isAdmin();
@@ -88,7 +110,7 @@ service cloud.firestore {
 
     // Diagnosis and history are doctor-only; nursing receives only the separate plan.
     match /ram_care_patient_medical/{patientId} {
-      allow read: if isAdmin() || hasActiveRole(["doctor"]);
+      allow read: if isAdmin() || (hasActiveRole(["doctor"]) && safeMedicalRecord(resource.data));
       allow create, update: if (isAdmin() || hasActiveRole(["doctor"]))
         && validMedicalRecord();
       allow delete: if isAdmin();
@@ -97,7 +119,7 @@ service cloud.firestore {
     // Treatment and medication plans are separate so nursing does not need
     // read access to diagnosis/history. Only doctors can edit the plan.
     match /ram_care_patient_treatment/{patientId} {
-      allow read: if isAdmin() || hasActiveRole(["doctor", "nursing"]);
+      allow read: if isAdmin() || (hasActiveRole(["doctor", "nursing"]) && safeTreatmentRecord(resource.data));
       allow create, update: if (isAdmin() || hasActiveRole(["doctor"]))
         && request.resource.data.keys().hasOnly([
           "medicationPlan", "treatmentPlan", "sessionsPlan", "updatedAt", "updatedBy"
@@ -107,7 +129,7 @@ service cloud.firestore {
 
     // Reception/nursing operational notes are not part of the clinical record.
     match /ram_care_patient_reception_notes/{patientId} {
-      allow read: if isAdmin() || hasActiveRole(["reception", "doctor", "nursing"]);
+      allow read: if isAdmin() || (hasActiveRole(["reception", "doctor", "nursing"]) && safeReceptionNote(resource.data));
       allow create, update: if (isAdmin() || hasActiveRole(["reception", "nursing"]))
         && validReceptionNote();
       allow delete: if isAdmin();
