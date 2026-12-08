@@ -16,11 +16,11 @@ The current `ram_care_patients` record includes personal/contact details, appoin
 | `ram_care_bookings` | `name`, `phone`, `branch`, `visitType`, `date`, `time`, `status`, `arrived`, `updatedAt` | Admin/reception manage; doctor/nursing read |
 | `ram_care_patient_medical` | `history`, `diagnosis`, `clinicalNotes`, update metadata | Admin/doctor only |
 | `ram_care_patient_treatment` | `medicationPlan`, `treatmentPlan`, `sessionsPlan`, update metadata | Admin/doctor manage; doctor/nursing read |
-| `ram_care_patient_reception_notes` | Operational notes only, with reviewed field schema | Admin-only until the operational content is separated and reviewed |
+| `ram_care_patient_reception_notes` | Operational notes only, with reviewed field schema | Admin-only until operational content is separated and reviewed |
 | `ram_care_patient_finance` (future) | Exam/medication fees and other patient-billing fields | Admin only until finance permissions are explicitly designed and tested |
-| `ram_care_users` | Admin-managed `role` and `active` | Admin manages; a signed-in employee can read only their own profile |
+| `ram_care_users` | Admin-managed `role` and `active` | Admin manages; staff may read only their own valid profile |
 
-Unmapped fields from the current combined record — including address, age, job, specialty/type, assigned doctor, stage, exam fee, medication cost — remain in the admin-only legacy collection until there is a specific approved destination and role policy. Do not copy those fields into the reception-readable contact record.
+Unmapped fields from the current combined record — including address, age, job, specialty/type, assigned doctor, stage, exam fee, and medication cost — remain in the admin-only legacy collection until there is an approved destination and role policy. Do not copy those fields into the reception-readable contact record.
 
 ## Proposed mapping from the existing record
 
@@ -35,16 +35,17 @@ Unmapped fields from the current combined record — including address, age, job
 ## Migration safety checklist (not yet executed)
 
 1. Make an independent, encrypted export backup outside GitHub. Never add real patient data, exports, or credentials to this repository.
-2. Run a dry-run transformer against a synthetic fixture first. It must produce local JSON output only; no Firebase SDK or write credentials.
-3. On a separate Firebase test project, compare source IDs to target IDs, check duplicate IDs, missing names/phones, unexpected fields, and counts per collection.
-4. Review ambiguous fields and duplicate phone numbers manually. Never merge patients automatically based on phone number.
-5. Verify that every migrated patient has the intended contact record and the appropriate medical/treatment records, including intentional empty records.
-6. Test the proposed Firestore rules with both direct document reads and collection queries, including inactive employees and forged client-side roles.
-7. Test the application against test data for online/offline edits, pending queues, reconnects, deletes, logout cache clearing, and cross-tab updates for every role. Legacy documents must remain admin-only throughout.
-8. Only after a reviewed reconciliation report and explicit approval, prepare a separately backed-up migration and deployment plan. Do not publish these rules or migrate production data as part of this design task.
+2. Run the dry-run transformer against a synthetic fixture first. It produces local JSON only and never writes to Firebase.
+3. Use a new, dedicated output directory for preview files. The script refuses to overwrite an existing directory and restricts output permissions where supported.
+4. Review the report's duplicate IDs, invalid document IDs, unknown fields, missing contacts, invalid amounts, repeated-phone candidates, and all manual-review fields. Repeated phone numbers are not auto-merged; match patients manually.
+5. On a separate Firebase test project, compare source IDs to target IDs and check duplicates, missing names/phones, unexpected fields, and counts per collection.
+6. Verify that every migrated patient has the intended contact record and appropriate medical/treatment records, including intentional empty records.
+7. Test proposed Firestore rules with direct document reads and collection queries, including inactive/contaminated profiles and forged client-side roles.
+8. Test the application against test data for online/offline edits, pending queues, reconnects, deletes, logout cache clearing, and cross-tab updates for every role. Legacy documents must remain admin-only throughout.
+9. Only after a reviewed reconciliation report and explicit approval, prepare a separately backed-up migration/deployment plan. Do not publish these rules or migrate production data as part of this design task.
 
 ## Outstanding implementation blockers
 
-- The current `index.html` still stores and renders the combined legacy patient record; it has not been changed on this branch.
-- The app's offline queue and listeners are currently admin-only. UID-bound queues and payload allowlists exist on the review branch, but staff UI must not queue or synchronize writes until separated collections and role-specific operations are implemented and browser-tested.
-- The proposed rule file is a test artifact, not production rules. The baseline `firestore.rules` stays admin-only.
+- The current `index.html` still stores and renders the combined legacy patient record; it has not been refactored to use separated collections on this branch.
+- UID-bound queues and payload allowlists exist on the review branch, but the app and all listeners/writes remain admin-only until the role-separated model is implemented and browser-tested.
+- The proposed rules are a test artifact, not production rules. The baseline `firestore.rules` stays admin-only.
