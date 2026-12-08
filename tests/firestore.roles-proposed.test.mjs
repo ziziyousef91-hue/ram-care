@@ -1,0 +1,127 @@
+import test, { before, after, beforeEach } from "node:test";
+import { readFileSync } from "node:fs";
+import {
+  initializeTestEnvironment,
+  assertFails,
+  assertSucceeds,
+} from "@firebase/rules-unit-testing";
+import { doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
+
+const PROJECT_ID = "demo-ram-care-security-roles-test";
+const ADMIN_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1";
+const TEST_UIDS = {
+  reception: "test-reception-uid",
+  doctor: "test-doctor-uid",
+  nursing: "test-nursing-uid",
+  intern: "test-intern-uid",
+  inactiveReception: "test-inactive-reception-uid",
+};
+let testEnv;
+
+before(async () => {
+  testEnv = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: {
+      rules: readFileSync("firestore.roles-proposed.rules", "utf8"),
+    },
+  });
+});
+
+after(async () => {
+  await testEnv?.cleanup();
+});
+
+beforeEach(async () => {
+  await testEnv.clearFirestore();
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    const profiles = [
+      [TEST_UIDS.reception, { role: "reception", active: true }],
+      [TEST_UIDS.doctor, { role: "doctor", active: true }],
+      [TEST_UIDS.nursing, { role: "nursing", active: true }],
+      [TEST_UIDS.intern, { role: "intern", active: true }],
+      [TEST_UIDS.inactiveReception, { role: "reception", active: false }],
+    ];
+    for (const [uid, profile] of profiles) {
+      await setDoc(doc(db, "ram_care_users", uid), profile);
+    }
+    await setDoc(doc(db, "ram_care_patient_contacts", "patient-1"), {
+      name: "Synthetic Patient", phone: "01000000000", branch: "test",
+    });
+    await setDoc(doc(db, "ram_care_patient_medical", "patient-1"), {
+      diagnosis: "synthetic-only", treatmentPlan: "test plan",
+    });
+    await setDoc(doc(db, "ram_care_patient_reception_notes", "patient-1"), {
+      notes: "synthetic-only note",
+    });
+    await setDoc(doc(db, "ram_care_patients", "legacy-patient-1"), {
+      name: "Synthetic Patient", phone: "01000000000", diagnosis: "legacy test data",
+    });
+  });
+});
+
+test("reception can work with contact data but not clinical or legacy combined records", async () => {
+  const db = testEnv.authenticatedContext(TEST_UIDS.reception).firestore();
+  await assertSucceeds(getDoc(doc(db, "ram_care_patient_contacts", "patient-1")));
+  await assertSucceeds(getDoc(doc(db, "ram_care_patient_reception_notes", "patient-1")));
+  await assertFails(getDoc(doc(db, "ram_care_patient_medical", "patient-1")));
+  await assertFails(getDoc(doc(db, "ram_care_patients", "legacy-patient-1")));
+  await assertSucceeds(setDoc(doc(db, "ram_care_patient_contacts", "new-patient"), {
+    name: "New Synthetic Patient", phone: "01000000001",
+  }));
+  await assertFails(setDoc(doc(db, "ram_care_patient_contacts", "leak-test"), {
+    name: "Synthetic Patient", phone: "01000000000", diagnosis: "must be rejected",
+  }));
+  await assertFails(setDoc(doc(db, "ram_care_patient_medical", "patient-1"), {
+    diagnosis: "reception must not write this",
+  }));
+  await assertFails(updateDoc(doc(db, "ram_care_users", TEST_UIDS.reception), { role: "admin" }));
+});
+
+test("doctor can read contacts and manage clinical data, but not contacts or legacy records", async () => {
+  const db = testEnv.authenticatedContext(TEST_UIDS.doctor).firestore();
+  await assertSucceeds(getDoc(doc(db, "ram_care_patient_contacts", "patient-1")));
+  await assertSucceeds(getDoc(doc(db, "ram_care_patient_medical", "patient-1")));
+  await assertSucceeds(updateDoc(doc(db, "ram_care_patient_medical", "patient-1"), {
+    diagnosis: "updated synthetic diagnosis",
+  }));
+  await assertFails(updateDoc(doc(db, "ram_care_patient_contacts", "patient-1"), {
+    phone: "01099999999",
+  }));
+  await assertFails(getDoc(doc(db, "ram_care_patients", "legacy-patient-1")));
+});
+
+test("nursing can read the plan and add operational notes, but cannot edit the medical record", async () => {
+  const db = testEnv.authenticatedContext(TEST_UIDS.nursing).firestore();
+  await assertSucceeds(getDoc(doc(db, "ram_care_patient_contacts", "patient-1")));
+  await assertSucceeds(getDoc(doc(db, "ram_care_patient_medical", "patient-1")));
+  await assertSucceeds(setDoc(doc(db, "ram_care_patient_reception_notes", "patient-1"), {
+    notes: "synthetic nursing follow-up",
+  }));
+  await assertFails(updateDoc(doc(db, "ram_care_patient_medical", "patient-1"), {
+    diagnosis: "unauthorized edit",
+  }));
+  await assertFails(getDoc(doc(db, "ram_care_patients", "legacy-patient-1")));
+});
+
+test("interns and deactivated staff have no access to patient collections", async () => {
+  const internDb = testEnv.authenticatedContext(TEST_UIDS.intern).firestore();
+  const inactiveDb = testEnv.authenticatedContext(TEST_UIDS.inactiveReception).firestore();
+  for (const collectionName of [
+    "ram_care_patient_contacts",
+    "ram_care_patient_medical",
+    "ram_care_patient_reception_notes",
+  ]) {
+    await assertFails(getDoc(doc(internDb, collectionName, "patient-1")));
+    await assertFails(getDoc(doc(inactiveDb, collectionName, "patient-1")));
+  }
+});
+
+test("admin retains access to legacy data and controls staff profiles", async () => {
+  const db = testEnv.authenticatedContext(ADMIN_UID).firestore();
+  await assertSucceeds(getDoc(doc(db, "ram_care_patients", "legacy-patient-1")));
+  await assertSucceeds(updateDoc(doc(db, "ram_care_users", TEST_UIDS.reception), { active: false }));
+  await assertSucceeds(setDoc(doc(db, "ram_care_patient_medical", "patient-2"), {
+    diagnosis: "synthetic admin-created record",
+  }));
+});
