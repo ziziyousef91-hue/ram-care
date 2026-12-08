@@ -911,6 +911,22 @@
       }
     }
 
+    // A page reload may begin with no active UID, so clear all account-scoped record caches
+    // when logged out, while intentionally retaining each account's pending queue for recovery.
+    function clearAllScopedDataCaches() {
+      const dataKeySuffix = /_(patients|bookings|sessions|subs|inventory)$/;
+      try {
+        for (let i = localStorage.length - 1; i >= 0; i--) {
+          const key = localStorage.key(i);
+          if (key && key.startsWith("ram_care_v3_") && dataKeySuffix.test(key)) {
+            localStorage.removeItem(key);
+          }
+        }
+      } catch (e) {
+        console.warn("تعذر مسح كاش السجلات المرتبط بالحسابات:", e);
+      }
+    }
+
     function removeUserCaches(uid, removeQueue = false) {
       if (uid) {
         for (const type of ["patients", "bookings", "sessions", "subs", "inventory"]) {
@@ -1037,6 +1053,7 @@
           console.warn("تعذر مسح كاش التخزين المحلي:", type, e);
         }
       });
+      clearAllScopedDataCaches();
       activeUserUid = null;
       pendingOperations = [];
       queueRestoreBlocked = false;
