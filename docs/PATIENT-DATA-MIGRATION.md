@@ -16,7 +16,7 @@ The current `ram_care_patients` record includes personal/contact details, appoin
 | `ram_care_bookings` | `name`, `phone`, `branch`, `visitType`, `date`, `time`, `status`, `arrived`, `updatedAt` | Admin/reception manage; doctor/nursing read |
 | `ram_care_patient_medical` | `history`, `diagnosis`, `clinicalNotes`, update metadata | Admin/doctor only |
 | `ram_care_patient_treatment` | `medicationPlan`, `treatmentPlan`, `sessionsPlan`, update metadata | Admin/doctor manage; doctor/nursing read |
-| `ram_care_patient_reception_notes` | Operational notes only; no diagnosis/treatment fields | Admin manages; reception/nursing add notes; approved roles read |
+| `ram_care_patient_reception_notes` | Operational notes only, with reviewed field schema | Admin-only until the operational content is separated and reviewed |
 | `ram_care_patient_finance` (future) | Exam/medication fees and other patient-billing fields | Admin only until finance permissions are explicitly designed and tested |
 | `ram_care_users` | Admin-managed `role` and `active` | Admin manages; a signed-in employee can read only their own profile |
 
@@ -28,7 +28,7 @@ Unmapped fields from the current combined record — including address, age, job
 - `name` and `phone` → `ram_care_patient_contacts/{patientId}`.
 - `history`, `diagnosis` → `ram_care_patient_medical/{patientId}`.
 - `treatment`, `sessionsPlan` → `ram_care_patient_treatment/{patientId}`; separately map medication instructions only after field review.
-- `receptionNotes` → `ram_care_patient_reception_notes/{patientId}` only after reviewing the values to ensure they are operational rather than clinical.
+- `receptionNotes` → admin-only manual-review output only. Proposed rules keep free-text notes admin-only because existing note text may contain clinical or other sensitive details.
 - `examFee`, `medsCost`, session prices, provider percentages/shares, and subscription/payment totals remain admin-only financial data.
 - `branch`, `type`, `doctor`, and `stage` require explicit review before mapping into bookings or workflow records. Never infer an appointment from a patient field automatically.
 
@@ -46,5 +46,5 @@ Unmapped fields from the current combined record — including address, age, job
 ## Outstanding implementation blockers
 
 - The current `index.html` still stores and renders the combined legacy patient record; it has not been changed on this branch.
-- The app's offline queue and listeners are currently admin-only. A staff UI must not queue or synchronize writes until every queued operation is scoped to the signed-in UID and authorized collection/operation.
+- The app's offline queue and listeners are currently admin-only. UID-bound queues and payload allowlists exist on the review branch, but staff UI must not queue or synchronize writes until separated collections and role-specific operations are implemented and browser-tested.
 - The proposed rule file is a test artifact, not production rules. The baseline `firestore.rules` stays admin-only.
