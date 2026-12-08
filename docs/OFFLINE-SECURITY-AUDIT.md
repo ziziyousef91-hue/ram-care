@@ -2,41 +2,41 @@
 
 ## Scope and status
 
-This is a code-review note for the current `index.html` on the security-review branch. It does not change the production app or connect to Firebase. The production UI file is intentionally unchanged until the role-aware design and tests are ready.
+This audit covers the current review-branch `index.html` and `offline-queue-security.js`. It does not connect to Firebase, inspect live patient records, migrate data, publish rules, or deploy the app. The deployed app and production Firestore rules are unchanged.
 
-## Confirmed current behavior
+## Existing access boundary
 
-- The current app authorizes only the configured admin UID in its authentication callback.
-- Firestore listeners and pending-operation flushing are gated by `isAdminAuthenticated`.
-- Local state caches are restored only after that admin check.
-- The queue uses one shared `ram_v2_pending_operations` localStorage key and queue entries contain operation, collection type, document ID, item payload, and timestamp, but no authenticated UID or role binding.
-- The current `clearLocalStateWhileLoggedOut()` clears in-memory state and collection caches but intentionally preserves the persisted pending queue. The explicit logout flow attempts to sync and refuses logout if operations remain pending.
-- The current import flow accepts arrays from a JSON backup and enqueues upserts for each record; it does not perform a full schema validation before queueing.
-- Export/backup files include the current state and can contain sensitive patient and financial data. They must be treated as confidential and stored only in a trusted location.
+- The application still authenticates only the configured admin UID. Employee roles are not enabled.
+- Firestore listeners and queue replay remain gated behind the admin-authenticated flag.
+- The patient UI and underlying `ram_care_patients` collection still use a combined legacy document containing contact, clinical, workflow, and financial fields. UI-only field hiding is not security.
+- The app must not enable reception, doctor, nursing, or intern accounts against this combined collection. The separate role-aware rule file remains a proposal only.
 
-## Why staff access must not be enabled yet
+## Changes made on the review branch
 
-A shared queue key without identity binding is not an acceptable foundation for multiple staff accounts. If staff roles were added without changing the queue/cache model, queued operations and cached records could be replayed or exposed across identities on the same device. UI-only hiding of fields is not an authorization control.
+1. **UID-bound versioned queue envelope.** `offline-queue-security.js` validates operation type, collection, record ID, timestamp, schema version, and owner UID. The persisted envelope carries `ownerUid`; every operation carries its UID. The UI refuses to restore or replay an envelope owned by a different account or with an invalid shape.
+2. **Account-scoped local record caches.** Patient, booking, session, subscription, and inventory caches use per-UID keys. The old unscoped cache is considered only when the authenticated UID is the existing admin, and only for a one-time cache migration. Logged-out UI state is cleared.
+3. **Fail-closed handling of suspicious queues.** If an existing queue cannot be parsed, has a different owner, or cannot be migrated, automatic replay is blocked and the queue is retained for recovery rather than silently discarded or sent. Each outgoing operation is checked against the active UID and schema version immediately before replay.
+4. **Import preflight and batch queueing.** JSON imports require an object root, arrays for provided collections, non-empty string IDs, and no duplicate IDs within a collection. All candidate operations are validated and persisted as one queue batch before imported state is applied. This is structural validation, **not yet a full field-level schema allowlist for every legacy collection**.
+5. **Service-worker update.** The cache version is bumped and the offline queue helper is precached so the app does not rely on a missing module during offline startup.
+6. **Automated checks.** Node tests cover queue ownership/envelope validation and the embedded browser module's syntax; Firestore emulator tests cover proposed rules, role boundaries, malformed/nested documents, and denied access to contaminated records.
 
-## Required design before staff rollout
+## Important limitations still open
 
-1. **Identity-bound queue envelope:** every queued operation must include the authenticated UID and a schema version. Before restore or replay, verify the queue owner equals the current UID. Never replay another user's queue.
-2. **Role and operation allowlist:** validate the collection and operation against a server-authorized role. Do not trust role values stored in localStorage, HTML controls, imported JSON, or client-provided custom claims.
-3. **Collection-level payload schemas:** validate every imported and queued item against an explicit allowlist for its destination collection. Reject unknown fields rather than copying them.
-4. **Separate caches by identity and data domain:** key local cache entries by UID and schema version; keep contact, medical, treatment, operational notes, and finance in separate caches. Do not hydrate a role's state from the legacy combined patient cache.
-5. **Logout/account-switch behavior:** stop listeners, clear the active user's in-memory state and sensitive caches, and handle unsynced changes explicitly. Never silently drop pending edits; never replay them under a different account. If offline logout is supported, retain an encrypted/exportable user-owned queue outside the active session, not a shared plaintext queue.
-6. **Conflict and delete handling:** keep deterministic per-document ordering; prevent stale upserts from following a delete; test conflict resolution with two authorized accounts and a revoked account.
-7. **Import/export controls:** imports must be schema-validated before any state mutation or queue insertion. Exports should require an explicit user action and warning that the downloaded file contains sensitive data.
-8. **Emulator and browser tests:** test offline edits, reconnect, delete, account switching, revoked staff, inactive profile, malformed import, duplicate IDs, localStorage tampering, stale queue replay, and cross-tab behavior for every role.
-9. **Fail closed:** if profile lookup or authorization cannot be verified, staff listeners and writes must remain stopped. A permission-denied response must not be converted into a local-only operation that will later replay without revalidation.
+- `localStorage` is not encrypted. UID-scoped keys reduce accidental cross-account mixing; they do not protect data from another script running on the same origin, device compromise, or a user with browser devtools access.
+- The production app still uses a combined patient document and has not been refactored to use the separate contact, medical, treatment, booking, and finance collections.
+- No staff role is allowed into the app yet. The role-aware rules have not been published.
+- The current import preflight does not yet validate every field against a canonical per-collection schema. Full collection allowlists and safer export controls remain release gates.
+- No real-browser end-to-end test has yet proved offline edit, reconnect, deletion, stale queue, account switching, cross-tab, and logout behavior on the updated review branch. Automated syntax/logic tests are not a substitute for these tests.
+- Queue persistence and remote write completion can still be affected by browser storage failures or concurrency. Conflict/replay behavior requires dedicated browser tests before production use.
 
 ## Release gate
 
-Do not merge role-enabled UI, publish proposed rules, or migrate production records until:
-- the data-split migration is reconciled on synthetic test data;
-- the role rules and the new document-read schema guards pass emulator tests;
-- the identity-bound offline queue and cache are integrated into the app and pass browser tests;
-- legacy combined patient documents remain admin-only;
-- an independent backup exists and the deployment plan is reviewed.
+Do not merge this branch into the deployed app, enable staff logins, publish proposed rules, or migrate production records until all of the following have been completed and reviewed:
 
-The currently deployed rules and production `index.html` are unchanged by this audit.
+- complete field-level payload validation for each writable collection;
+- migration rehearsal on synthetic data and reconciliation of record counts/IDs on a separate test Firebase project;
+- app refactor so staff only subscribe to and write their permitted separated collections;
+- browser end-to-end tests for online/offline edit, reconnect, delete, malformed import, duplicate IDs, localStorage tampering, account switching, revoked/inactive employees, and cross-tab synchronization;
+- independent backup and an approved deployment/rollback plan.
+
+The production app, live data, and published Firestore rules remain unchanged.
