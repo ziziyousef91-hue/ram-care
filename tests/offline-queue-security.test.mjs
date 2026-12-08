@@ -28,6 +28,7 @@ test("queue operations are bound to one UID and validate operation shape", () =>
   assert.equal(isValidQueueOperation(op, OTHER_UID), false);
   assert.equal(isValidQueueOperation({ ...op, item: { id: "different-id" } }, ADMIN_UID), false);
   assert.equal(isValidQueueOperation({ ...op, op: "wipe" }, ADMIN_UID), false);
+  assert.equal(isValidQueueOperation({ ...op, hiddenExtra: "not allowed" }, ADMIN_UID), false);
 });
 
 test("a queue envelope round-trips only for its authenticated owner", () => {
@@ -42,6 +43,11 @@ test("a queue envelope round-trips only for its authenticated owner", () => {
   assert.deepEqual(parsed.operations, operations);
   assert.deepEqual(parsePendingQueue(raw, OTHER_UID), {
     ok: false, kind: "invalid", reason: "owner-mismatch"
+  });
+  const tamperedEnvelope = JSON.parse(raw);
+  tamperedEnvelope.hiddenExtra = "not allowed";
+  assert.deepEqual(parsePendingQueue(JSON.stringify(tamperedEnvelope), ADMIN_UID), {
+    ok: false, kind: "invalid", reason: "invalid-envelope"
   });
 });
 
@@ -78,6 +84,8 @@ test("canonical payload schemas reject unknown fields, malformed numbers, and ne
     id: "p-1", name: "Synthetic Patient", phone: "01000000000",
     diagnosis: "test-only", secretField: "must be rejected"
   }), false);
+  assert.equal(validateRecordPayload("patients", "p-1", { id: "p-1", age: "999" }), false);
+  assert.equal(validateRecordPayload("subs", "sub-1", { id: "sub-1", count: 61 }), false);
   assert.equal(validateRecordPayload("bookings", "b-1", {
     id: "b-1", name: "Synthetic", phone: "01000000000", arrived: "yes"
   }), false);
