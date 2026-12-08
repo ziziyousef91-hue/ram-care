@@ -246,7 +246,14 @@ async function main() {
   const backup = JSON.parse(await readFile(inputPath, "utf8"));
   const split = splitPatientBackup(backup);
   // Require a fresh dedicated directory: do not overwrite existing exports or unrelated files.
-  await mkdir(outputDir, { mode: 0o700 });
+  try {
+    await mkdir(outputDir, { mode: 0o700 });
+  } catch (error) {
+    if (error && error.code === "EEXIST") {
+      throw new Error("Output directory already exists. Choose a new, dedicated output folder so existing files are not overwritten.");
+    }
+    throw error;
+  }
   try {
     await chmod(outputDir, 0o700);
   } catch (error) {
