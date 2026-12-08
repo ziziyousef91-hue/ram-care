@@ -96,7 +96,7 @@ service cloud.firestore {
       allow read: if isAdmin() || (hasActiveRole(["reception", "doctor", "nursing"]) && safeBookingRecord(resource.data));
       allow create, update: if (isAdmin() || hasActiveRole(["reception"]))
         && validBookingRecord();
-      allow delete: if isAdmin() || hasActiveRole(["reception"]);
+      allow delete: if isAdmin() || (hasActiveRole(["reception"]) && safeBookingRecord(resource.data));
     }
 
     // New separated contact/admin data. The field allowlist prevents clinical
