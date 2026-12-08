@@ -56,6 +56,10 @@ test("splits a synthetic combined patient record into least-privilege documents"
   assert.equal(result.report.financeCount, 1);
   assert.equal(result.report.receptionNotesForReviewCount, 1);
   assert.equal(result.report.inputCollectionCounts.bookings, 1);
+  assert.deepEqual(result.bookings, []);
+  assert.equal(result.report.inputBookingCount, 1);
+  assert.equal(result.report.acceptedBookingCount, 0);
+  assert.equal(result.report.blockedBookingRecords[0].reason, "missing-id");
 
   // Contact docs contain only name/phone; diagnosis, finance, and notes are never copied there.
   assert.deepEqual(Object.keys(result.contacts[0].data).sort(), ["name", "phone"]);
@@ -120,6 +124,62 @@ test("blocks invalid Firestore document IDs and reports duplicate phone candidat
   ]);
   assert.ok(result.report.blockedRecords.some(record => record.id === "not/a/document-id" && record.reason === "invalid-document-id"));
   assert.ok(result.report.blockedRecords.some(record => record.id === "__reserved__" && record.reason === "invalid-document-id"));
+});
+
+test("normalizes safe booking previews without retaining the legacy id field in the document body", () => {
+  const result = splitPatientBackup({
+    patients: [],
+    bookings: [{
+      id: "booking-test-1",
+      name: "Synthetic Patient",
+      phone: "01000000000",
+      branch: "Main",
+      visitType: "follow-up",
+      date: "2026-12-09",
+      time: "10:30",
+      status: "مؤكد",
+      arrived: false,
+      updatedAt: "2026-12-08T10:00:00.000Z",
+    }],
+  });
+
+  assert.deepEqual(result.bookings, [{
+    id: "booking-test-1",
+    data: {
+      name: "Synthetic Patient",
+      phone: "01000000000",
+      branch: "Main",
+      visitType: "follow-up",
+      date: "2026-12-09",
+      time: "10:30",
+      status: "مؤكد",
+      arrived: false,
+      updatedAt: "2026-12-08T10:00:00.000Z",
+    },
+  }]);
+  assert.equal(Object.hasOwn(result.bookings[0].data, "id"), false);
+  assert.equal(result.report.bookingCount, 1);
+  assert.equal(result.report.acceptedBookingCount, 1);
+});
+
+test("blocks malformed, duplicate-ID and unknown-field bookings instead of guessing", () => {
+  const result = splitPatientBackup({
+    patients: [],
+    bookings: [
+      { id: "duplicate", name: "A", phone: "01000000001", branch: "Main", visitType: "exam", date: "2026-12-09", time: "10:00", status: "مؤكد", arrived: false, updatedAt: "2026-12-08T10:00:00.000Z" },
+      { id: "duplicate", name: "B", phone: "01000000002", branch: "Main", visitType: "exam", date: "2026-12-09", time: "10:30", status: "مؤكد", arrived: false, updatedAt: "2026-12-08T10:00:00.000Z" },
+      { id: "malformed", name: "C", phone: "01000000003", branch: "Main", visitType: "exam", date: "2099-99-99", time: "25:90", status: "مؤكد", arrived: false, updatedAt: "not-a-date" },
+      { id: "unknown", name: "D", phone: "01000000004", branch: "Main", visitType: "exam", date: "2026-12-09", time: "10:00", status: "مؤكد", arrived: false, updatedAt: "2026-12-08T10:00:00.000Z", diagnosis: "must not leak" },
+      { id: "bad/id", name: "E", phone: "01000000005", branch: "Main", visitType: "exam", date: "2026-12-09", time: "10:00", status: "مؤكد", arrived: false, updatedAt: "2026-12-08T10:00:00.000Z" },
+    ],
+  });
+
+  assert.deepEqual(result.report.duplicateBookingIds, ["duplicate"]);
+  assert.equal(result.bookings.length, 0);
+  assert.ok(result.report.blockedBookingRecords.some(record => record.id === "duplicate" && record.reason === "duplicate-id"));
+  assert.ok(result.report.blockedBookingRecords.some(record => record.id === "malformed" && record.reason === "invalid-booking-fields"));
+  assert.ok(result.report.unknownBookingFields.some(record => record.id === "unknown" && record.fields.includes("diagnosis")));
+  assert.ok(result.report.invalidBookingIds.some(record => record.id === "bad/id"));
 });
 
 test("rejects non-object backups and a missing patients array", () => {

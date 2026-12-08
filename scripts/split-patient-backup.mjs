@@ -12,6 +12,11 @@ const ADMIN_REVIEW_FIELDS = [
   "address", "age", "job", "branch", "type", "doctor", "stage",
 ];
 
+const BOOKING_FIELDS = new Set([
+  "id", "name", "phone", "branch", "visitType", "date", "time",
+  "status", "arrived", "updatedAt",
+]);
+
 function asText(value) {
   return value == null ? "" : String(value).trim();
 }
@@ -60,6 +65,7 @@ export function splitPatientBackup(backup) {
   }
 
   const patients = backup.patients;
+  const bookings = Array.isArray(backup.bookings) ? backup.bookings : [];
   const countsById = new Map();
   for (const item of patients) {
     const id = item && typeof item === "object" && !Array.isArray(item)
@@ -85,8 +91,19 @@ export function splitPatientBackup(backup) {
     .filter(([, ids]) => ids.length > 1)
     .map(([phone, ids]) => ({ lastFourDigits: phone.slice(-4), recordIds: ids }));
 
+  const bookingIdCounts = new Map();
+  for (const item of bookings) {
+    const id = item && typeof item === "object" && !Array.isArray(item)
+      ? asText(item.id) : "";
+    if (id) bookingIdCounts.set(id, (bookingIdCounts.get(id) || 0) + 1);
+  }
+  const duplicateBookingIds = [...bookingIdCounts.entries()]
+    .filter(([, count]) => count > 1)
+    .map(([id]) => id);
+
   const result = {
     contacts: [],
+    bookings: [],
     medical: [],
     treatment: [],
     finance: [],
@@ -95,6 +112,14 @@ export function splitPatientBackup(backup) {
     report: {
       inputPatientCount: patients.length,
       acceptedPatientCount: 0,
+      inputBookingCount: bookings.length,
+      acceptedBookingCount: 0,
+      bookingCount: 0,
+      duplicateBookingIds,
+      invalidBookingIds: [],
+      blockedBookingRecords: [],
+      invalidBookings: [],
+      unknownBookingFields: [],
       contactCount: 0,
       medicalCount: 0,
       treatmentCount: 0,
@@ -109,7 +134,7 @@ export function splitPatientBackup(backup) {
       invalidFinanceRecords: [],
       unknownFields: [],
       inputCollectionCounts: {
-        bookings: Array.isArray(backup.bookings) ? backup.bookings.length : 0,
+        bookings: bookings.length,
         sessions: Array.isArray(backup.sessions) ? backup.sessions.length : 0,
         subs: Array.isArray(backup.subs) ? backup.subs.length : 0,
         inventory: Array.isArray(backup.inventory) ? backup.inventory.length : 0,
@@ -122,9 +147,88 @@ export function splitPatientBackup(backup) {
         "Address, age, job, branch, specialty, doctor, and stage require manual role review.",
         "Reception notes are isolated for manual review; do not import them blindly.",
         "Financial, session, subscription, and inventory data are not migrated by this tool.",
+        "Booking preview strips the legacy id field from the document body; IDs remain the Firestore document IDs.",
+        "Malformed or duplicate bookings are blocked for manual review; no production writes are performed.",
       ],
     },
   };
+
+  bookings.forEach((booking, index) => {
+    const recordIndex = index + 1;
+    if (!booking || typeof booking !== "object" || Array.isArray(booking)) {
+      result.report.blockedBookingRecords.push({ recordIndex, reason: "record-not-object" });
+      return;
+    }
+
+    const id = asText(booking.id);
+    if (!id) {
+      result.report.blockedBookingRecords.push({ recordIndex, reason: "missing-id" });
+      return;
+    }
+    if (!validDocumentId(id)) {
+      result.report.invalidBookingIds.push({ recordIndex, id, reason: "invalid-firestore-document-id" });
+      result.report.blockedBookingRecords.push({ recordIndex, id, reason: "invalid-document-id" });
+      return;
+    }
+    if ((bookingIdCounts.get(id) || 0) > 1) {
+      result.report.blockedBookingRecords.push({ recordIndex, id, reason: "duplicate-id" });
+      return;
+    }
+
+    const unexpected = Object.keys(booking).filter(key => !BOOKING_FIELDS.has(key));
+    if (unexpected.length) {
+      result.report.unknownBookingFields.push({ recordIndex, id, fields: unexpected });
+      result.report.blockedBookingRecords.push({ recordIndex, id, reason: "unknown-fields-require-review" });
+      return;
+    }
+
+    const name = asText(booking.name);
+    const phone = asText(booking.phone);
+    const branch = asText(booking.branch);
+    const visitType = asText(booking.visitType);
+    const date = asText(booking.date);
+    const time = asText(booking.time);
+    const status = asText(booking.status);
+    const arrived = booking.arrived;
+    const updatedAt = asText(booking.updatedAt);
+    const missing = [
+      ...(!name ? ["name"] : []),
+      ...(!phone ? ["phone"] : []),
+      ...(!branch ? ["branch"] : []),
+      ...(!visitType ? ["visitType"] : []),
+      ...(!date ? ["date"] : []),
+      ...(!time ? ["time"] : []),
+      ...(!status ? ["status"] : []),
+      ...(typeof arrived !== "boolean" ? ["arrived"] : []),
+      ...(!updatedAt || !Number.isFinite(Date.parse(updatedAt)) ? ["updatedAt"] : []),
+    ];
+    const invalid = [];
+    if (name.length > 150) invalid.push("name");
+    if (phone.length > 30) invalid.push("phone");
+    if (branch.length > 120) invalid.push("branch");
+    if (visitType.length > 80) invalid.push("visitType");
+    if (status.length > 80) invalid.push("status");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)
+        || !Number.isFinite(new Date(date + "T00:00:00.000Z").getTime())
+        || new Date(date + "T00:00:00.000Z").toISOString().slice(0, 10) !== date) invalid.push("date");
+    if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) invalid.push("time");
+    if (updatedAt.length > 100) invalid.push("updatedAt");
+
+    if (missing.length || invalid.length) {
+      result.report.invalidBookings.push({
+        recordIndex, id, missing, invalid: [...new Set(invalid)],
+      });
+      result.report.blockedBookingRecords.push({ recordIndex, id, reason: "invalid-booking-fields" });
+      return;
+    }
+
+    result.bookings.push({
+      id,
+      data: { name, phone, branch, visitType, date, time, status, arrived, updatedAt },
+    });
+    result.report.acceptedBookingCount += 1;
+    result.report.bookingCount += 1;
+  });
 
   patients.forEach((patient, index) => {
     const recordIndex = index + 1;
@@ -262,6 +366,7 @@ async function main() {
 
   const outputs = [
     ["contacts.preview.json", split.contacts],
+    ["bookings.preview.json", split.bookings],
     ["medical.preview.json", split.medical],
     ["treatment.preview.json", split.treatment],
     ["finance.admin-only.preview.json", split.finance],
