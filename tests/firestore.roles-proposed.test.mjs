@@ -242,9 +242,6 @@ test("staff cannot create or escalate role profiles, list all staff, or self-gra
   await assertFails(getDoc(doc(db, "ram_care_patient_medical", "patient-1")));
   await assertFails(getDoc(doc(db, "ram_care_patient_treatment", "patient-1")));
   await assertFails(getDoc(doc(db, "ram_care_inventory", "legacy-inventory-1")));
-  await assertFails(setDoc(doc(db, "ram_care_users", "bad-profile"), {
-    role: "reception", active: true, unexpected: "not allowed",
-  }));
 });
 
 test("staff cannot read existing contact, booking, medical, treatment, or note documents with extra fields", async () => {
@@ -273,5 +270,8 @@ test("admin retains access to legacy data and controls staff profiles", async ()
   await assertSucceeds(updateDoc(doc(db, "ram_care_users", TEST_UIDS.reception), { active: false }));
   await assertSucceeds(setDoc(doc(db, "ram_care_patient_medical", "patient-2"), {
     diagnosis: "synthetic admin-created record",
+  }));
+  await assertFails(setDoc(doc(db, "ram_care_users", "bad-profile"), {
+    role: "reception", active: true, unexpected: "not allowed",
   }));
 });
