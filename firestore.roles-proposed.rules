@@ -14,9 +14,17 @@ service cloud.firestore {
       return /databases/$(database)/documents/ram_care_users/$(request.auth.uid);
     }
 
+    function safeUserProfile(data) {
+      return data.keys().hasOnly(["role", "active"])
+        && data.keys().hasAll(["role", "active"])
+        && data.role in ["reception", "doctor", "nursing", "intern"]
+        && data.active is bool;
+    }
+
     function hasActiveRole(allowedRoles) {
       return signedIn()
         && exists(userProfilePath())
+        && safeUserProfile(get(userProfilePath()).data)
         && get(userProfilePath()).data.active == true
         && get(userProfilePath()).data.role in allowedRoles;
     }
@@ -114,9 +122,11 @@ service cloud.firestore {
     // Admin owns employee profiles. Staff may read only their own profile;
     // client-side fields/claims never grant a role.
     match /ram_care_users/{userId} {
-      allow get: if isAdmin() || (signedIn() && request.auth.uid == userId);
+      allow get: if isAdmin()
+        || (signedIn() && request.auth.uid == userId && safeUserProfile(resource.data));
       allow list: if isAdmin();
-      allow create, update, delete: if isAdmin();
+      allow create, update: if isAdmin() && safeUserProfile(request.resource.data);
+      allow delete: if isAdmin();
     }
 
     // Booking records contain scheduling/contact fields only. Clinical fields
