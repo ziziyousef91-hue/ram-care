@@ -1,0 +1,238 @@
+import { readFile, mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+const LEGACY_FIELDS = new Set([
+  "id", "name", "phone", "address", "age", "job", "branch", "type",
+  "doctor", "examFee", "stage", "history", "diagnosis", "medsCost",
+  "sessionsPlan", "treatment", "receptionNotes", "updatedAt",
+]);
+
+const ADMIN_REVIEW_FIELDS = [
+  "address", "age", "job", "branch", "type", "doctor", "stage",
+];
+
+function asText(value) {
+  return value == null ? "" : String(value).trim();
+}
+
+function hasValue(value) {
+  return value != null && String(value).trim() !== "";
+}
+
+function copyKnownFields(source, fieldNames) {
+  const data = {};
+  for (const key of fieldNames) {
+    if (Object.hasOwn(source, key) && source[key] !== undefined) data[key] = source[key];
+  }
+  return data;
+}
+
+/**
+ * Split a RAM Care JSON backup into proposed collection payloads.
+ * This function is pure: it does not connect to Firebase or write any data.
+ * Documents are returned as { id, data } so the document ID is not copied into
+ * the Firestore document body (important for strict field allowlists).
+ */
+export function splitPatientBackup(backup) {
+  if (!backup || typeof backup !== "object" || Array.isArray(backup)) {
+    throw new TypeError("Backup must be a JSON object.");
+  }
+  if (!Array.isArray(backup.patients)) {
+    throw new TypeError("Backup must contain a patients array.");
+  }
+
+  const patients = backup.patients;
+  const countsById = new Map();
+  for (const item of patients) {
+    const id = item && typeof item === "object" && !Array.isArray(item)
+      ? asText(item.id)
+      : "";
+    if (id) countsById.set(id, (countsById.get(id) || 0) + 1);
+  }
+  const duplicateIds = [...countsById.entries()]
+    .filter(([, count]) => count > 1)
+    .map(([id]) => id);
+
+  const result = {
+    contacts: [],
+    medical: [],
+    treatment: [],
+    finance: [],
+    receptionNotesForReview: [],
+    adminFieldsForReview: [],
+    report: {
+      inputPatientCount: patients.length,
+      acceptedPatientCount: 0,
+      contactCount: 0,
+      medicalCount: 0,
+      treatmentCount: 0,
+      financeCount: 0,
+      receptionNotesForReviewCount: 0,
+      adminFieldsForReviewCount: 0,
+      duplicateIds,
+      blockedRecords: [],
+      invalidContactRecords: [],
+      invalidFinanceRecords: [],
+      unknownFields: [],
+      inputCollectionCounts: {
+        bookings: Array.isArray(backup.bookings) ? backup.bookings.length : 0,
+        sessions: Array.isArray(backup.sessions) ? backup.sessions.length : 0,
+        subs: Array.isArray(backup.subs) ? backup.subs.length : 0,
+        inventory: Array.isArray(backup.inventory) ? backup.inventory.length : 0,
+      },
+      notes: [
+        "Preview only. No Firebase connection or database writes are performed.",
+        "All duplicate-ID records are blocked; do not merge records automatically.",
+        "Address, age, job, branch, specialty, doctor, and stage require manual role review.",
+        "Reception notes are isolated for manual review; do not import them blindly.",
+        "Financial, session, subscription, and inventory data are not migrated by this tool.",
+      ],
+    },
+  };
+
+  patients.forEach((patient, index) => {
+    const recordIndex = index + 1;
+    if (!patient || typeof patient !== "object" || Array.isArray(patient)) {
+      result.report.blockedRecords.push({ recordIndex, reason: "record-not-object" });
+      return;
+    }
+
+    const id = asText(patient.id);
+    if (!id) {
+      result.report.blockedRecords.push({ recordIndex, reason: "missing-id" });
+      return;
+    }
+    if ((countsById.get(id) || 0) > 1) {
+      result.report.blockedRecords.push({ recordIndex, id, reason: "duplicate-id" });
+      return;
+    }
+
+    const unexpected = Object.keys(patient).filter(key => !LEGACY_FIELDS.has(key));
+    if (unexpected.length) {
+      result.report.unknownFields.push({ recordIndex, id, fields: unexpected });
+      result.report.blockedRecords.push({ recordIndex, id, reason: "unknown-fields-require-review" });
+      return;
+    }
+
+    result.report.acceptedPatientCount += 1;
+
+    const name = asText(patient.name);
+    const phone = asText(patient.phone);
+    if (!name || !phone) {
+      result.report.invalidContactRecords.push({
+        recordIndex, id,
+        missing: [...(!name ? ["name"] : []), ...(!phone ? ["phone"] : [])],
+      });
+    } else {
+      result.contacts.push({ id, data: { name, phone } });
+      result.report.contactCount += 1;
+    }
+
+    const medical = copyKnownFields(patient, ["history", "diagnosis"]);
+    for (const key of Object.keys(medical)) medical[key] = asText(medical[key]);
+    if (Object.values(medical).some(hasValue)) {
+      result.medical.push({ id, data: medical });
+      result.report.medicalCount += 1;
+    }
+
+    const treatment = {};
+    if (hasValue(patient.treatment)) treatment.treatmentPlan = asText(patient.treatment);
+    if (hasValue(patient.sessionsPlan)) treatment.sessionsPlan = asText(patient.sessionsPlan);
+    if (Object.keys(treatment).length) {
+      result.treatment.push({ id, data: treatment });
+      result.report.treatmentCount += 1;
+    }
+
+    const financeKeys = ["examFee", "medsCost"].filter(key => Object.hasOwn(patient, key));
+    if (financeKeys.length) {
+      const finance = {};
+      let valid = true;
+      for (const key of financeKeys) {
+        const amount = Number(patient[key]);
+        if (patient[key] === "" || patient[key] == null || !Number.isFinite(amount) || amount < 0) {
+          valid = false;
+        } else {
+          finance[key] = amount;
+        }
+      }
+      if (valid) {
+        result.finance.push({ id, data: finance });
+        result.report.financeCount += 1;
+      } else {
+        result.report.invalidFinanceRecords.push({ recordIndex, id, fields: financeKeys });
+      }
+    }
+
+    if (hasValue(patient.receptionNotes)) {
+      result.receptionNotesForReview.push({
+        id,
+        data: { notes: asText(patient.receptionNotes) },
+      });
+      result.report.receptionNotesForReviewCount += 1;
+    }
+
+    const adminFields = copyKnownFields(patient, ADMIN_REVIEW_FIELDS);
+    for (const [key, value] of Object.entries(adminFields)) {
+      if (value == null) adminFields[key] = "";
+      else if (typeof value === "string") adminFields[key] = value.trim();
+    }
+    if (Object.values(adminFields).some(hasValue)) {
+      result.adminFieldsForReview.push({ id, data: adminFields });
+      result.report.adminFieldsForReviewCount += 1;
+    }
+  });
+
+  return result;
+}
+
+async function main() {
+  const [, , inputArg, outputArg] = process.argv;
+  if (!inputArg || !outputArg) {
+    throw new Error(
+      "Usage: node scripts/split-patient-backup.mjs <local-backup.json> <local-output-directory>",
+    );
+  }
+
+  const inputPath = path.resolve(inputArg);
+  const outputDir = path.resolve(outputArg);
+  if (inputPath === outputDir || outputDir.startsWith(inputPath + path.sep)) {
+    throw new Error("Output directory must not be inside the input file path.");
+  }
+
+  const backup = JSON.parse(await readFile(inputPath, "utf8"));
+  const split = splitPatientBackup(backup);
+  await mkdir(outputDir, { recursive: true });
+
+  const outputs = [
+    ["contacts.preview.json", split.contacts],
+    ["medical.preview.json", split.medical],
+    ["treatment.preview.json", split.treatment],
+    ["finance.admin-only.preview.json", split.finance],
+    ["reception-notes.MANUAL-REVIEW.json", split.receptionNotesForReview],
+    ["admin-fields.MANUAL-REVIEW.json", split.adminFieldsForReview],
+    ["migration-report.json", split.report],
+  ];
+
+  for (const [filename, value] of outputs) {
+    await writeFile(
+      path.join(outputDir, filename),
+      JSON.stringify(value, null, 2) + "\n",
+      { encoding: "utf8", flag: "w" },
+    );
+  }
+
+  console.log(JSON.stringify({
+    previewOnly: true,
+    outputDirectory: outputDir,
+    report: split.report,
+    warning: "Do not upload generated files or use them to write to production. Review and test the output first.",
+  }, null, 2));
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  main().catch(error => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  });
+}
