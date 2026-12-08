@@ -26,12 +26,18 @@ test("the embedded RAM Care browser module parses as JavaScript", () => {
 test("staff roles stay disabled in the app until the separate data model is implemented", () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const module = html.match(/<script type="module">([\s\S]*?)<\/script>/)?.[1] || "";
-  assert.match(module, /credential\.user\.uid !== ADMIN_UID/);
+  assert.match(module, /user\.uid === ADMIN_UID/);
+  assert.match(module, /getDoc\(doc\(db, "ram_care_users", user\.uid\)\)/);
+  assert.match(module, /validStaffProfile\(profile\)/);
   assert.match(module, /user && user\.uid === ADMIN_UID/);
   assert.match(module, /queueRestoreBlocked/);
   assert.match(module, /serializePendingQueue\(activeUserUid, pendingOperations\)/);
   assert.match(module, /getUserStorageKey\(activeUserUid, type\)/);
   assert.match(module, /isValidQueueOperation\(op, activeUserUid\)/);
+  assert.match(module, /roleAllowsQueueOperation\(currentRole, op\.op, op\.type\)/);
+  assert.match(module, /ram_care_patient_contacts/);
+  assert.match(module, /ram_care_patient_medical/);
+  assert.match(module, /ram_care_patient_treatment/);
   assert.match(module, /enqueueOperationsBatch\(queued\)/);
   assert.match(module, /const mergedById = new Map\(state\[key\]/);
   assert.match(module, /!pendingOperations\.length && !queueRestoreBlocked/);
