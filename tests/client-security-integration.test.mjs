@@ -5,19 +5,19 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-test("the visible app and installed PWA metadata use the RAM Clinics brand", () => {
+test("the visible app and installed PWA metadata use the RAM CLINICS brand", () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const manifest = JSON.parse(readFileSync(new URL("../manifest.json", import.meta.url), "utf8"));
   assert.match(html, /<title>RAM Clinics \| إدارة العيادات<\/title>/);
   assert.match(html, /<h1>RAM Clinics<\/h1>/);
-  assert.match(html, /تسجيل الدخول إلى RAM Clinics/);
+  assert.match(html, /تسجيل الدخول إلى RAM CLINICS/);
   assert.match(html, /حساب المدير أو الموظف المفعّل/);
   assert.doesNotMatch(html, /RAM Care|رام كير/);
-  assert.equal(manifest.name, "RAM Clinics | إدارة العيادات");
-  assert.equal(manifest.short_name, "RAM Clinics");
+  assert.equal(manifest.name, "RAM CLINICS | إدارة العيادات");
+  assert.equal(manifest.short_name, "RAM CLINICS");
 });
 
-test("the embedded RAM Clinics browser module parses as JavaScript", () => {
+test("the embedded RAM CLINICS browser module parses as JavaScript", () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const match = html.match(/<script type="module">([\s\S]*?)<\/script>/);
   assert.ok(match, "index.html must contain its main module script");
