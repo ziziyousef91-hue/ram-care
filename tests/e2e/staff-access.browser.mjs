@@ -45,9 +45,9 @@ function buildEmulatorHtml(adminUid = "1Z9LchbFtFhu26Xh452rG0419Ox1") {
     if (!html.includes(before)) throw new Error("Test-only emulator injection point was not found: " + before);
     html = html.replace(before, after);
   }
-  const adminUidLine = 'const ADMIN_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1"; // حساب المدير المؤقت المصرّح به';
-  if (!html.includes(adminUidLine)) throw new Error("Test-only admin UID injection point was not found.");
-  html = html.replace(adminUidLine, 'const ADMIN_UID = "' + adminUid + '"; // isolated test admin UID');
+  const adminUidPattern = /^\s*const ADMIN_UID = "[^"]+";[^\n]*$/m;
+  if (!adminUidPattern.test(html)) throw new Error("Test-only admin UID injection point was not found.");
+  html = html.replace(adminUidPattern, '    const ADMIN_UID = "' + adminUid + '"; // isolated test admin UID');
   return html;
 }
 
