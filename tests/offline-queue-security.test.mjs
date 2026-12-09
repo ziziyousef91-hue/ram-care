@@ -7,6 +7,7 @@ import {
   parsePendingQueue,
   serializePendingQueue,
   validateRecordPayload,
+  prepareBackupImport,
 } from "../offline-queue-security.js";
 
 const ADMIN_UID = "admin-test-uid";
@@ -184,4 +185,61 @@ test("missing queues are distinct from corrupted queues", () => {
   assert.deepEqual(parsePendingQueue("{broken", ADMIN_UID), {
     ok: false, kind: "invalid", reason: "invalid-json"
   });
+});
+
+
+test("backup import preflight validates every record before returning any operations", () => {
+  const patient = patientRecord("import-patient-1");
+  const booking = bookingRecord("import-booking-1");
+  const prepared = prepareBackupImport({
+    patients: [patient],
+    bookings: [booking],
+    sessions: [],
+    subs: [],
+    inventory: [],
+  }, ADMIN_UID, TIME);
+
+  assert.deepEqual(prepared.imported.patients, [patient]);
+  assert.deepEqual(prepared.imported.bookings, [booking]);
+  assert.equal(prepared.operations.length, 2);
+  assert.ok(prepared.operations.every(operation => operation.uid === ADMIN_UID
+    && operation.op === "upsert" && operation.queuedAt === TIME));
+  assert.equal(prepared.operations[0].type, "patients");
+  assert.equal(prepared.operations[1].type, "bookings");
+  // The helper is pure: preflight leaves the supplied backup untouched.
+  assert.deepEqual(patient, patientRecord("import-patient-1"));
+});
+
+test("backup import rejects unknown collections, invalid collection values, duplicates, and bad schemas", () => {
+  const valid = patientRecord("import-patient-valid");
+  assert.throws(
+    () => prepareBackupImport({ patients: [valid], patientMedical: [] }, ADMIN_UID, TIME),
+    /unknown collections/
+  );
+  assert.throws(
+    () => prepareBackupImport({ patients: valid }, ADMIN_UID, TIME),
+    /not an array/
+  );
+  assert.throws(
+    () => prepareBackupImport({ patients: [valid, { ...valid }] }, ADMIN_UID, TIME),
+    /duplicate IDs/
+  );
+  assert.throws(
+    () => prepareBackupImport({
+      patients: [patientRecord("import-patient-bad", { unexpectedMedicalField: "must not be dropped" })]
+    }, ADMIN_UID, TIME),
+    /strict schema/
+  );
+  assert.throws(
+    () => prepareBackupImport({ patients: [{ ...valid, phone: 123 }] }, ADMIN_UID, TIME),
+    /strict schema/
+  );
+  assert.throws(
+    () => prepareBackupImport({}, ADMIN_UID, TIME),
+    /no recognized collections/
+  );
+  assert.throws(
+    () => prepareBackupImport({ patients: [valid] }, "", TIME),
+    /owner UID/
+  );
 });
