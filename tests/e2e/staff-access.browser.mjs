@@ -42,7 +42,7 @@ function buildEmulatorHtml() {
   return html;
 }
 
-async function decodeFirestoreValue(value) {
+function decodeFirestoreValue(value) {
   if (!value || typeof value !== "object") return value;
   if (Object.hasOwn(value, "stringValue")) return value.stringValue;
   if (Object.hasOwn(value, "booleanValue")) return value.booleanValue;
