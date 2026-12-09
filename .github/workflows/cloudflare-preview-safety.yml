@@ -22,3 +22,5 @@ jobs:
           node-version: '24'
       - name: Validate isolated preview assets and config
         run: node --test tests/cloudflare-preview-smoke.test.mjs
+      - name: Validate Wrangler static-asset bundle without deployment
+        run: npx --yes wrangler@4.172.1 deploy --dry-run --config wrangler.jsonc
