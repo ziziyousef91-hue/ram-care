@@ -53,8 +53,18 @@ test("staff role handling validates profiles and uses the separated data model",
   assert.match(module, /ram_care_patient_contacts/);
   assert.match(module, /ram_care_patient_medical/);
   assert.match(module, /ram_care_patient_treatment/);
+  assert.match(module, /updatedBy:\s*activeUserUid/);
   assert.match(module, /enqueueOperationsBatch\(queued\)/);
   assert.match(module, /const mergedById = new Map\(state\[key\]/);
   assert.match(module, /!pendingOperations\.length && !queueRestoreBlocked/);
   assert.match(module, /النسخة الاحتياطية تحتوي على بيانات مرضى طبية وشخصية ومالية/);
+});
+
+
+test("proposed clinical Firestore rules bind write audit fields to the authenticated staff UID", () => {
+  const rules = readFileSync(new URL("../firestore.roles-proposed.rules", import.meta.url), "utf8");
+  const medical = rules.match(/function validMedicalRecord\(\) \{([\s\S]*?)\n    \}/)?.[1] || "";
+  const treatment = rules.match(/function validTreatmentRecord\(\) \{([\s\S]*?)\n    \}/)?.[1] || "";
+  assert.match(medical, /request\.resource\.data\.updatedBy == request\.auth\.uid/);
+  assert.match(treatment, /request\.resource\.data\.updatedBy == request\.auth\.uid/);
 });
