@@ -106,6 +106,28 @@ function validNonNegativeAmount(value) {
   return Number.isFinite(amount) && amount >= 0;
 }
 
+const BOOKING_STRING_LIMITS = {
+  name: 150,
+  phone: 30,
+  branch: 120,
+  visitType: 80,
+  date: 30,
+  time: 30,
+  status: 80,
+  updatedAt: 100,
+};
+
+function invalidLegacyBookingFields(booking) {
+  const invalid = [];
+  for (const [key, maxLength] of Object.entries(BOOKING_STRING_LIMITS)) {
+    if (!Object.hasOwn(booking, key) || booking[key] == null) continue;
+    if (typeof booking[key] !== "string" || booking[key].length > maxLength) invalid.push(key);
+  }
+  if (Object.hasOwn(booking, "arrived") && booking.arrived != null
+      && typeof booking.arrived !== "boolean") invalid.push("arrived");
+  return [...new Set(invalid)];
+}
+
 function normalizedPhoneForReview(value) {
   let digits = asText(value).replace(/\D/g, "");
   if (digits.startsWith("20") && digits.length === 12) digits = "0" + digits.slice(2);
@@ -192,6 +214,7 @@ export function splitPatientBackup(backup) {
       invalidBookingIds: [],
       blockedBookingRecords: [],
       invalidBookings: [],
+      invalidBookingFields: [],
       unknownBookingFields: [],
       contactCount: 0,
       medicalCount: 0,
@@ -255,6 +278,13 @@ export function splitPatientBackup(backup) {
     if (unexpected.length) {
       result.report.unknownBookingFields.push({ recordIndex, id, fields: unexpected });
       result.report.blockedBookingRecords.push({ recordIndex, id, reason: "unknown-fields-require-review" });
+      return;
+    }
+
+    const invalidFieldTypes = invalidLegacyBookingFields(booking);
+    if (invalidFieldTypes.length) {
+      result.report.invalidBookingFields.push({ recordIndex, id, fields: invalidFieldTypes });
+      result.report.blockedBookingRecords.push({ recordIndex, id, reason: "invalid-known-field-values" });
       return;
     }
 

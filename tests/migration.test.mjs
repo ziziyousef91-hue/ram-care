@@ -204,6 +204,28 @@ test("normalizes safe booking previews without retaining the legacy id field in 
   assert.equal(result.report.acceptedBookingCount, 1);
 });
 
+test("blocks wrong-typed legacy booking fields instead of coercing them to strings", () => {
+  const result = splitPatientBackup({
+    patients: [],
+    bookings: [
+      { id: "object-name", name: { given: "Synthetic" }, phone: "01000000701", branch: "Main", visitType: "exam", date: "2026-12-09", time: "10:00", status: "مؤكد", arrived: false, updatedAt: "2026-12-08T10:00:00.000Z" },
+      { id: "numeric-phone", name: "Synthetic", phone: 10000000702, branch: "Main", visitType: "exam", date: "2026-12-09", time: "10:30", status: "مؤكد", arrived: false, updatedAt: "2026-12-08T10:00:00.000Z" },
+      { id: "string-arrived", name: "Synthetic", phone: "01000000703", branch: "Main", visitType: "exam", date: "2026-12-09", time: "11:00", status: "مؤكد", arrived: "false", updatedAt: "2026-12-08T10:00:00.000Z" },
+      { id: "clean-booking", name: "Synthetic", phone: "01000000704", branch: "Main", visitType: "exam", date: "2026-12-09", time: "11:30", status: "مؤكد", arrived: false, updatedAt: "2026-12-08T10:00:00.000Z" },
+    ],
+  });
+
+  assert.deepEqual(result.bookings.map(item => item.id), ["clean-booking"]);
+  assert.deepEqual(result.report.invalidBookingFields.map(item => ({ id: item.id, fields: item.fields })), [
+    { id: "object-name", fields: ["name"] },
+    { id: "numeric-phone", fields: ["phone"] },
+    { id: "string-arrived", fields: ["arrived"] },
+  ]);
+  assert.ok(result.report.blockedBookingRecords
+    .filter(item => item.id !== "clean-booking")
+    .every(item => item.reason === "invalid-known-field-values"));
+});
+
 test("blocks malformed, duplicate-ID and unknown-field bookings instead of guessing", () => {
   const result = splitPatientBackup({
     patients: [],
