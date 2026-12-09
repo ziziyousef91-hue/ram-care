@@ -142,13 +142,13 @@ function startTestServer(html) {
   return server;
 }
 
-async function createAuthUser() {
+async function createAuthUser(userEmail = email, userPassword = password) {
   const response = await fetch(
     AUTH_EMULATOR + "/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-key",
     {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email, password, returnSecureToken: true }),
+      body: JSON.stringify({ email: userEmail, password: userPassword, returnSecureToken: true }),
     }
   );
   const data = await response.json().catch(() => ({}));
@@ -162,6 +162,7 @@ async function run() {
   let testEnv;
   let browser;
   let server;
+  let secondPage;
   try {
     testEnv = await initializeTestEnvironment({
       projectId: PROJECT_ID,
@@ -482,10 +483,161 @@ async function run() {
     );
     assert.equal(cacheAfterReadinessWithdrawal, null,
       "withdrawing data readiness must remove the account's sensitive record cache");
+
+    // Restore only synthetic test readiness so the remaining adversarial checks
+    // can run against the local emulators; this never touches production Firebase.
+    await testEnv.withSecurityRulesDisabled(async (contextWithoutRules) => {
+      await updateDoc(
+        doc(contextWithoutRules.firestore(), "ram_care_security_config", "staffCollectionsV1"),
+        { contactsReady: true, bookingsReady: true, medicalReady: true, treatmentReady: true }
+      );
+    });
+    await page.locator("#ramLoginEmail").fill(email);
+    await page.locator("#ramLoginPassword").fill(password);
+    await page.locator("#ramLoginSubmit").click();
+    await page.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
+    await page.waitForFunction(
+      () => document.querySelector("#patientsList")?.textContent?.includes("E2E Reception Patient"),
+      undefined,
+      { timeout: 20000 }
+    );
+
+    // Prepare a second synthetic staff account and open the same app in a second tab.
+    const secondEmail = "reception-switch@example.test";
+    const secondPassword = "E2e-Second-Test-Password-123!";
+    const secondUid = await createAuthUser(secondEmail, secondPassword);
+    await testEnv.withSecurityRulesDisabled(async (contextWithoutRules) => {
+      const firestore = contextWithoutRules.firestore();
+      await setDoc(doc(firestore, "ram_care_users", secondUid), { role: "reception", active: true });
+      await setDoc(doc(firestore, "ram_care_patient_contacts", "e2e-second-account-contact"), {
+        name: "E2E Second Account Patient",
+        phone: "01000000993",
+      });
+    });
+
+    secondPage = await context.newPage();
+    const secondPageErrors = [];
+    secondPage.on("pageerror", error => secondPageErrors.push(error.message));
+    secondPage.on("dialog", async dialog => {
+      if (dialog.type() === "confirm") await dialog.accept();
+      else await dialog.dismiss();
+    });
+    await secondPage.goto("http://127.0.0.1:" + address.port + "/", { waitUntil: "networkidle" });
+    await secondPage.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
+    await secondPage.waitForFunction(
+      () => document.querySelector("#patientsList")?.textContent?.includes("E2E Reception Patient"),
+      undefined,
+      { timeout: 20000 }
+    );
+
+    // Logging out in one tab must also gate the other tab and clear visible patient data.
+    await secondPage.locator("#ramLogoutBtn").click();
+    await page.locator("#ramLoginGate").waitFor({ state: "visible", timeout: 15000 });
+    await secondPage.locator("#ramLoginGate").waitFor({ state: "visible", timeout: 15000 });
+    assert.ok(!(await page.locator("body").innerText()).includes("E2E Reception Patient"),
+      "cross-tab sign-out must clear previously visible staff patient data");
+
+    // Seed a valid UID-1 queue after sign-out. UID-2 must not replay or even adopt it.
+    const crossAccountQueue = JSON.stringify({
+      schemaVersion: 1,
+      ownerUid: uid,
+      operations: [{
+        schemaVersion: 1,
+        uid,
+        op: "upsert",
+        type: "contacts",
+        id: "e2e-cross-account-queue",
+        item: {
+          id: "e2e-cross-account-queue",
+          name: "E2E Must Not Replay Across Accounts",
+          phone: "01000000994",
+        },
+        queuedAt: new Date().toISOString(),
+      }],
+    });
+    await page.evaluate(({ ownerUid, raw }) => {
+      localStorage.setItem(
+        "ram_care_v3_" + encodeURIComponent(ownerUid) + "_pending_operations",
+        raw
+      );
+    }, { ownerUid: uid, raw: crossAccountQueue });
+
+    await secondPage.locator("#ramLoginEmail").fill(secondEmail);
+    await secondPage.locator("#ramLoginPassword").fill(secondPassword);
+    await secondPage.locator("#ramLoginSubmit").click();
+    await secondPage.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
+    await page.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
+    await secondPage.waitForFunction(
+      () => document.querySelector("#patientsList")?.textContent?.includes("E2E Second Account Patient"),
+      undefined,
+      { timeout: 20000 }
+    );
+    const retainedOldAccountQueue = await page.evaluate(
+      ownerUid => localStorage.getItem("ram_care_v3_" + encodeURIComponent(ownerUid) + "_pending_operations"),
+      uid
+    );
+    assert.equal(retainedOldAccountQueue, crossAccountQueue,
+      "switching to a different UID must not overwrite the former account's pending queue");
+    const crossAccountWrite = await fetchEmulatorDocument("ram_care_patient_contacts", "e2e-cross-account-queue");
+    assert.equal(crossAccountWrite.exists, false,
+      "a queued operation owned by another UID must not replay under the new account");
+    assert.ok(!(await secondPage.locator("#patientsList").innerText()).includes("E2E Must Not Replay Across Accounts"),
+      "the new account must not render a queued item from the previous account");
+
+    // A tampered operation is rejected, retained for review, and never sent to Firestore.
+    await secondPage.locator("#ramLogoutBtn").click();
+    await page.locator("#ramLoginGate").waitFor({ state: "visible", timeout: 15000 });
+    await secondPage.locator("#ramLoginGate").waitFor({ state: "visible", timeout: 15000 });
+    const tamperedQueue = JSON.stringify({
+      schemaVersion: 1,
+      ownerUid: secondUid,
+      operations: [{
+        schemaVersion: 1,
+        uid: secondUid,
+        op: "upsert",
+        type: "contacts",
+        id: "e2e-tampered-queue",
+        item: {
+          id: "e2e-tampered-queue",
+          name: "E2E Tampered Queue Must Never Sync",
+          phone: "01000000995",
+          secretUnexpectedField: "reject-me",
+        },
+        queuedAt: new Date().toISOString(),
+      }],
+    });
+    await page.evaluate(({ ownerUid, raw }) => {
+      localStorage.setItem(
+        "ram_care_v3_" + encodeURIComponent(ownerUid) + "_pending_operations",
+        raw
+      );
+    }, { ownerUid: secondUid, raw: tamperedQueue });
+
+    await secondPage.locator("#ramLoginEmail").fill(secondEmail);
+    await secondPage.locator("#ramLoginPassword").fill(secondPassword);
+    await secondPage.locator("#ramLoginSubmit").click();
+    await secondPage.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
+    await secondPage.waitForFunction(
+      () => document.querySelector("#syncStatus")?.textContent?.includes("قائمة الأوفلاين تحتوي عمليات غير معتمدة"),
+      undefined,
+      { timeout: 15000 }
+    );
+    const retainedTamperedQueue = await page.evaluate(
+      ownerUid => localStorage.getItem("ram_care_v3_" + encodeURIComponent(ownerUid) + "_pending_operations"),
+      secondUid
+    );
+    assert.equal(retainedTamperedQueue, tamperedQueue,
+      "tampered queue bytes must remain intact for manual recovery rather than being silently erased");
+    const tamperedWrite = await fetchEmulatorDocument("ram_care_patient_contacts", "e2e-tampered-queue");
+    assert.equal(tamperedWrite.exists, false, "tampered queue operation must never be sent to Firestore");
+    assert.ok(!(await secondPage.locator("body").innerText()).includes("E2E Tampered Queue Must Never Sync"),
+      "tampered queue record must not appear in the authorized UI");
+    assert.deepEqual(secondPageErrors, [], "second browser tab should not raise uncaught JavaScript errors");
     assert.deepEqual(pageErrors, [], "browser should not raise uncaught JavaScript errors");
 
-    console.log("Browser E2E passed: reception login, clinical-data concealment, offline contact create/reconnect, offline booking delete/reconnect, profile revocation, readiness-gate withdrawal, cache clearing, and sign-out.");
+    console.log("Browser E2E passed: reception login, clinical-data concealment, offline contact create/reconnect, offline booking delete/reconnect, profile revocation, readiness-gate withdrawal, cache clearing, cross-tab sign-out, account-switch queue isolation, and tampered-queue rejection.");
   } finally {
+    try { await secondPage?.close(); } catch (error) {}
     try { await browser?.close(); } catch (error) {}
     try { await testEnv?.cleanup(); } catch (error) {}
     if (server?.listening) {
