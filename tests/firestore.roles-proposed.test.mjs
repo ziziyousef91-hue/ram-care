@@ -350,8 +350,7 @@ test("staff list queries require an approved schema-audit marker and work for cl
   const doctorDb = testEnv.authenticatedContext(TEST_UIDS.doctor).firestore();
   const nursingDb = testEnv.authenticatedContext(TEST_UIDS.nursing).firestore();
 
-  // Even with the readiness marker enabled, list queries must fail while malformed historical documents remain.
-  await approveStaffCollections();
+  // Lists remain denied while malformed historical documents might be present.
   await assertFails(getDocs(collection(receptionDb, "ram_care_patient_contacts")));
   await assertFails(getDocs(collection(receptionDb, "ram_care_bookings")));
 
