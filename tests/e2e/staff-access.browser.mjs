@@ -618,7 +618,7 @@ async function run() {
     await secondPage.locator("#ramLoginSubmit").click();
     await secondPage.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
     await secondPage.waitForFunction(
-      () => document.querySelector("#syncStatus")?.textContent?.includes("قائمة الأوفلاين تحتوي عمليات غير معتمدة"),
+      () => document.querySelector("#syncStatus")?.textContent?.includes("المزامنة متوقفة لحماية قائمة تعديلات محلية غير معتمدة"),
       undefined,
       { timeout: 15000 }
     );
