@@ -407,3 +407,39 @@ test("deactivating a staff profile blocks subsequent contact reads and writes", 
     name: "Blocked Synthetic Patient", phone: "01000000999",
   }));
 });
+
+test("finance, sessions, subscriptions, and inventory remain manager-only", async () => {
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID).firestore();
+  const receptionDb = testEnv.authenticatedContext(TEST_UIDS.reception).firestore();
+  const doctorDb = testEnv.authenticatedContext(TEST_UIDS.doctor).firestore();
+  const nursingDb = testEnv.authenticatedContext(TEST_UIDS.nursing).firestore();
+  const internDb = testEnv.authenticatedContext(TEST_UIDS.intern).firestore();
+
+  // All fixtures are synthetic. These collections stay closed to staff until
+  // dedicated schemas, workflows, and role policies have been reviewed.
+  const protectedFixtures = [
+    ["ram_care_patient_finance", "finance-test", {
+      examFee: 100, medsCost: 50, payments: [{ amount: 25, date: "2099-01-01" }], balance: 125,
+    }],
+    ["ram_care_sessions", "session-test", {
+      patientName: "Synthetic Patient", price: 100, status: "scheduled",
+    }],
+    ["ram_care_subscriptions", "subscription-test", {
+      patientName: "Synthetic Patient", total: 1000, paid: 250, remaining: 750,
+    }],
+    ["ram_care_inventory", "inventory-test", {
+      name: "Synthetic item", qty: 3, price: 10,
+    }],
+  ];
+
+  for (const [collectionName, recordId, payload] of protectedFixtures) {
+    const adminRef = doc(adminDb, collectionName, recordId);
+    await assertSucceeds(setDoc(adminRef, payload));
+    await assertSucceeds(getDoc(adminRef));
+    for (const staffDb of [receptionDb, doctorDb, nursingDb, internDb]) {
+      await assertFails(getDoc(doc(staffDb, collectionName, recordId)));
+      await assertFails(setDoc(doc(staffDb, collectionName, "unauthorized-" + recordId), payload));
+      await assertFails(getDocs(collection(staffDb, collectionName)));
+    }
+  }
+});
