@@ -1,0 +1,81 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  PATIENT_COLLECTIONS,
+  splitPatientRecord,
+  composePatientRecord,
+  validatePatientPart
+} from "../patient-data-model.js";
+
+test("splits all existing patient form fields into purpose-specific documents", () => {
+  const source = {
+    id: "pat_123",
+    name: "مريض تجريبي",
+    phone: "01000000000",
+    address: "عنوان",
+    age: "35",
+    job: "موظف",
+    branch: "الفرع الرئيسي",
+    type: "تغذية علاجية",
+    doctor: "د. رامز يسري",
+    stage: "موجّه للطبيب للكشف",
+    history: "تاريخ مرضي",
+    diagnosis: "تشخيص",
+    medsCost: 25,
+    examFee: 100,
+    treatment: "خطة علاج",
+    sessionsPlan: "8 جلسات",
+    receptionNotes: "ملاحظة",
+    updatedAt: "2026-12-09T10:00:00.000Z"
+  };
+  const split = splitPatientRecord(source);
+  assert.equal(split.id, "pat_123");
+  assert.deepEqual(split.collections, PATIENT_COLLECTIONS);
+  assert.deepEqual(split.documents.contacts, { name: "مريض تجريبي", phone: "01000000000", updatedAt: source.updatedAt });
+  assert.equal(split.documents.admin.address, "عنوان");
+  assert.equal(split.documents.medical.diagnosis, "تشخيص");
+  assert.equal(split.documents.treatment.treatmentPlan, "خطة علاج");
+  assert.equal(split.documents.finance.examFee, 100);
+  assert.equal(split.documents.receptionNotes.notes, "ملاحظة");
+  for (const payload of Object.values(split.documents)) {
+    assert.equal(Object.hasOwn(payload, "id"), false);
+  }
+});
+
+test("round-trips separated documents into the UI view model", () => {
+  const source = {
+    id: "pat_456", name: "سارة", phone: "011",
+    address: "المنيا", age: "28", job: "معلمة", branch: "فرع التغذية العلاجية",
+    type: "تخسيس", doctor: "دكتور", stage: "تم الكشف",
+    history: "حساسية", diagnosis: "تشخيص", examFee: 80, medsCost: 20,
+    treatment: "خطة", sessionsPlan: "4", receptionNotes: "اتصال"
+  };
+  const split = splitPatientRecord(source);
+  const composed = composePatientRecord(split.id, split.documents);
+  assert.deepEqual(composed, source);
+});
+
+test("rejects unknown fields instead of silently dropping them", () => {
+  assert.throws(() => splitPatientRecord({ id: "pat_1", name: "مريض", phone: "010", diagnosis: "secret", leakedField: true }), /unsupported fields/);
+  assert.throws(() => composePatientRecord("pat_1", { contacts: { name: "مريض", phone: "010", diagnosis: "secret" } }), /unsupported fields/);
+});
+
+test("rejects invalid IDs and unknown groups", () => {
+  assert.throws(() => splitPatientRecord({ id: "bad/id", name: "م", phone: "1" }), /Firestore-safe/);
+  assert.throws(() => validatePatientPart("unknown", {}), /Unknown patient data group/);
+});
+
+test("clinical, finance, and admin-only fields remain in separate groups", () => {
+  const split = splitPatientRecord({
+    id: "pat_789", name: "مريض", phone: "010",
+    address: "عنوان", diagnosis: "تشخيص", examFee: 100,
+    treatment: "خطة", receptionNotes: "ملاحظة"
+  });
+  assert.deepEqual(Object.keys(split.documents.contacts).sort(), ["name", "phone"]);
+  assert.equal("diagnosis" in split.documents.contacts, false);
+  assert.equal("examFee" in split.documents.contacts, false);
+  assert.equal("address" in split.documents.contacts, false);
+  assert.equal("diagnosis" in split.documents.medical, true);
+  assert.equal("examFee" in split.documents.finance, true);
+  assert.equal("address" in split.documents.admin, true);
+});
