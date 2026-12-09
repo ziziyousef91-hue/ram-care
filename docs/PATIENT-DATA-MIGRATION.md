@@ -126,3 +126,9 @@ The reported Rules Playground `DENIED` results are simulations, not live cloud r
 
 This runbook is preparation only. The separate Firebase cloud rehearsal remains **not run**. Local emulator success does not prove cloud-project behavior, and Rules Playground simulations are not substitutes for requests made by the role-specific test identities. Production rules, deployments, and patient/payment data remain untouched.
 
+
+## Latest isolated regression verification — 2026-12-09 (19:34 +0200)
+
+GitHub Actions run [48362483076](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48362483076) completed successfully on the experimental branch. The job passed both the Firestore rules tests against the **local emulator** and the staff browser end-to-end checks against **local emulators**. This verifies the current isolated test suite only; it is not a live request to `ram-care-security-test`, not a cloud migration rehearsal, and not production validation.
+
+No Firebase rules were published or changed during this verification. The deny-all baseline in `ram-care-security-test` remains a reported operator-observed state; the separate cloud rehearsal remains blocked pending explicit approval to change test-project rules and a reviewed test-only seed utility. Production project `ram-care-clinic-7496f`, live patient/payment data, and deployments remain out of scope.
