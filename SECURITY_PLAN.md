@@ -60,3 +60,9 @@ The project owner reports that the fixed UID in the browser file belongs to thei
 **Release blocker:** do not assume the account can pass both mechanisms. Before any rollout, choose one consistent authorization design and test it in the isolated test project with synthetic accounts. If using the custom claim, issue it only through a trusted Admin SDK/server-side process after verifying the intended account, then verify the claim without sharing ID tokens or credentials. Do not grant admin based solely on a client-editable Firestore profile or the doctor/reception role.
 
 No UID or custom claim was changed by this review. No Firebase rules were published, no cloud data was changed, and no production deployment or merge was performed.
+
+## Latest admin-claim test verification — 2026-12-09
+
+The review branch head `84535dd9b8cc8b57ea1d5d6bc5ea369389116257` passed GitHub Actions push run [48378279781](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48378279781). The run completed successfully through both the Firestore rules tests in the local emulator and the isolated Chromium staff browser end-to-end checks. The admin-claim test now seeds a synthetic document in the correct `ram_care_patient_admin` collection and verifies that a matching UID alone is denied, a synthetic context with the trusted `admin: true` claim is allowed, and a doctor context without that claim is denied.
+
+This remains local-emulator evidence only. It does not verify any real user's custom claim in Firebase Authentication or Firestore access in the separate `ram-care-security-test` cloud project. No production rules were published, no live data was changed, and no merge or deployment was performed.
