@@ -206,6 +206,22 @@ test("synthetic split payloads reconcile in the Firestore emulator and retain ro
     await assertFails(getDoc(doc(db, "ram_care_patient_treatment", "synthetic-patient-a")));
   }
 
+  // Collection queries must enforce the same role boundaries as direct document reads.
+  await assertFails(getDocs(collection(receptionDb, "ram_care_patient_medical")));
+  await assertFails(getDocs(collection(receptionDb, "ram_care_patient_treatment")));
+  await assertFails(getDocs(collection(receptionDb, "ram_care_patient_finance")));
+  await assertFails(getDocs(collection(nursingDb, "ram_care_patient_medical")));
+  await assertFails(getDocs(collection(nursingDb, "ram_care_patient_finance")));
+  await assertFails(getDocs(collection(internDb, "ram_care_patient_contacts")));
+  await assertFails(getDocs(collection(internDb, "ram_care_bookings")));
+
+  for (const db of [inactiveReceptionDb, malformedProfileDb, wrongRoleDb]) {
+    await assertFails(getDocs(collection(db, "ram_care_patient_contacts")));
+    await assertFails(getDocs(collection(db, "ram_care_bookings")));
+    await assertFails(getDocs(collection(db, "ram_care_patient_medical")));
+    await assertFails(getDocs(collection(db, "ram_care_patient_treatment")));
+  }
+
   // The finance output is intentionally admin-only under the conservative fallback rule.
   await assertSucceeds(getDoc(doc(adminDb, "ram_care_patient_finance", "synthetic-patient-a")));
   await assertSucceeds(getDoc(doc(adminDb, "ram_care_patient_reception_notes", "synthetic-patient-a")));
