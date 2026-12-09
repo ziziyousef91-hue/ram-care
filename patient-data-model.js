@@ -73,6 +73,47 @@ function normalizePatientId(id) {
   return id;
 }
 
+/** Validate payment ledger entries before they can enter any model payload. */
+function validatePaymentEntries(payments) {
+  const seenIds = new Set();
+  let totalPaid = 0;
+  const allowedPaymentFields = new Set([
+    "id", "amount", "date", "method", "reference", "note", "createdAt", "createdBy"
+  ]);
+
+  for (let index = 0; index < payments.length; index += 1) {
+    const payment = payments[index];
+    assertObject(payment, "Patient finance payment at index " + index);
+    validateKnownFields(payment, allowedPaymentFields, "Patient finance payment at index " + index);
+
+    if (typeof payment.amount !== "number" || !Number.isFinite(payment.amount) || payment.amount < 0) {
+      throw new TypeError("Patient finance payment amount must be a finite non-negative number.");
+    }
+    if (typeof payment.date !== "string" || !payment.date.trim() || payment.date.length > 30) {
+      throw new TypeError("Patient finance payment date must be a non-empty string up to 30 characters.");
+    }
+    if (typeof payment.method !== "string" || !payment.method.trim() || payment.method.length > 50) {
+      throw new TypeError("Patient finance payment method must be a non-empty string up to 50 characters.");
+    }
+    if (Object.hasOwn(payment, "id")) {
+      if (typeof payment.id !== "string" || !payment.id.trim() || payment.id.length > 160) {
+        throw new TypeError("Patient finance payment ID must be a non-empty string up to 160 characters.");
+      }
+      if (seenIds.has(payment.id)) {
+        throw new TypeError("Patient finance contains duplicate payment ID: " + payment.id);
+      }
+      seenIds.add(payment.id);
+    }
+
+    totalPaid += payment.amount;
+    if (!Number.isFinite(totalPaid)) {
+      throw new TypeError("Patient finance total payments must remain finite.");
+    }
+  }
+
+  return totalPaid;
+}
+
 /**
  * Split a legacy-shaped form/view object into purpose-specific document payloads.
  * The returned payloads exclude document IDs; use the same stable patient ID
@@ -172,6 +213,9 @@ export function validatePatientPart(group, record) {
     if (Object.hasOwn(record, "payments") && !Array.isArray(record.payments)) {
       throw new TypeError("Patient finance payments must be an array.");
     }
+    if (Object.hasOwn(record, "payments")) {
+      validatePaymentEntries(record.payments);
+    }
   }
 
   return true;
@@ -186,36 +230,7 @@ export function summarizePatientFinance(record) {
   const examFee = record.examFee ?? 0;
   const medsCost = record.medsCost ?? 0;
   const payments = record.payments ?? [];
-  const seenIds = new Set();
-  let totalPaid = 0;
-
-  for (let index = 0; index < payments.length; index += 1) {
-    const payment = payments[index];
-    assertObject(payment, "Patient finance payment at index " + index);
-    const allowedPaymentFields = new Set([
-      "id", "amount", "date", "method", "reference", "note", "createdAt", "createdBy"
-    ]);
-    validateKnownFields(payment, allowedPaymentFields, "Patient finance payment at index " + index);
-    if (typeof payment.amount !== "number" || !Number.isFinite(payment.amount) || payment.amount < 0) {
-      throw new TypeError("Patient finance payment amount must be a finite non-negative number.");
-    }
-    if (typeof payment.date !== "string" || !payment.date.trim() || payment.date.length > 30) {
-      throw new TypeError("Patient finance payment date must be a non-empty string up to 30 characters.");
-    }
-    if (typeof payment.method !== "string" || !payment.method.trim() || payment.method.length > 50) {
-      throw new TypeError("Patient finance payment method must be a non-empty string up to 50 characters.");
-    }
-    if (Object.hasOwn(payment, "id")) {
-      if (typeof payment.id !== "string" || !payment.id.trim() || payment.id.length > 160) {
-        throw new TypeError("Patient finance payment ID must be a non-empty string up to 160 characters.");
-      }
-      if (seenIds.has(payment.id)) {
-        throw new TypeError("Patient finance contains duplicate payment ID: " + payment.id);
-      }
-      seenIds.add(payment.id);
-    }
-    totalPaid += payment.amount;
-  }
+  const totalPaid = validatePaymentEntries(payments);
 
   const roundMoney = value => Math.round((value + Number.EPSILON) * 100) / 100;
   const totalCharges = roundMoney(examFee + medsCost);
