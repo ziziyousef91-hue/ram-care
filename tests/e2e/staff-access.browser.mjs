@@ -25,8 +25,8 @@ function buildEmulatorHtml(adminUid = "1Z9LchbFtFhu26Xh452rG0419Ox1") {
     ['authDomain: "ram-care-clinic-7496f.firebaseapp.com"', 'authDomain: "' + PROJECT_ID + '.firebaseapp.com"'],
     ['projectId: "ram-care-clinic-7496f"', 'projectId: "' + PROJECT_ID + '"'],
     [
-      "getFirestore, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot",
-      "getFirestore, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot, connectFirestoreEmulator"
+      "getFirestore, collection, doc, getDoc, getDocFromServer, setDoc, deleteDoc, onSnapshot",
+      "getFirestore, collection, doc, getDoc, getDocFromServer, setDoc, deleteDoc, onSnapshot, connectFirestoreEmulator"
     ],
     [
       "getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut,",
