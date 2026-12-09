@@ -168,8 +168,18 @@ async function run() {
   let server;
   let secondPage;
   let adminContext;
+  const roleContexts = [];
   try {
     const uid = await createAuthUser();
+    const doctorEmail = "doctor-journey@example.test";
+    const doctorPassword = "E2e-Doctor-Password-123!";
+    const doctorUid = await createAuthUser(doctorEmail, doctorPassword);
+    const nursingEmail = "nursing-journey@example.test";
+    const nursingPassword = "E2e-Nursing-Password-123!";
+    const nursingUid = await createAuthUser(nursingEmail, nursingPassword);
+    const internEmail = "intern-journey@example.test";
+    const internPassword = "E2e-Intern-Password-123!";
+    const internUid = await createAuthUser(internEmail, internPassword);
     const backupAdminEmail = "backup-import-admin@example.test";
     const backupAdminPassword = "E2e-Import-Admin-Password-123!";
     const backupAdminUid = await createAuthUser(backupAdminEmail, backupAdminPassword);
@@ -190,6 +200,9 @@ async function run() {
     await testEnv.withSecurityRulesDisabled(async (context) => {
       const firestore = context.firestore();
       await setDoc(doc(firestore, "ram_care_users", uid), { role: "reception", active: true });
+      await setDoc(doc(firestore, "ram_care_users", doctorUid), { role: "doctor", active: true });
+      await setDoc(doc(firestore, "ram_care_users", nursingUid), { role: "nursing", active: true });
+      await setDoc(doc(firestore, "ram_care_users", internUid), { role: "intern", active: true });
       await setDoc(doc(firestore, "ram_care_patient_contacts", PATIENT_ID), {
         name: "E2E Reception Patient",
         phone: "01000000000",
@@ -599,6 +612,95 @@ async function run() {
       { timeout: 10000 }
     );
 
+    // Role journeys use separate browser contexts and synthetic accounts so their
+    // auth/localStorage state cannot cross-contaminate the reception/offline tests.
+    const doctorContext = await browser.newContext({ serviceWorkers: "block" });
+    roleContexts.push(doctorContext);
+    const doctorPage = await doctorContext.newPage();
+    const doctorPageErrors = [];
+    doctorPage.on("pageerror", error => doctorPageErrors.push(error.message));
+    await doctorPage.goto("http://127.0.0.1:" + address.port + "/", { waitUntil: "domcontentloaded" });
+    await doctorPage.locator("#ramLoginEmail").fill(doctorEmail);
+    await doctorPage.locator("#ramLoginPassword").fill(doctorPassword);
+    await doctorPage.locator("#ramLoginSubmit").click();
+    await doctorPage.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
+    await doctorPage.waitForFunction(
+      marker => document.querySelector("#patientsList")?.textContent?.includes(marker),
+      PRIVATE_DIAGNOSIS,
+      { timeout: 20000 }
+    );
+    const doctorText = await doctorPage.locator("body").innerText();
+    assert.ok(doctorText.includes("E2E_PRIVATE_TREATMENT_PLAN"),
+      "doctor should see the synthetic treatment plan");
+    assert.notEqual(
+      await doctorPage.locator("#patDiagnosis").evaluate(element => getComputedStyle(element.closest(".field")).display),
+      "none",
+      "doctor should be able to access the diagnosis editor"
+    );
+    assert.equal(await doctorPage.locator("#patName").isDisabled(), true,
+      "doctor should not edit contact identity fields");
+    assert.equal(await doctorPage.locator("#patPhone").isDisabled(), true,
+      "doctor should not edit contact identity fields");
+    assert.equal(
+      await doctorPage.locator("#patReceptionNotes").evaluate(element => getComputedStyle(element.closest(".field")).display),
+      "none",
+      "doctor should not see free-text reception notes"
+    );
+    assert.deepEqual(doctorPageErrors, [], "doctor browser journey should not raise uncaught JavaScript errors");
+    await doctorContext.close();
+    roleContexts.splice(roleContexts.indexOf(doctorContext), 1);
+
+    const nursingContext = await browser.newContext({ serviceWorkers: "block" });
+    roleContexts.push(nursingContext);
+    const nursingPage = await nursingContext.newPage();
+    const nursingPageErrors = [];
+    nursingPage.on("pageerror", error => nursingPageErrors.push(error.message));
+    await nursingPage.goto("http://127.0.0.1:" + address.port + "/", { waitUntil: "domcontentloaded" });
+    await nursingPage.locator("#ramLoginEmail").fill(nursingEmail);
+    await nursingPage.locator("#ramLoginPassword").fill(nursingPassword);
+    await nursingPage.locator("#ramLoginSubmit").click();
+    await nursingPage.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
+    await nursingPage.waitForFunction(
+      marker => document.querySelector("#patientsList")?.textContent?.includes(marker),
+      "E2E_PRIVATE_TREATMENT_PLAN",
+      { timeout: 20000 }
+    );
+    const nursingText = await nursingPage.locator("body").innerText();
+    assert.ok(nursingText.includes("E2E_PRIVATE_TREATMENT_PLAN"),
+      "nursing should see only the synthetic treatment plan needed for care");
+    assert.ok(!nursingText.includes(PRIVATE_DIAGNOSIS),
+      "nursing must not see the doctor's private diagnosis");
+    assert.ok(!nursingText.includes("E2E_PRIVATE_HISTORY_MUST_NOT_APPEAR"),
+      "nursing must not see the patient's private medical history");
+    assert.equal(await nursingPage.locator("#patientFormPanel").evaluate(element => getComputedStyle(element).display),
+      "none", "nursing should not get the doctor/reception patient-edit form");
+    assert.deepEqual(nursingPageErrors, [], "nursing browser journey should not raise uncaught JavaScript errors");
+    await nursingContext.close();
+    roleContexts.splice(roleContexts.indexOf(nursingContext), 1);
+
+    const internContext = await browser.newContext({ serviceWorkers: "block" });
+    roleContexts.push(internContext);
+    const internPage = await internContext.newPage();
+    const internPageErrors = [];
+    internPage.on("pageerror", error => internPageErrors.push(error.message));
+    await internPage.goto("http://127.0.0.1:" + address.port + "/", { waitUntil: "domcontentloaded" });
+    await internPage.locator("#ramLoginEmail").fill(internEmail);
+    await internPage.locator("#ramLoginPassword").fill(internPassword);
+    await internPage.locator("#ramLoginSubmit").click();
+    await internPage.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
+    const internText = await internPage.locator("body").innerText();
+    assert.ok(!internText.includes("E2E Reception Patient"),
+      "intern must not see patient contact records while their access policy is still unapproved");
+    assert.ok(!internText.includes(PRIVATE_DIAGNOSIS),
+      "intern must not see diagnosis before an explicit read-only access policy is approved");
+    assert.ok(!internText.includes("E2E_PRIVATE_TREATMENT_PLAN"),
+      "intern must not see treatment data before policy approval");
+    assert.equal(await internPage.locator("#patientFormPanel").evaluate(element => getComputedStyle(element).display),
+      "none", "intern should not get a patient edit form");
+    assert.deepEqual(internPageErrors, [], "intern browser journey should not raise uncaught JavaScript errors");
+    await internContext.close();
+    roleContexts.splice(roleContexts.indexOf(internContext), 1);
+
     // Prepare a second synthetic staff account and open the same app in a second tab.
     const secondEmail = "reception-switch@example.test";
     const secondPassword = "E2e-Second-Test-Password-123!";
@@ -759,9 +861,10 @@ async function run() {
     assert.deepEqual(pageErrors, [], "first browser tab should not raise uncaught JavaScript errors");
     assert.deepEqual(secondPageErrors, [], "second browser tab should not raise uncaught JavaScript errors");
 
-    console.log("Browser E2E passed: strict invalid-import rejection, valid synthetic backup import/sync, reception login, clinical-data concealment, offline contact create/reconnect, offline booking delete/reconnect, profile/readiness revocation, cache clearing, cross-tab sign-out, account-switch queue isolation, and tampered-queue rejection.");
+    console.log("Browser E2E passed: synthetic valid-backup import/sync, reception offline create/delete, doctor clinical access, nursing treatment-only access, intern access denial pending policy, profile/readiness revocation, cross-tab sign-out, account-switch queue isolation, and tampered-queue rejection.");
   } finally {
     try { await secondPage?.close(); } catch (error) {}
+    for (const roleContext of roleContexts) { try { await roleContext.close(); } catch (error) {} }
     try { await adminContext?.close(); } catch (error) {}
     try { await browser?.close(); } catch (error) {}
     try { await testEnv?.cleanup(); } catch (error) {}
