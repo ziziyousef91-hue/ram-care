@@ -239,6 +239,7 @@ test("reception can manage booking-only records but cannot smuggle medical or fi
 });
 
 test("medical and treatment fields reject nested objects on staff writes", async () => {
+  await approveStaffCollections();
   const db = testEnv.authenticatedContext(TEST_UIDS.doctor).firestore();
   await assertFails(setDoc(doc(db, "ram_care_patient_medical", "nested-write"), {
     diagnosis: { hiddenExtra: "must be rejected" },
@@ -305,6 +306,43 @@ test("admin retains access to legacy data and controls staff profiles", async ()
   }));
 });
 
+
+test("withdrawing readiness blocks staff writes to the matching collection", async () => {
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID).firestore();
+  const receptionDb = testEnv.authenticatedContext(TEST_UIDS.reception).firestore();
+  const doctorDb = testEnv.authenticatedContext(TEST_UIDS.doctor).firestore();
+  await approveStaffCollections({ contactsReady: false });
+
+  await assertFails(setDoc(doc(receptionDb, "ram_care_patient_contacts", "blocked-contact"), {
+    name: "Blocked synthetic contact", phone: "01000000901",
+  }));
+  await assertSucceeds(setDoc(doc(receptionDb, "ram_care_bookings", "ready-booking"), {
+    name: "Ready synthetic booking", phone: "01000000902", branch: "test",
+    visitType: "exam", date: "2099-01-05", time: "13:00", status: "مؤكد",
+  }));
+
+  await assertSucceeds(updateDoc(doc(adminDb, "ram_care_security_config", "staffCollectionsV1"), {
+    bookingsReady: false,
+  }));
+  await assertFails(setDoc(doc(receptionDb, "ram_care_bookings", "blocked-booking"), {
+    name: "Blocked synthetic booking", phone: "01000000903", branch: "test",
+    visitType: "exam", date: "2099-01-06", time: "14:00", status: "مؤكد",
+  }));
+
+  await assertSucceeds(updateDoc(doc(adminDb, "ram_care_security_config", "staffCollectionsV1"), {
+    medicalReady: false,
+  }));
+  await assertFails(setDoc(doc(doctorDb, "ram_care_patient_medical", "blocked-medical"), {
+    diagnosis: "synthetic blocked diagnosis", updatedBy: TEST_UIDS.doctor,
+  }));
+
+  await assertSucceeds(updateDoc(doc(adminDb, "ram_care_security_config", "staffCollectionsV1"), {
+    treatmentReady: false,
+  }));
+  await assertFails(setDoc(doc(doctorDb, "ram_care_patient_treatment", "blocked-treatment"), {
+    treatmentPlan: "synthetic blocked treatment", updatedBy: TEST_UIDS.doctor,
+  }));
+});
 
 test("staff list queries require an approved schema-audit marker and work for clean collections", async () => {
   const adminDb = testEnv.authenticatedContext(ADMIN_UID).firestore();
