@@ -72,9 +72,9 @@ test("proposed clinical Firestore rules bind write audit fields to the authentic
 
 test("staff browser sessions subscribe to their profile and clear records when access is revoked", () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(html, /function startStaffProfileListener\\(uid, role, generation\\)/);
-  assert.match(html, /onSnapshot\\(\\s*doc\\(db, "ram_care_users", uid\\)/);
-  assert.match(html, /profile\\.active !== true \\|\\| profile\\.role !== role/);
-  assert.match(html, /error\\?\\.code === "permission-denied"/);
-  assert.match(html, /clearSensitiveLocalData\\(uid, false\\)/);
+  assert.match(html, /function startStaffProfileListener\(uid, role, generation\)/);
+  assert.match(html, /onSnapshot\(\s*doc\(db, "ram_care_users", uid\)/);
+  assert.match(html, /profile\.active !== true \|\| profile\.role !== role/);
+  assert.match(html, /error\?\.code === "permission-denied"/);
+  assert.match(html, /clearSensitiveLocalData\(uid, false\)/);
 });
