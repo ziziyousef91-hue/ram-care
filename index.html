@@ -1737,6 +1737,19 @@
       }
 
       try {
+        // Broadcast an account-scoped sign-out so other same-origin tabs clear their
+        // rendered data even if Firebase Auth's cross-tab persistence event is delayed.
+        if (uidToClear) {
+          try {
+            localStorage.setItem("ram_care_v3_cross_tab_signout", JSON.stringify({
+              uid: uidToClear,
+              at: Date.now(),
+              nonce: Math.random().toString(36).slice(2)
+            }));
+          } catch (storageError) {
+            console.warn("تعذر إرسال إشارة تسجيل الخروج للتبويبات الأخرى:", storageError);
+          }
+        }
         await signOut(auth);
         clearSensitiveLocalData(uidToClear, !preserveQueueOnLogout);
         loginMessage.textContent = "تم تسجيل الخروج. سجّلي الدخول للمتابعة.";
@@ -1827,6 +1840,28 @@
         try { await signOut(auth); } catch (signOutError) { console.error("Sign-out after invalid profile failed:", signOutError); }
       }
     });
+    // Firebase Auth usually synchronizes local persistence between tabs, but
+    // explicitly broadcast sign-out as a fail-closed fallback. A receiving tab clears
+    // visible state/caches and signs out only the same UID; the pending queue is kept.
+    window.addEventListener("storage", event => {
+      if (event.key !== "ram_care_v3_cross_tab_signout" || !event.newValue) return;
+      let signal;
+      try { signal = JSON.parse(event.newValue); } catch (error) { return; }
+      const signOutUid = signal && typeof signal.uid === "string" ? signal.uid : "";
+      if (!signOutUid || activeUserUid !== signOutUid
+          || !auth.currentUser || auth.currentUser.uid !== signOutUid) return;
+      const notice = "تم تسجيل خروج هذا الحساب من تبويب آخر. تم إخفاء بياناته المحلية مع الاحتفاظ بأي تعديلات أوفلاين للمراجعة.";
+      pendingAuthNotice = notice;
+      clearSensitiveLocalData(signOutUid, false);
+      loginGate.style.display = "flex";
+      logoutBtn.hidden = true;
+      loginMessage.textContent = notice;
+      setStatus(notice);
+      void signOut(auth).catch(error => {
+        console.error("Cross-tab sign-out failed:", error);
+      });
+    });
+
     window.addEventListener("online", () => { setStatus("عاد الاتصال — جاري استئناف المزامنة"); void flushPendingOperations(); });
     window.addEventListener("offline", () => setStatus("أوفلاين — التعديلات الجديدة ستُحفظ محليًا"));
     if (!navigator.onLine) setStatus("أوفلاين — التعديلات الجديدة ستُحفظ محليًا");
