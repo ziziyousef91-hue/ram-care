@@ -55,3 +55,12 @@ The added `tests/migration-emulator.test.mjs` runs a synthetic legacy backup thr
 - The review branch's doctor, nursing and intern UI journeys plus role rules have passed local-emulator and Chromium checks. They have not yet been validated against a migrated synthetic dataset in the separate `ram-care-security-test` Firebase project; this remains a release blocker.
 - The admin workflow still uses combined legacy patient records.
 - Operational notes and finance have no staff-enabled path. Do not broaden roles or publish proposed rules before those decisions, tests and migration rehearsal are complete.
+
+## Financial reconciliation guardrail — 2026-12-09
+
+- The legacy UI labels `examFee` as a fee already paid, while the report adds `examFee` and `medsCost` into its displayed “collected” total. The medication field is not proof of a payment, and the old `balance` field has no verified, consistent meaning across historical records.
+- Therefore, the payment-ledger writer appends the stable-ID payment record only. It must not overwrite the legacy `balance` field or recalculate it from assumed charges.
+- `summarizePatientFinance()` is a read-only diagnostic helper for explicitly reviewed finance records. It reports charges (currently modeled as exam fee + medication cost), recorded payments, calculated balance and whether the recorded balance matches. A mismatch is a review signal, not permission to auto-correct historical data.
+- Before wiring ledger entries into revenue reports, define and test separate meanings for billed/charged amounts and cash actually received, plus the effective date and category of each charge/payment. Existing legacy report totals must remain unchanged until a reviewed reconciliation and migration policy exists.
+- Required regression coverage: concurrent payment retries append once; conflicting IDs are rejected; legacy balance remains unchanged; reconciliation does not mutate its input; missing balances remain missing; and emulator/browser tests pass. All such tests use synthetic records only.
+- No production data, Firebase rules, deployment configuration or live payment history is changed by this guardrail.

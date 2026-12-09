@@ -62,3 +62,39 @@ test("rejects malformed payments and overflowing totals", () => {
     /total payments must remain finite|total charges must remain finite/
   );
 });
+
+
+test("finance reconciliation is read-only and exposes legacy balance ambiguity", async () => {
+  const { summarizePatientFinance } = await import("../patient-data-model.js");
+  const source = {
+    examFee: 100,
+    medsCost: 20,
+    payments: [{ id: "pay_reconcile_001", amount: 25.5, date: "2026-12-09", method: "cash" }],
+    balance: 120
+  };
+  const before = structuredClone(source);
+  const summary = summarizePatientFinance(source);
+
+  assert.equal(summary.totalCharges, 120);
+  assert.equal(summary.totalPaid, 25.5);
+  assert.equal(summary.expectedBalance, 94.5);
+  assert.equal(summary.recordedBalance, 120);
+  assert.equal(summary.balanceMatches, false,
+    "the helper should flag a mismatch instead of silently rewriting a legacy balance");
+  assert.deepEqual(source, before, "reconciliation must not mutate source financial history");
+});
+
+test("finance reconciliation reports missing legacy balance without inventing one", async () => {
+  const { summarizePatientFinance } = await import("../patient-data-model.js");
+  const summary = summarizePatientFinance({
+    examFee: 80,
+    medsCost: 0,
+    payments: [{ id: "pay_reconcile_002", amount: 30, date: "2026-12-09", method: "cash" }]
+  });
+
+  assert.equal(summary.totalCharges, 80);
+  assert.equal(summary.totalPaid, 30);
+  assert.equal(summary.expectedBalance, 50);
+  assert.equal(summary.recordedBalance, null);
+  assert.equal(summary.balanceMatches, null);
+});
