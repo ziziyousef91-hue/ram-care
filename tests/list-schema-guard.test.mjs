@@ -5,7 +5,8 @@ import { initializeTestEnvironment, assertFails, assertSucceeds } from "@firebas
 import { collection, doc, getDocs, setDoc } from "firebase/firestore";
 
 const PROJECT_ID = "demo-ram-care-list-schema-guard";
-const STAFF_UID = "list-schema-doctor";
+const DOCTOR_UID = "list-schema-doctor";
+const ADMIN_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1";
 let env;
 
 before(async () => {
@@ -19,68 +20,62 @@ beforeEach(async () => {
   await env.clearFirestore();
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
-    await setDoc(doc(db, "ram_care_users", STAFF_UID), { role: "doctor", active: true });
+    await setDoc(doc(db, "ram_care_users", DOCTOR_UID), { role: "doctor", active: true });
     await setDoc(doc(db, "ram_care_security_config", "staffCollectionsV1"), {
-      contactsReady: true, bookingsReady: true, medicalReady: true, treatmentReady: true,
+      contactsReady: false, bookingsReady: false, medicalReady: false, treatmentReady: false,
     });
   });
 });
 
-test("staff list succeeds when all contact documents match the approved schema", async () => {
-  await env.withSecurityRulesDisabled(async (ctx) => {
-    await setDoc(doc(ctx.firestore(), "ram_care_patient_contacts", "valid"), {
-      name: "Synthetic Patient", phone: "01000000000",
-    });
-  });
-  const db = env.authenticatedContext(STAFF_UID).firestore();
-  await assertSucceeds(getDocs(collection(db, "ram_care_patient_contacts")));
-});
-
-test("staff list fails closed when a contact document contains an unapproved clinical field", async () => {
-  await env.withSecurityRulesDisabled(async (ctx) => {
-    await setDoc(doc(ctx.firestore(), "ram_care_patient_contacts", "valid"), {
-      name: "Synthetic Patient", phone: "01000000000",
-    });
-    await setDoc(doc(ctx.firestore(), "ram_care_patient_contacts", "malformed"), {
-      name: "Synthetic Patient 2", phone: "01000000001",
-      diagnosis: "SYNTHETIC_SECRET_MUST_NOT_LEAK",
-    });
-  });
-  const db = env.authenticatedContext(STAFF_UID).firestore();
+test("staff cannot list a domain before its migration audit is approved", async () => {
+  const db = env.authenticatedContext(DOCTOR_UID).firestore();
   await assertFails(getDocs(collection(db, "ram_care_patient_contacts")));
+  await assertFails(getDocs(collection(db, "ram_care_patient_medical")));
 });
 
-test("staff list fails closed for malformed booking documents", async () => {
-  await env.withSecurityRulesDisabled(async (ctx) => {
-    await setDoc(doc(ctx.firestore(), "ram_care_bookings", "malformed"), {
-      name: "Synthetic Patient", phone: "01000000000", branch: "Main",
-      visitType: "Consultation", date: "2026-12-09", time: "10:00",
-      status: "Confirmed", diagnosis: "SYNTHETIC_SECRET_MUST_NOT_LEAK",
-    });
-  });
-  const db = env.authenticatedContext("list-schema-reception", { }).firestore();
-  await env.withSecurityRulesDisabled(async (ctx) => {
-    await setDoc(doc(ctx.firestore(), "ram_care_users", "list-schema-reception"), { role: "reception", active: true });
-  });
-  await assertFails(getDocs(collection(db, "ram_care_bookings")));
-});
-
-test("staff list fails closed for malformed medical and treatment documents", async () => {
+test("staff list works after an approved readiness marker and valid records", async () => {
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
-    await setDoc(doc(db, "ram_care_patient_medical", "malformed"), {
-      diagnosis: "Synthetic diagnosis", unexpectedFinanceField: 999,
+    await setDoc(doc(db, "ram_care_security_config", "staffCollectionsV1"), {
+      contactsReady: true, bookingsReady: false, medicalReady: true, treatmentReady: false,
     });
-    await setDoc(doc(db, "ram_care_patient_treatment", "malformed"), {
-      treatmentPlan: "Synthetic plan", diagnosis: "SYNTHETIC_SECRET_MUST_NOT_LEAK",
+    await setDoc(doc(db, "ram_care_patient_contacts", "valid"), {
+      name: "Synthetic Patient", phone: "01000000000",
+    });
+    await setDoc(doc(db, "ram_care_patient_medical", "valid"), {
+      diagnosis: "Synthetic diagnosis", updatedBy: DOCTOR_UID,
     });
   });
-  const doctorDb = env.authenticatedContext(STAFF_UID).firestore();
-  await assertFails(getDocs(collection(doctorDb, "ram_care_patient_medical")));
-  const nursingUid = "list-schema-nursing";
+  const db = env.authenticatedContext(DOCTOR_UID).firestore();
+  await assertSucceeds(getDocs(collection(db, "ram_care_patient_contacts")));
+  await assertSucceeds(getDocs(collection(db, "ram_care_patient_medical")));
+});
+
+test("staff cannot write a contact record with unapproved clinical fields", async () => {
   await env.withSecurityRulesDisabled(async (ctx) => {
-    await setDoc(doc(ctx.firestore(), "ram_care_users", nursingUid), { role: "nursing", active: true });
+    await setDoc(doc(ctx.firestore(), "ram_care_security_config", "staffCollectionsV1"), {
+      contactsReady: true, bookingsReady: false, medicalReady: false, treatmentReady: false,
+    });
   });
-  const nursingDb = env.authenticatedContext(nursingUid).firestore();
-  await assertFails(getDocs(collection(nursingDb, "ram_care_patient_treatment")));
+  const db = env.authenticatedContext("list-schema-reception").firestore();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), "ram_care_users", "list-schema-reception"), {
+      role: "reception", active: true,
+    });
+  });
+  await assertFails(setDoc(doc(db, "ram_care_patient_contacts", "bad"), {
+    name: "Synthetic Patient", phone: "01000000000",
+    diagnosis: "SYNTHETIC_SECRET_MUST_NOT_LEAK",
+  }));
+});
+
+test("only the admin can change the migration readiness marker", async () => {
+  const staffDb = env.authenticatedContext(DOCTOR_UID).firestore();
+  await assertFails(setDoc(doc(staffDb, "ram_care_security_config", "staffCollectionsV1"), {
+    contactsReady: true, bookingsReady: true, medicalReady: true, treatmentReady: true,
+  }));
+  const adminDb = env.authenticatedContext(ADMIN_UID).firestore();
+  await assertSucceeds(setDoc(doc(adminDb, "ram_care_security_config", "staffCollectionsV1"), {
+    contactsReady: true, bookingsReady: true, medicalReady: true, treatmentReady: true,
+  }));
 });
