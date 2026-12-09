@@ -55,7 +55,13 @@ test("round-trips separated documents into the UI view model", () => {
     address: "المنيا", age: "28", job: "معلمة", branch: "فرع التغذية العلاجية",
     type: "تخسيس", doctor: "دكتور", stage: "تم الكشف",
     history: "حساسية", diagnosis: "تشخيص", examFee: 80, medsCost: 20,
-    treatment: "خطة", sessionsPlan: "4", receptionNotes: "اتصال"
+    treatment: "خطة", sessionsPlan: "4", receptionNotes: "اتصال",
+    payments: [{ amount: 25, date: "2026-12-09", method: "cash" }],
+    balance: 75,
+    createdAt: "2026-12-01T09:00:00.000Z",
+    createdBy: "test-admin",
+    updatedAt: "2026-12-09T10:00:00.000Z",
+    updatedBy: "test-admin"
   };
   const split = splitPatientRecord(source);
   const composed = composePatientRecord(split.id, split.documents);
