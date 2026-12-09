@@ -880,7 +880,7 @@
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
     const auth = getAuth(app);
-    const ADMIN_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1"; // حساب المدير المؤقت المصرّح به
+    const ADMIN_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1"; // Approved production manager UID; never use the isolated test-project UID.
 
     const cols = {
       bookings: collection(db, "ram_care_bookings"),
