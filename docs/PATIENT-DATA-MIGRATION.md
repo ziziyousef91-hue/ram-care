@@ -50,6 +50,12 @@ The latest tested code head `d51a83fa105d0dc56b0403f5888d9b8fb13274fd` passed bo
 
 The added `tests/migration-emulator.test.mjs` runs a synthetic legacy backup through the local splitter; reconciles input/accepted counts, IDs and field allowlists; seeds only synthetic split payloads into a dedicated local Firestore Emulator test project; and verifies reception, doctor, nursing and intern access boundaries against the proposed rules. This is local-emulator verification and does not replace the separate `ram-care-security-test` Firebase project rehearsal.
 
+## Latest isolated access-control regression — 2026-12-09
+
+Commit `0fdc24cb4498ab2cb77cc388d61d0307a9a376af` adds explicit booking write-boundary checks: reception may create a booking with allowlisted scheduling/contact fields, clinical fields such as `diagnosis` are rejected from bookings, doctor booking writes are denied, and reception cannot modify the admin-controlled staff-readiness marker. GitHub Actions run [48361859396](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48361859396) completed successfully, including local Firestore emulator rules tests and Chromium staff browser end-to-end checks.
+
+The previous access-control regression at commit `8147b11c76df10d764c6b735323920283e9df246` also passed in run [48361453326](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48361453326), covering own-profile-only reads, attempted staff role escalation, and admin-controlled readiness-gate closure/reopening. Both runs use local emulators and synthetic data only; neither is a live Firebase cloud rehearsal.
+
 ## Outstanding blockers
 
 - The review branch's doctor, nursing and intern UI journeys plus role rules have passed local-emulator and Chromium checks. They have not yet been validated against a migrated synthetic dataset in the separate `ram-care-security-test` Firebase project; this remains a release blocker.
