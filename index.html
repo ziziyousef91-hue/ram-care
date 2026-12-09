@@ -968,6 +968,8 @@
     let currentRole = "admin";
     let isAdminAuthenticated = false;
     let firestoreUnsubscribers = [];
+    let staffProfileUnsubscribe = null;
+    let pendingAuthNotice = "";
     let listenersStarted = false;
     const syncStatusEl = document.getElementById("syncStatus");
     const loginGate = document.getElementById("ramLoginGate");
@@ -1051,6 +1053,7 @@
     // Clear caches on sign-out, but preserve pending queues so edits remain recoverable
     // under their original account and cannot replay under another UID.
     function clearLocalStateWhileLoggedOut() {
+      stopStaffProfileListener();
       const previousUid = activeUserUid;
       isAdminAuthenticated = false;
       isUserAuthenticated = false;
@@ -1464,6 +1467,52 @@
       renderAll();
     }
 
+    function stopStaffProfileListener() {
+      if (!staffProfileUnsubscribe) return;
+      try { staffProfileUnsubscribe(); } catch (e) {}
+      staffProfileUnsubscribe = null;
+    }
+
+    async function revokeStaffSession(uid, reason) {
+      if (!uid || activeUserUid !== uid || isAdminAuthenticated || !isUserAuthenticated) return;
+      stopStaffProfileListener();
+      pendingAuthNotice = reason || "تم تعطيل الحساب أو تغيير صلاحياته أثناء الجلسة. تم إخفاء البيانات وتسجيل الخروج؛ تواصلي مع مسؤول النظام.";
+      clearSensitiveLocalData(uid, false);
+      loginGate.style.display = "flex";
+      logoutBtn.hidden = true;
+      try {
+        await signOut(auth);
+      } catch (error) {
+        console.error("Sign-out after staff access revocation failed:", error);
+      }
+      loginMessage.textContent = pendingAuthNotice || "تم إيقاف الجلسة بسبب تغيير الصلاحيات.";
+      setStatus(loginMessage.textContent);
+    }
+
+    function startStaffProfileListener(uid, role, generation) {
+      stopStaffProfileListener();
+      staffProfileUnsubscribe = onSnapshot(
+        doc(db, "ram_care_users", uid),
+        snapshot => {
+          if (generation !== authStateGeneration || !auth.currentUser
+              || auth.currentUser.uid !== uid || activeUserUid !== uid || isAdminAuthenticated) return;
+          const profile = snapshot.exists() ? snapshot.data() : null;
+          if (!validStaffProfile(profile) || profile.active !== true || profile.role !== role) {
+            void revokeStaffSession(uid);
+          }
+        },
+        error => {
+          if (generation !== authStateGeneration || !auth.currentUser
+              || auth.currentUser.uid !== uid || activeUserUid !== uid || isAdminAuthenticated) return;
+          if (error?.code === "permission-denied" || error?.code === "firestore/permission-denied") {
+            void revokeStaffSession(uid);
+          } else {
+            setStatus("تعذر التحقق من تحديث صلاحيات الموظف مؤقتًا؛ ستظل بيانات الأوفلاين محفوظة لحين عودة الاتصال.");
+          }
+        }
+      );
+    }
+
     function stopFirestoreListeners() {
       firestoreUnsubscribers.forEach(unsub => { try { unsub(); } catch (e) {} });
       firestoreUnsubscribers = [];
@@ -1560,6 +1609,7 @@
       }
     });
     function clearSensitiveLocalData(uid = activeUserUid, removeQueue = true) {
+      stopStaffProfileListener();
       isAdminAuthenticated = false;
       isUserAuthenticated = false;
       stopFirestoreListeners();
@@ -1608,16 +1658,19 @@
     onAuthStateChanged(auth, async user => {
       const generation = ++authStateGeneration;
       if (!user) {
+        const authNotice = pendingAuthNotice;
+        pendingAuthNotice = "";
         clearLocalStateWhileLoggedOut();
         roleSelect.disabled = false;
         loginGate.style.display = "flex";
         logoutBtn.hidden = true;
-        loginMessage.textContent = "سجّلي الدخول للمتابعة.";
-        setStatus("يلزم تسجيل الدخول");
+        loginMessage.textContent = authNotice || "سجّلي الدخول للمتابعة.";
+        setStatus(authNotice || "يلزم تسجيل الدخول");
         return;
       }
 
       if (user.uid === ADMIN_UID) {
+        stopStaffProfileListener();
         const needsLocalRestore = !isAdminAuthenticated || activeUserUid !== user.uid;
         isUserAuthenticated = true;
         isAdminAuthenticated = true;
@@ -1639,6 +1692,7 @@
 
       isUserAuthenticated = false;
       isAdminAuthenticated = false;
+      stopStaffProfileListener();
       stopFirestoreListeners();
       activeUserUid = null;
       pendingOperations = [];
@@ -1670,6 +1724,7 @@
         setStatus(queueRestoreBlocked
           ? "تم التحقق من الدور، لكن قائمة الأوفلاين تحتوي عمليات غير معتمدة وتم إيقافها."
           : "تم التحقق من الدور — جاري تحميل البيانات المسموح بها");
+        startStaffProfileListener(user.uid, currentRole, generation);
         startFirestoreListeners();
         void flushPendingOperations();
       } catch (error) {
