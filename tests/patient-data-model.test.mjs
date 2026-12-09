@@ -23,6 +23,8 @@ test("splits all existing patient form fields into purpose-specific documents", 
     diagnosis: "تشخيص",
     medsCost: 25,
     examFee: 100,
+    payments: [{ amount: 40, date: "2026-12-09", method: "cash" }],
+    balance: 85,
     treatment: "خطة علاج",
     sessionsPlan: "8 جلسات",
     receptionNotes: "ملاحظة",
@@ -36,6 +38,8 @@ test("splits all existing patient form fields into purpose-specific documents", 
   assert.equal(split.documents.medical.diagnosis, "تشخيص");
   assert.equal(split.documents.treatment.treatmentPlan, "خطة علاج");
   assert.equal(split.documents.finance.examFee, 100);
+  assert.deepEqual(split.documents.finance.payments, source.payments);
+  assert.equal(split.documents.finance.balance, 85);
   assert.equal(split.documents.receptionNotes.notes, "ملاحظة");
   assert.equal("updatedAt" in split.documents.contacts, false);
   assert.equal("createdAt" in split.documents.finance, false);
