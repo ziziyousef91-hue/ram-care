@@ -1779,6 +1779,7 @@
       isAdminAuthenticated = false;
       isUserAuthenticated = false;
       stopFirestoreListeners();
+      state.patients = [];
       Object.keys(cols).forEach(type => { state[type] = []; });
       staffData = { contacts: [], medical: [], treatment: [] };
       for (const records of Object.values(adminPatientParts)) records.clear();
