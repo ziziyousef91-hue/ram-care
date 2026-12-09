@@ -102,7 +102,7 @@ test("proposed staff rules keep legacy patient and operational collections admin
     );
   }
 
-  const adminDb = testEnv.authenticatedContext(ADMIN_UID).firestore();
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
   await assertSucceeds(
     getDoc(doc(adminDb, "ram_care_patients", "synthetic-legacy-record")),
   );
