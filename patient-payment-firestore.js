@@ -6,7 +6,7 @@
  * isolated Firestore emulator before any production release.
  */
 import { doc, runTransaction } from "firebase/firestore";
-import { PATIENT_COLLECTIONS, summarizePatientFinance } from "./patient-data-model.js";
+import { PATIENT_COLLECTIONS } from "./patient-data-model.js";
 import { appendPaymentIdempotently } from "./patient-payment-ledger.js";
 
 function assertPatientId(patientId) {
@@ -42,8 +42,6 @@ export async function recordPatientPayment(db, patientId, payment) {
 
     if (!result.duplicate) {
       const nextFinance = { ...current, payments: result.payments };
-      const summary = summarizePatientFinance(nextFinance);
-      nextFinance.balance = summary.expectedBalance;
       transaction.set(financeRef, nextFinance);
     }
 
