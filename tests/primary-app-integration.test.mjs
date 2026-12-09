@@ -86,6 +86,10 @@ test("root and public deployment entry points keep security guards and all local
   const publicHtml = await read("public/index.html");
   const rootProjectId = root.match(/projectId:\s*"([^"]+)"/)?.[1];
   const publicProjectId = publicHtml.match(/projectId:\s*"([^"]+)"/)?.[1];
+  const rootAdminUid = root.match(/const ADMIN_UID = "([^"]+)"/)?.[1];
+  const publicAdminUid = publicHtml.match(/const ADMIN_UID = "([^"]+)"/)?.[1];
   assert.ok(rootProjectId, "root entry point must define a Firebase project ID");
   assert.equal(publicProjectId, rootProjectId, "public and root entry points must target the same Firebase project");
+  assert.equal(rootAdminUid, "1Z9LchbFtFhu26Xh452rG0419Ox1", "root entry point must retain the approved production manager UID, not a test-project UID");
+  assert.equal(publicAdminUid, rootAdminUid, "public and root entry points must authorize the same manager identity");
 });
