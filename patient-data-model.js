@@ -109,6 +109,7 @@ export function splitPatientRecord(patient) {
       if (Object.hasOwn(patient, "createdAt") && patient.createdAt !== undefined) payload.createdAt = patient.createdAt;
       if (Object.hasOwn(patient, "createdBy") && patient.createdBy !== undefined) payload.createdBy = patient.createdBy;
     }
+    validatePatientPart(group, payload);
     documents[group] = payload;
   }
 
@@ -136,6 +137,7 @@ export function composePatientRecord(id, parts = {}) {
     assertObject(record, "Patient " + group);
     const allowed = new Set([...FIELD_GROUPS[group], ...COMMON_METADATA, "createdAt", "createdBy"]);
     validateKnownFields(record, allowed, "Patient " + group);
+    validatePatientPart(group, record);
     for (const [sourceKey, targetKey] of Object.entries(mapping)) {
       if (Object.hasOwn(record, sourceKey) && record[sourceKey] !== undefined) {
         output[targetKey] = record[sourceKey];
@@ -155,5 +157,22 @@ export function validatePatientPart(group, record) {
   if (!Object.hasOwn(FIELD_GROUPS, group)) throw new TypeError("Unknown patient data group: " + group);
   assertObject(record, "Patient " + group);
   validateKnownFields(record, new Set([...FIELD_GROUPS[group], ...COMMON_METADATA, "createdAt", "createdBy"]), "Patient " + group);
+
+  if (group === "finance") {
+    for (const field of ["examFee", "medsCost"]) {
+      if (Object.hasOwn(record, field)
+        && (typeof record[field] !== "number" || !Number.isFinite(record[field]) || record[field] < 0)) {
+        throw new TypeError("Patient finance " + field + " must be a finite non-negative number.");
+      }
+    }
+    if (Object.hasOwn(record, "balance")
+      && (typeof record.balance !== "number" || !Number.isFinite(record.balance))) {
+      throw new TypeError("Patient finance balance must be a finite number.");
+    }
+    if (Object.hasOwn(record, "payments") && !Array.isArray(record.payments)) {
+      throw new TypeError("Patient finance payments must be an array.");
+    }
+  }
+
   return true;
 }
