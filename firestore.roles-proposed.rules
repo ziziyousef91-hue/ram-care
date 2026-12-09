@@ -29,6 +29,38 @@ service cloud.firestore {
         && get(userProfilePath()).data.role in allowedRoles;
     }
 
+    function staffReadinessPath() {
+      return /databases/$(database)/documents/ram_care_security_config/staffCollectionsV1;
+    }
+
+    function safeStaffReadiness(data) {
+      return data.keys().hasOnly([
+          "contactsReady", "bookingsReady", "medicalReady", "treatmentReady"
+        ])
+        && data.keys().hasAll([
+          "contactsReady", "bookingsReady", "medicalReady", "treatmentReady"
+        ])
+        && data.contactsReady is bool
+        && data.bookingsReady is bool
+        && data.medicalReady is bool
+        && data.treatmentReady is bool;
+    }
+
+    // Firestore rules are not filters: list queries cannot silently skip a
+    // malformed document. Staff collection listing is enabled only after an
+    // admin completes the separate-data migration audit and marks that domain ready.
+    function staffCollectionApproved(collectionName) {
+      return signedIn()
+        && exists(staffReadinessPath())
+        && safeStaffReadiness(get(staffReadinessPath()).data)
+        && (
+          (collectionName == "contacts" && get(staffReadinessPath()).data.contactsReady == true)
+          || (collectionName == "bookings" && get(staffReadinessPath()).data.bookingsReady == true)
+          || (collectionName == "medical" && get(staffReadinessPath()).data.medicalReady == true)
+          || (collectionName == "treatment" && get(staffReadinessPath()).data.treatmentReady == true)
+        );
+    }
+
     function safeBookingRecord(data) {
       return data.keys().hasOnly([
           "name", "phone", "branch", "visitType", "date", "time",
@@ -138,7 +170,8 @@ service cloud.firestore {
     // Booking records contain scheduling/contact fields only. Clinical fields
     // are explicitly disallowed so reception-accessible bookings cannot leak them.
     match /ram_care_bookings/{bookingId} {
-      allow read: if isAdmin() || (hasActiveRole(["reception", "doctor", "nursing"]) && safeBookingRecord(resource.data));
+      allow get: if isAdmin() || (hasActiveRole(["reception", "doctor", "nursing"]) && safeBookingRecord(resource.data));
+      allow list: if isAdmin() || (hasActiveRole(["reception", "doctor", "nursing"]) && staffCollectionApproved("bookings"));
       allow create, update: if (isAdmin() || hasActiveRole(["reception"]))
         && validBookingRecord();
       allow delete: if isAdmin() || (hasActiveRole(["reception"]) && safeBookingRecord(resource.data));
@@ -147,7 +180,8 @@ service cloud.firestore {
     // New separated contact/admin data. The field allowlist prevents clinical
     // fields from being smuggled into a collection readable by reception.
     match /ram_care_patient_contacts/{patientId} {
-      allow read: if isAdmin() || (hasActiveRole(["reception", "doctor", "nursing"]) && safeContactRecord(resource.data));
+      allow get: if isAdmin() || (hasActiveRole(["reception", "doctor", "nursing"]) && safeContactRecord(resource.data));
+      allow list: if isAdmin() || (hasActiveRole(["reception", "doctor", "nursing"]) && staffCollectionApproved("contacts"));
       allow create, update: if (isAdmin() || hasActiveRole(["reception"]))
         && validContactRecord();
       allow delete: if isAdmin();
@@ -155,7 +189,8 @@ service cloud.firestore {
 
     // Diagnosis and history are doctor-only; nursing receives only the separate plan.
     match /ram_care_patient_medical/{patientId} {
-      allow read: if isAdmin() || (hasActiveRole(["doctor"]) && safeMedicalRecord(resource.data));
+      allow get: if isAdmin() || (hasActiveRole(["doctor"]) && safeMedicalRecord(resource.data));
+      allow list: if isAdmin() || (hasActiveRole(["doctor"]) && staffCollectionApproved("medical"));
       allow create, update: if (isAdmin() || hasActiveRole(["doctor"]))
         && validMedicalRecord();
       allow delete: if isAdmin();
@@ -164,7 +199,8 @@ service cloud.firestore {
     // Treatment and medication plans are separate so nursing does not need
     // read access to diagnosis/history. Only doctors can edit the plan.
     match /ram_care_patient_treatment/{patientId} {
-      allow read: if isAdmin() || (hasActiveRole(["doctor", "nursing"]) && safeTreatmentRecord(resource.data));
+      allow get: if isAdmin() || (hasActiveRole(["doctor", "nursing"]) && safeTreatmentRecord(resource.data));
+      allow list: if isAdmin() || (hasActiveRole(["doctor", "nursing"]) && staffCollectionApproved("treatment"));
       allow create, update: if (isAdmin() || hasActiveRole(["doctor"]))
         && validTreatmentRecord();
       allow delete: if isAdmin();
@@ -178,11 +214,26 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // Safety default: unmodeled collections remain admin-only.
-    // Exclude ram_care_users so its strict profile schema above cannot be bypassed
-    // by the admin fallback rule (Firestore allow statements are additive).
+    // The migration readiness marker is admin-managed and must have a strict schema.
+    match /ram_care_security_config/{documentId} {
+      allow get, list: if isAdmin();
+      allow create, update: if isAdmin()
+        && documentId == "staffCollectionsV1"
+        && safeStaffReadiness(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Safety default: unmodeled collections remain admin-only. Exclude every
+    // collection with dedicated schema rules so this additive fallback cannot bypass them.
     match /{collectionName}/{document=**} {
-      allow read, write: if isAdmin() && collectionName != "ram_care_users";
+      allow read, write: if isAdmin()
+        && collectionName != "ram_care_users"
+        && collectionName != "ram_care_security_config"
+        && collectionName != "ram_care_bookings"
+        && collectionName != "ram_care_patient_contacts"
+        && collectionName != "ram_care_patient_medical"
+        && collectionName != "ram_care_patient_treatment"
+        && collectionName != "ram_care_patient_reception_notes";
     }
   }
 }
