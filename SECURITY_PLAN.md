@@ -27,12 +27,12 @@ This is a review-only branch. Nothing in this PR has been merged or deployed to 
 
 1. **Rehearse migration on a separate Firebase test project.** Use synthetic test data, compare IDs/counts/field sets, and manually review duplicates, malformed records, unknown legacy fields, and free-text notes.
 2. **Resolve un-migrated domains.** Operational notes and finance remain admin-only/review-only. Nursing and intern permissions require explicit policy review rather than inferred access.
-3. **Run browser end-to-end tests.** Verify staff login/profile revocation, role-specific reads and writes, offline edits, reconnect, deletion, tampered queues, imports, cross-tab behavior, account switching, and logout/cache clearing.
+3. **Expand browser end-to-end coverage.** A Playwright test now exercises reception login, hides the diagnosis editor and synthetic diagnosis, then deactivates the staff profile during the session and verifies sign-out and cache clearing against local emulators. Still to cover: offline edits/reconnect/deletion, tampered queues, imports, cross-tab behavior, account switching, and broader role-specific journeys.
 4. **Review backups and rollout/rollback.** Create an independent encrypted backup and documented rollback procedure. Obtain explicit approval before any production rules, migration, or deployment changes.
 
 ## Verification
 
-Commit `b17a2f4edbb792c2957cf7e9203945ad7342ae44` passed GitHub Actions runs [48193555066](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48193555066) and [48193559523](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48193559523), with **32/32 tests passing** at that stage. Additional tests were then added for active staff profile revocation and cache clearing; the current branch head must pass CI again. Automated checks do not replace real-browser end-to-end testing.
+Commit `b17a2f4edbb792c2957cf7e9203945ad7342ae44` passed GitHub Actions runs [48193555066](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48193555066) and [48193559523](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48193559523), with **32/32 unit/emulator and source checks passing** at that stage. The new Playwright browser suite and profile-revocation changes require a successful run on the current branch head before they can be marked verified. Automated tests do not replace a separate Firebase test-project migration rehearsal.
 
 ## Safety rule
 
