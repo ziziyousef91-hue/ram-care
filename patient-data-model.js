@@ -95,11 +95,18 @@ export function splitPatientRecord(patient) {
         payload[targetKey] = patient[sourceKey];
       }
     }
-    for (const key of COMMON_METADATA) {
-      if (Object.hasOwn(patient, key) && patient[key] !== undefined) payload[key] = patient[key];
+    // Keep each payload aligned with the Firestore allowlist for that group.
+    // Contact documents are intentionally limited to name/phone; created metadata
+    // belongs only to the admin and reception-notes documents.
+    if (group !== "contacts") {
+      for (const key of COMMON_METADATA) {
+        if (Object.hasOwn(patient, key) && patient[key] !== undefined) payload[key] = patient[key];
+      }
     }
-    if (Object.hasOwn(patient, "createdAt") && patient.createdAt !== undefined) payload.createdAt = patient.createdAt;
-    if (Object.hasOwn(patient, "createdBy") && patient.createdBy !== undefined) payload.createdBy = patient.createdBy;
+    if (["admin", "receptionNotes"].includes(group)) {
+      if (Object.hasOwn(patient, "createdAt") && patient.createdAt !== undefined) payload.createdAt = patient.createdAt;
+      if (Object.hasOwn(patient, "createdBy") && patient.createdBy !== undefined) payload.createdBy = patient.createdBy;
+    }
     documents[group] = payload;
   }
 
