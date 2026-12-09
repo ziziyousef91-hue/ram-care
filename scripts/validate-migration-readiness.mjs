@@ -5,52 +5,43 @@
  */
 const ARRAY_BLOCKERS = {
   patients: [
-    "duplicateIds",
-    "invalidDocumentIds",
-    "invalidPatientFields",
-    "blockedRecords",
-    "invalidContactRecords",
-    "unknownFields",
-    "duplicatePhoneGroups",
+    "duplicateIds", "invalidDocumentIds", "invalidPatientFields", "blockedRecords",
+    "invalidContactRecords", "unknownFields", "duplicatePhoneGroups",
   ],
   bookings: [
-    "duplicateBookingIds",
-    "invalidBookingIds",
-    "blockedBookingRecords",
-    "invalidBookings",
-    "invalidBookingFields",
-    "unknownBookingFields",
+    "duplicateBookingIds", "invalidBookingIds", "blockedBookingRecords",
+    "invalidBookings", "invalidBookingFields", "unknownBookingFields",
   ],
 };
 
 function list(report, key) {
-  return Array.isArray(report?.[key]) ? report[key] : [];
+  return Array.isArray(report?.[key]) ? report[key] : null;
 }
 
 function collectionReady(report, kind) {
-  const inputCount = kind === "patients"
-    ? report?.inputPatientCount
-    : report?.inputBookingCount;
-  const acceptedCount = kind === "patients"
-    ? report?.acceptedPatientCount
-    : report?.acceptedBookingCount;
+  const inputCount = kind === "patients" ? report?.inputPatientCount : report?.inputBookingCount;
+  const acceptedCount = kind === "patients" ? report?.acceptedPatientCount : report?.acceptedBookingCount;
   const reasons = [];
 
   if (!Number.isInteger(inputCount) || inputCount < 0) reasons.push("invalid-input-count");
   if (!Number.isInteger(acceptedCount) || acceptedCount !== inputCount) reasons.push("input-accepted-count-mismatch");
 
   for (const key of ARRAY_BLOCKERS[kind]) {
-    if (list(report, key).length) reasons.push(key);
+    const entries = list(report, key);
+    if (entries === null) reasons.push("missing-array:" + key);
+    else if (entries.length) reasons.push(key);
   }
 
-  if (kind === "patients" && report?.contactCount !== inputCount) {
-    reasons.push("contact-count-mismatch");
-  }
-  if (kind === "bookings" && report?.bookingCount !== inputCount) {
-    reasons.push("booking-count-mismatch");
+  const reconciledCount = kind === "patients" ? report?.contactCount : report?.bookingCount;
+  if (!Number.isInteger(reconciledCount) || reconciledCount !== inputCount) {
+    reasons.push(kind === "patients" ? "contact-count-mismatch" : "booking-count-mismatch");
   }
 
   return { ready: reasons.length === 0, reasons };
+}
+
+function countIsZero(value) {
+  return Number.isInteger(value) && value === 0;
 }
 
 export function validateMigrationReadiness(report) {
@@ -61,16 +52,18 @@ export function validateMigrationReadiness(report) {
   const patients = collectionReady(report, "patients");
   const bookings = collectionReady(report, "bookings");
 
+  const invalidFinanceRecords = list(report, "invalidFinanceRecords");
+  const sideCounts = report.inputCollectionCounts;
   const manualReview = {
-    receptionNotes: Number(report.receptionNotesForReviewCount ?? 0),
-    adminFields: Number(report.adminFieldsForReviewCount ?? 0),
-    invalidFinanceRecords: list(report, "invalidFinanceRecords").length,
-    sessionsNotMigrated: Number(report.inputCollectionCounts?.sessions ?? 0),
-    subscriptionsNotMigrated: Number(report.inputCollectionCounts?.subs ?? 0),
-    inventoryNotMigrated: Number(report.inputCollectionCounts?.inventory ?? 0),
+    receptionNotes: report.receptionNotesForReviewCount,
+    adminFields: report.adminFieldsForReviewCount,
+    invalidFinanceRecords: invalidFinanceRecords === null ? null : invalidFinanceRecords.length,
+    sessionsNotMigrated: sideCounts?.sessions,
+    subscriptionsNotMigrated: sideCounts?.subs,
+    inventoryNotMigrated: sideCounts?.inventory,
   };
   const manualReviewReasons = Object.entries(manualReview)
-    .filter(([, count]) => !Number.isFinite(count) || count !== 0)
+    .filter(([, count]) => !countIsZero(count))
     .map(([key]) => key);
 
   const staffCollectionsReady = patients.ready && bookings.ready;
