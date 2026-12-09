@@ -84,3 +84,17 @@ test("staff browser sessions subscribe to their profile and clear records when a
   assert.match(rules, /match \/ram_care_security_config\/\{documentId\}/);
   assert.match(rules, /safeStaffReadiness\(resource\.data\)/);
 });
+
+
+test("booking time values stay canonical for queue validation while labels remain Arabic", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const options = [...html.matchAll(/<option value="((?:[01]\d|2[0-3]):[0-5]\d)">(\d{2}:\d{2} م)<\/option>/g)]
+    .map(match => [match[1], match[2]]);
+  assert.equal(options.length, 11);
+  assert.deepEqual(options.find(([, label]) => label === "07:00 م"), ["19:00", "07:00 م"]);
+
+  const module = html.match(/<script type="module">([\s\S]*?)<\/script>/)?.[1] || "";
+  assert.match(module, /function normalizeBookingTime\(value\)/);
+  assert.match(module, /normalizeBookingTime\(b\.time\) === normalizeBookingTime\(time\)/);
+  assert.match(module, /formatBookingTime\(b\.time\)/);
+});
