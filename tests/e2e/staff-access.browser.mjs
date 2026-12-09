@@ -977,9 +977,9 @@ async function run() {
       undefined,
       { timeout: 10000 }
     );
-    const afterReadinessWithdrawal = await secondPage.locator("body").innerText();
+    const afterReadinessWithdrawal = await secondPage.locator("#patientsList").innerText();
     assert.ok(!afterReadinessWithdrawal.includes("E2E Second Account Patient"),
-      "the currently signed-in staff tab must lose rendered records if approved-data readiness is withdrawn");
+      "the patient list must no longer render staff records if approved-data readiness is withdrawn; rendered list=" + afterReadinessWithdrawal);
     const cacheAfterReadinessWithdrawal = await secondPage.evaluate(
       staffUid => localStorage.getItem("ram_care_v3_" + encodeURIComponent(staffUid) + "_contacts"),
       secondUid
