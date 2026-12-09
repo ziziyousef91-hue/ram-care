@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
-import { collection, doc, getDocs, setDoc, updateDoc } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, setDoc, updateDoc } from "firebase/firestore";
 
 const PROJECT_ID = "demo-ram-care-security-roles-test";
 const AUTH_EMULATOR = "http://127.0.0.1:9099";
@@ -58,6 +58,20 @@ async function waitForRecordState(testEnv, collectionName, name, shouldExist = t
     await new Promise(resolve => setTimeout(resolve, 200));
   }
   throw new Error("Timed out waiting for " + collectionName + " record " + name + " to "
+    + (shouldExist ? "exist" : "be deleted"));
+}
+
+async function waitForDocumentState(testEnv, collectionName, documentId, shouldExist = true, timeoutMs = 15000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const found = await testEnv.withSecurityRulesDisabled(async context => {
+      const snapshot = await getDoc(doc(context.firestore(), collectionName, documentId));
+      return snapshot.exists() ? { id: snapshot.id, data: snapshot.data() } : null;
+    });
+    if (Boolean(found) === shouldExist) return found;
+    await new Promise(resolve => setTimeout(resolve, 200));
+  }
+  throw new Error("Timed out waiting for " + collectionName + "/" + documentId + " to "
     + (shouldExist ? "exist" : "be deleted"));
 }
 
@@ -266,9 +280,13 @@ async function run() {
     // Explicitly trigger the same app-level online hook after Chromium reports online.
     await page.waitForFunction(() => navigator.onLine, undefined, { timeout: 10000 });
     await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    const cachedOfflineContact = offlineQueue.contacts.find(item => item.name === offlineContactName);
+    assert.ok(cachedOfflineContact?.id, "locally saved contact should have a stable document ID");
     let syncedContact;
     try {
-      syncedContact = await waitForRecordState(testEnv, "ram_care_patient_contacts", offlineContactName, true);
+      syncedContact = await waitForDocumentState(
+        testEnv, "ram_care_patient_contacts", cachedOfflineContact.id, true
+      );
     } catch (error) {
       const diagnostics = await page.evaluate(staffUid => {
         const key = "ram_care_v3_" + encodeURIComponent(staffUid) + "_pending_operations";
@@ -284,7 +302,8 @@ async function run() {
         + JSON.stringify(diagnostics) + " browserConsole=" + JSON.stringify(browserConsole)
         + " cause=" + error.message);
     }
-    assert.ok(syncedContact?.id, "offline-created contact must reach the Firestore emulator after reconnect");
+    assert.equal(syncedContact?.data?.name, offlineContactName,
+      "offline-created contact must reach the expected Firestore document after reconnect");
     await waitForEmptyPendingQueue(page, uid);
     await page.waitForFunction(
       name => document.querySelector("#syncStatus")?.textContent?.includes("تمت مزامنة التعديلات")
@@ -323,11 +342,11 @@ async function run() {
     assert.ok(deleteQueue?.operations?.some(operation =>
       operation.op === "delete" && operation.type === "bookings" && operation.id === createdBooking.id
     ), "offline booking delete must be queued");
-    assert.ok(await findRecordByName(testEnv, "ram_care_bookings", bookingName),
+    assert.ok(await waitForDocumentState(testEnv, "ram_care_bookings", createdBooking.id, true),
       "server record must not be deleted before reconnection");
 
     await context.setOffline(false);
-    await waitForRecordState(testEnv, "ram_care_bookings", bookingName, false);
+    await waitForDocumentState(testEnv, "ram_care_bookings", createdBooking.id, false);
     await waitForEmptyPendingQueue(page, uid);
 
     await testEnv.withSecurityRulesDisabled(async (contextWithoutRules) => {
