@@ -275,4 +275,33 @@ test("synthetic split payloads reconcile in the Firestore emulator and retain ro
   // The finance output is intentionally admin-only under the conservative fallback rule.
   await assertSucceeds(getDoc(doc(adminDb, "ram_care_patient_finance", "synthetic-patient-a")));
   await assertSucceeds(getDoc(doc(adminDb, "ram_care_patient_reception_notes", "synthetic-patient-a")));
+
+  // Staff can inspect only their own safe profile and cannot grant themselves privileges.
+  await assertSucceeds(getDoc(doc(receptionDb, "ram_care_users", STAFF.reception)));
+  await assertFails(getDoc(doc(receptionDb, "ram_care_users", STAFF.doctor)));
+  await assertFails(getDocs(collection(receptionDb, "ram_care_users")));
+  await assertFails(setDoc(doc(receptionDb, "ram_care_users", STAFF.reception), {
+    role: "admin",
+    active: true,
+  }));
+
+  // Admin-controlled readiness flags act as a closed gate for staff reads and writes.
+  await assertSucceeds(setDoc(doc(adminDb, "ram_care_security_config", "staffCollectionsV1"), {
+    contactsReady: false,
+    bookingsReady: true,
+    medicalReady: true,
+    treatmentReady: true,
+  }));
+  await assertFails(getDoc(doc(receptionDb, "ram_care_patient_contacts", "synthetic-patient-a")));
+  await assertFails(setDoc(doc(receptionDb, "ram_care_patient_contacts", "synthetic-contact-while-closed"), {
+    name: "Synthetic Closed Gate",
+    phone: "01000000114",
+  }));
+  await assertSucceeds(setDoc(doc(adminDb, "ram_care_security_config", "staffCollectionsV1"), {
+    contactsReady: true,
+    bookingsReady: true,
+    medicalReady: true,
+    treatmentReady: true,
+  }));
+  await assertSucceeds(getDoc(doc(receptionDb, "ram_care_patient_contacts", "synthetic-patient-a")));
 });
