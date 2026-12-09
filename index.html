@@ -1000,7 +1000,9 @@
       staffData = { contacts: [], medical: [], treatment: [] };
       queueRestoreBlocked = false;
       state = {
-        patients: readUserCacheArray("patients", uid),
+        // Patient records are hydrated only from the separated primary collections.
+        // Never restore the retired combined patient cache into the active UI.
+        patients: [],
         bookings: readUserCacheArray("bookings", uid),
         sessions: readUserCacheArray("sessions", uid),
         subs: readUserCacheArray("subs", uid),
