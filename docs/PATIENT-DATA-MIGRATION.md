@@ -44,6 +44,10 @@ Unmapped fields such as address, age, job, specialty/type, assigned doctor, stag
 7. Run role-specific real-browser tests. The extended isolated Chromium suite passed on head `0edb239ffa5af3b8c2c688d96b1809fe75d14008` in runs [48249275226](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48249275226) and [48249282963](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48249282963). Coverage includes doctor clinical access, nursing treatment-only access, intern denial pending policy review, hostile document-ID HTML-injection checks, reception offline create/reconnect and booking delete/reconnect, profile/readiness revocation, cache clearing/sign-out, cross-tab sign-out, account-switch queue isolation, tampered-queue rejection, and valid/invalid synthetic backup import/sync.
 8. Obtain an approved migration and rollback plan before any production migration or rules deployment.
 
+## Latest verification update — 2026-12-09
+
+The latest head `5d397d317dc8f12d7463b061809e230229bbfcd6` passed GitHub Actions run [48258508087](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48258508087), including Firestore emulator rules tests and Chromium browser E2E checks for encrypted synthetic backup import, legacy backup import, staff journeys, offline queue isolation, and hostile document-ID handling. This remains local-emulator verification; the separate Firebase test-project migration rehearsal is still outstanding.
+
 ## Outstanding blockers
 
 - The review branch's doctor, nursing and intern UI journeys plus role rules have passed local-emulator and Chromium checks. They have not yet been validated against a migrated synthetic dataset in the separate `ram-care-security-test` Firebase project; this remains a release blocker.
