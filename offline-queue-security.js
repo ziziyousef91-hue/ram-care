@@ -253,3 +253,47 @@ export function parsePendingQueue(raw, expectedUid, { allowLegacy = false } = {}
   }
   return { ok: true, kind: "current", operations: parsed.operations };
 }
+
+// Strict, all-or-nothing preflight for the five legacy collections supported by the
+// admin backup importer. No state or storage is mutated by this function.
+const BACKUP_IMPORT_TYPES = new Set(["patients", "bookings", "sessions", "subs", "inventory"]);
+
+export function prepareBackupImport(parsed, uid, queuedAt = new Date().toISOString()) {
+  if (!nonEmptyString(uid, 256)) throw new TypeError("A valid backup import owner UID is required.");
+  if (!plainObject(parsed)) throw new TypeError("Backup root must be an object.");
+  const keys = Object.keys(parsed);
+  if (!keys.length) throw new TypeError("Backup contains no recognized collections.");
+
+  const unknownKeys = keys.filter(key => !BACKUP_IMPORT_TYPES.has(key));
+  if (unknownKeys.length) {
+    throw new TypeError("Backup contains unknown collections: " + unknownKeys.join(", "));
+  }
+
+  const imported = {};
+  const operations = [];
+  for (const type of keys) {
+    if (!Array.isArray(parsed[type])) {
+      throw new TypeError("Backup collection is not an array: " + type);
+    }
+    const seenIds = new Set();
+    imported[type] = parsed[type].map((item, index) => {
+      if (!plainObject(item) || typeof item.id !== "string" || !item.id.trim()
+          || item.id !== item.id.trim()) {
+        throw new TypeError("Backup contains an invalid record in " + type + " at index " + index + ".");
+      }
+      const id = item.id;
+      if (seenIds.has(id)) {
+        throw new TypeError("Backup contains duplicate IDs in " + type + ": " + id);
+      }
+      seenIds.add(id);
+      if (!validateRecordPayload(type, id, item)) {
+        throw new TypeError("Backup record failed the strict schema for " + type + ": " + id);
+      }
+      const copy = { ...item };
+      operations.push(createQueueOperation(uid, "upsert", type, id, copy, queuedAt));
+      return copy;
+    });
+  }
+
+  return { imported, operations };
+}
