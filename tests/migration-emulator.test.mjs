@@ -142,6 +142,10 @@ test("synthetic split payloads reconcile in the Firestore emulator and retain ro
       if (["inactiveReception", "malformedProfile", "wrongRole"].includes(role)) continue;
       await setDoc(doc(db, "ram_care_users", uid), { role, active: true });
     }
+
+    // The clinic owner is also the doctor: model the same synthetic UID as an active doctor
+    // while isAdmin() grants the separate, explicit admin-only capability in this emulator test.
+    await setDoc(doc(db, "ram_care_users", ADMIN_UID), { role: "doctor", active: true });
     await setDoc(doc(db, "ram_care_users", STAFF.inactiveReception), { role: "reception", active: false });
     await setDoc(doc(db, "ram_care_users", STAFF.malformedProfile), {
       role: "reception", active: true, unexpectedPrivilege: true,
