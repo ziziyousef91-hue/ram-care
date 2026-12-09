@@ -462,46 +462,6 @@ async function run() {
       { timeout: 10000 }
     );
 
-    await testEnv.withSecurityRulesDisabled(async (contextWithoutRules) => {
-      await updateDoc(
-        doc(contextWithoutRules.firestore(), "ram_care_security_config", "staffCollectionsV1"),
-        { contactsReady: false }
-      );
-    });
-    await page.locator("#ramLoginGate").waitFor({ state: "visible", timeout: 15000 });
-    await page.waitForFunction(
-      () => document.querySelector("#ramLoginMessage")?.textContent?.includes("اعتماد مراجعة بيانات"),
-      undefined,
-      { timeout: 10000 }
-    );
-    const afterReadinessWithdrawal = await page.locator("body").innerText();
-    assert.ok(!afterReadinessWithdrawal.includes("E2E Reception Patient"),
-      "staff must lose rendered records if the approved-data marker is withdrawn");
-    const cacheAfterReadinessWithdrawal = await page.evaluate(
-      staffUid => localStorage.getItem("ram_care_v3_" + encodeURIComponent(staffUid) + "_contacts"),
-      uid
-    );
-    assert.equal(cacheAfterReadinessWithdrawal, null,
-      "withdrawing data readiness must remove the account's sensitive record cache");
-
-    // Restore only synthetic test readiness so the remaining adversarial checks
-    // can run against the local emulators; this never touches production Firebase.
-    await testEnv.withSecurityRulesDisabled(async (contextWithoutRules) => {
-      await updateDoc(
-        doc(contextWithoutRules.firestore(), "ram_care_security_config", "staffCollectionsV1"),
-        { contactsReady: true, bookingsReady: true, medicalReady: true, treatmentReady: true }
-      );
-    });
-    await page.locator("#ramLoginEmail").fill(email);
-    await page.locator("#ramLoginPassword").fill(password);
-    await page.locator("#ramLoginSubmit").click();
-    await page.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
-    await page.waitForFunction(
-      () => document.querySelector("#patientsList")?.textContent?.includes("E2E Reception Patient"),
-      undefined,
-      { timeout: 20000 }
-    );
-
     // Prepare a second synthetic staff account and open the same app in a second tab.
     const secondEmail = "reception-switch@example.test";
     const secondPassword = "E2e-Second-Test-Password-123!";
@@ -633,6 +593,28 @@ async function run() {
     assert.ok(!(await secondPage.locator("body").innerText()).includes("E2E Tampered Queue Must Never Sync"),
       "tampered queue record must not appear in the authorized UI");
     assert.deepEqual(secondPageErrors, [], "second browser tab should not raise uncaught JavaScript errors");
+
+    await testEnv.withSecurityRulesDisabled(async (contextWithoutRules) => {
+      await updateDoc(
+        doc(contextWithoutRules.firestore(), "ram_care_security_config", "staffCollectionsV1"),
+        { contactsReady: false }
+      );
+    });
+    await page.locator("#ramLoginGate").waitFor({ state: "visible", timeout: 15000 });
+    await page.waitForFunction(
+      () => document.querySelector("#ramLoginMessage")?.textContent?.includes("اعتماد مراجعة بيانات"),
+      undefined,
+      { timeout: 10000 }
+    );
+    const afterReadinessWithdrawal = await page.locator("body").innerText();
+    assert.ok(!afterReadinessWithdrawal.includes("E2E Reception Patient"),
+      "staff must lose rendered records if the approved-data marker is withdrawn");
+    const cacheAfterReadinessWithdrawal = await page.evaluate(
+      staffUid => localStorage.getItem("ram_care_v3_" + encodeURIComponent(staffUid) + "_contacts"),
+      secondUid
+    );
+    assert.equal(cacheAfterReadinessWithdrawal, null,
+      "withdrawing data readiness must remove the account's sensitive record cache");
     assert.deepEqual(pageErrors, [], "browser should not raise uncaught JavaScript errors");
 
     console.log("Browser E2E passed: reception login, clinical-data concealment, offline contact create/reconnect, offline booking delete/reconnect, profile revocation, readiness-gate withdrawal, cache clearing, cross-tab sign-out, account-switch queue isolation, and tampered-queue rejection.");
