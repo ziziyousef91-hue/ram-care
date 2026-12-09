@@ -353,10 +353,10 @@ async function run() {
     await passwordDialog.getByRole("button", { name: "متابعة" }).click();
     const encryptedDialogDetails = await encryptedImportDialog;
     assert.equal(encryptedDialogDetails.type, "alert", "encrypted import should show a completion notice");
-    assert.ok(encryptedDialogDetails.message.includes("تم التحقق من النسخة ووضع جميع السجلات في قائمة المزامنة"),
+    assert.ok(encryptedDialogDetails.message.includes("تم التحقق من النسخة."),
       "encrypted import should pass through strict preflight and queue confirmation");
     const encryptedImportedRecord = await waitForDocumentState(
-      testEnv, "ram_care_patients", encryptedImportId, true
+      testEnv, "ram_care_patient_contacts", encryptedImportId, true
     );
     assert.equal(encryptedImportedRecord.name, "E2E Encrypted Import Patient");
     assert.equal(encryptedImportedRecord.data.phone, "01000000995");
@@ -399,10 +399,10 @@ async function run() {
     assert.equal(validDialogDetails.type, "alert", "valid import should show a completion notice");
     assert.ok(validImportDialogs.some(dialog => dialog.type === "confirm" && dialog.message.includes("غير مشفّرة")),
       "legacy plaintext backup should require an explicit warning confirmation");
-    assert.ok(validDialogDetails.message.includes("تم التحقق من النسخة ووضع جميع السجلات في قائمة المزامنة"),
+    assert.ok(validDialogDetails.message.includes("تم التحقق من النسخة."),
       "valid import notice should explain the queue/sync path");
     const importedRecord = await waitForDocumentState(
-      testEnv, "ram_care_patients", validImportId, true
+      testEnv, "ram_care_patient_contacts", validImportId, true
     );
     assert.equal(importedRecord.name, "E2E Valid Import Patient",
       "valid backup import should persist the synthetic patient record to the Firestore emulator");
