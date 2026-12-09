@@ -767,6 +767,10 @@ async function run() {
         + " pageErrors=" + JSON.stringify(pageErrors) + " cause=" + error.message);
     }
 
+    // The booking's server document can appear before the async save handler
+    // finishes persisting its queue removal. Wait for a settled queue before
+    // taking the browser offline, so this scenario tests only the queued delete.
+    await waitForEmptyPendingQueue(page, uid);
     await context.setOffline(true);
     const offlineDeleteButton = page.locator('[data-del-bk="' + createdBooking.id + '"]');
     await offlineDeleteButton.click();
