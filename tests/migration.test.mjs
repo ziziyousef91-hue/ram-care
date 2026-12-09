@@ -225,7 +225,7 @@ test("local synthetic migration rehearsal reconciles split counts, IDs, allowlis
         branch: "Synthetic branch",
         visitType: "exam",
         date: "2099-01-01",
-        time: "10:00",
+        time: "07:00 م",
         status: "مؤكد",
         arrived: false,
         updatedAt: "2098-12-01T10:00:00.000Z",
@@ -342,6 +342,8 @@ test("local synthetic migration rehearsal reconciles split counts, IDs, allowlis
   assert.equal(result.report.acceptedBookingCount, 1);
   assert.equal(result.report.bookingCount, 1);
   assert.deepEqual(result.bookings.map(item => item.id), ["booking-clean"]);
+  assert.equal(result.bookings[0].data.time, "19:00",
+    "known Arabic 12-hour booking times should normalize to canonical 24-hour storage");
   assert.deepEqual(Object.keys(result.bookings[0].data).sort(), [
     "arrived", "branch", "date", "name", "phone", "status", "time", "updatedAt", "visitType",
   ]);
