@@ -169,18 +169,24 @@ async function run() {
   let secondPage;
   let adminContext;
   try {
-    testEnv = await initializeTestEnvironment({
-      projectId: PROJECT_ID,
-      firestore: {
-        rules: readFileSync(new URL("../../firestore.roles-proposed.rules", import.meta.url), "utf8"),
-      },
-    });
-    await testEnv.clearFirestore();
-
     const uid = await createAuthUser();
     const backupAdminEmail = "backup-import-admin@example.test";
     const backupAdminPassword = "E2e-Import-Admin-Password-123!";
     const backupAdminUid = await createAuthUser(backupAdminEmail, backupAdminPassword);
+    const proposedRules = readFileSync(new URL("../../firestore.roles-proposed.rules", import.meta.url), "utf8");
+    const staticAdminRule = 'request.auth.uid == "1Z9LchbFtFhu26Xh452rG0419Ox1"';
+    if (!proposedRules.includes(staticAdminRule)) {
+      throw new Error("Test-only admin UID rule injection point was not found.");
+    }
+    const emulatorRules = proposedRules.replace(
+      staticAdminRule,
+      'request.auth.uid == "' + backupAdminUid + '"'
+    );
+    testEnv = await initializeTestEnvironment({
+      projectId: PROJECT_ID,
+      firestore: { rules: emulatorRules },
+    });
+    await testEnv.clearFirestore();
     await testEnv.withSecurityRulesDisabled(async (context) => {
       const firestore = context.firestore();
       await setDoc(doc(firestore, "ram_care_users", uid), { role: "reception", active: true });
@@ -279,7 +285,72 @@ async function run() {
       );
       assert.equal(queueAfterReject, null, "rejected backup must not enqueue any operation: " + invalidCase.name);
     }
-    assert.deepEqual(adminPageErrors, [], "import preflight UI should not raise uncaught browser errors");
+    const validImportId = "e2e-valid-backup-import";
+    const validBackup = {
+      patients: [{
+        id: validImportId,
+        name: "E2E Valid Import Patient",
+        phone: "01000000996",
+        branch: "فرع تجريبي",
+        type: "تغذية علاجية",
+        examFee: 0,
+        stage: "موجّه للطبيب للكشف",
+        medsCost: 0,
+        updatedAt: new Date().toISOString(),
+      }],
+    };
+    const validImportDialog = new Promise(resolve => {
+      adminPage.once("dialog", async dialog => {
+        const details = { type: dialog.type(), message: dialog.message() };
+        await dialog.accept();
+        resolve(details);
+      });
+    });
+    await adminPage.locator("#importJsonInput").setInputFiles({
+      name: "synthetic-valid-backup.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(validBackup)),
+    });
+    const validDialogDetails = await validImportDialog;
+    assert.equal(validDialogDetails.type, "alert", "valid import should show a completion notice");
+    assert.ok(validDialogDetails.message.includes("تم التحقق من النسخة ووضع جميع السجلات في قائمة المزامنة"),
+      "valid import notice should explain the queue/sync path");
+    const importedRecord = await waitForDocumentState(
+      testEnv, "ram_care_patients", validImportId, true
+    );
+    assert.equal(importedRecord.name, "E2E Valid Import Patient",
+      "valid backup import should persist the synthetic patient record to the Firestore emulator");
+    assert.equal(importedRecord.data.phone, "01000000996");
+    assert.equal(importedRecord.data.diagnosis, undefined,
+      "the synthetic valid import fixture should not unexpectedly include clinical detail");
+    await adminPage.waitForFunction(
+      testUid => {
+        const raw = localStorage.getItem("ram_care_v3_" + encodeURIComponent(testUid) + "_pending_operations");
+        if (!raw) return true;
+        try {
+          const parsed = JSON.parse(raw);
+          return parsed && parsed.ownerUid === testUid
+            && Array.isArray(parsed.operations) && parsed.operations.length === 0;
+        } catch {
+          return false;
+        }
+      },
+      backupAdminUid,
+      { timeout: 15000 }
+    );
+    const importedLocalRecord = await adminPage.evaluate(({ testUid, id }) => {
+      const raw = localStorage.getItem("ram_care_v3_" + encodeURIComponent(testUid) + "_patients");
+      if (!raw) return null;
+      try {
+        const records = JSON.parse(raw);
+        return Array.isArray(records) ? records.find(item => item && item.id === id) || null : null;
+      } catch {
+        return null;
+      }
+    }, { testUid: backupAdminUid, id: validImportId });
+    assert.equal(importedLocalRecord?.name, "E2E Valid Import Patient",
+      "valid import should update the authorized admin's UID-scoped cache");
+    assert.deepEqual(adminPageErrors, [], "import UI should not raise uncaught browser errors");
     await adminContext.close();
     adminContext = null;
 
@@ -688,7 +759,7 @@ async function run() {
     assert.deepEqual(pageErrors, [], "first browser tab should not raise uncaught JavaScript errors");
     assert.deepEqual(secondPageErrors, [], "second browser tab should not raise uncaught JavaScript errors");
 
-    console.log("Browser E2E passed: strict backup-import rejection, reception login, clinical-data concealment, offline contact create/reconnect, offline booking delete/reconnect, profile revocation, readiness-gate withdrawal, cache clearing, cross-tab sign-out, account-switch queue isolation, and tampered-queue rejection.");
+    console.log("Browser E2E passed: strict invalid-import rejection, valid synthetic backup import/sync, reception login, clinical-data concealment, offline contact create/reconnect, offline booking delete/reconnect, profile/readiness revocation, cache clearing, cross-tab sign-out, account-switch queue isolation, and tampered-queue rejection.");
   } finally {
     try { await secondPage?.close(); } catch (error) {}
     try { await adminContext?.close(); } catch (error) {}
