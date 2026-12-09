@@ -142,7 +142,11 @@ async function run() {
     const context = await browser.newContext({ serviceWorkers: "block" });
     const page = await context.newPage();
     const pageErrors = [];
+    const browserConsole = [];
     page.on("pageerror", error => pageErrors.push(error.message));
+    page.on("console", message => {
+      if (message.type() === "error") browserConsole.push(message.text());
+    });
 
     await page.goto("http://127.0.0.1:" + address.port + "/", { waitUntil: "networkidle" });
     await page.locator("#ramLoginEmail").fill(email);
@@ -150,11 +154,24 @@ async function run() {
     await page.locator("#ramLoginSubmit").click();
     await page.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
 
-    await page.waitForFunction(
-      () => document.querySelector("#patientsList")?.textContent?.includes("E2E Reception Patient"),
-      undefined,
-      { timeout: 20000 }
-    );
+    try {
+      await page.waitForFunction(
+        () => document.querySelector("#patientsList")?.textContent?.includes("E2E Reception Patient"),
+        undefined,
+        { timeout: 20000 }
+      );
+    } catch (error) {
+      const diagnostics = await page.evaluate(() => ({
+        status: document.querySelector("#syncStatus")?.textContent || "",
+        message: document.querySelector("#ramLoginMessage")?.textContent || "",
+        patients: document.querySelector("#patientsList")?.innerText || "",
+        body: document.body.innerText.slice(0, 1600),
+      }));
+      throw new Error("Reception patient fixture did not render. DOM=" + JSON.stringify(diagnostics)
+        + " browserConsole=" + JSON.stringify(browserConsole)
+        + " pageErrors=" + JSON.stringify(pageErrors)
+        + " cause=" + error.message);
+    }
 
     const diagnosisFieldDisplay = await page.locator("#patDiagnosis").evaluate(
       element => getComputedStyle(element.closest(".field")).display
