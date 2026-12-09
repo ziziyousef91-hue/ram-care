@@ -85,3 +85,44 @@ Commit `caa138672a2f2f7ef73f837626418c80e5447ff9` adds coverage that the legacy 
 - These are user-reported Rules Playground simulation results only. They are not live Firestore requests, do not verify the deployed rules independently, and do not count as the separate test-project synthetic-data migration/rehearsal.
 - The current rules text observed by the user is a deny-all baseline (`allow read, write: if false;`). No Publish action or rules edit was performed as part of these checks.
 - Production project `ram-care-clinic-7496f`, production deployments, live patient records and payment history remain out of scope and unchanged.
+
+## Separate Firebase test-project rehearsal runbook — blocked, not executed
+
+### Current state
+
+The separate project `ram-care-security-test` currently has the deny-all rules observed by the operator:
+
+```javascript
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+```
+
+The reported Rules Playground `DENIED` results are simulations, not live cloud requests. Keep these rules unchanged until there is explicit approval to change **only** the test project. Do not perform this rehearsal against `ram-care-clinic-7496f` or any production endpoint.
+
+### Required preflight before any cloud write
+
+1. In Firebase Console, confirm the project ID is exactly `ram-care-security-test`; stop if it is anything else.
+2. Keep all fixtures synthetic. Do not upload an export, a real patient name, phone number, medical note, payment record, or production backup.
+3. The proposed rules file has an `isAdmin()` check tied to a fixed UID. Do not assume that UID is the admin in the separate test project. Create/use a dedicated test-only admin identity and review a temporary test-project rules copy that uses that project's verified test-admin UID. Never copy test identifiers or test rules into production.
+4. The current splitter (`scripts/split-patient-backup.mjs`) generates local preview JSON only. It has no Firebase writer, so it cannot itself perform a cloud rehearsal. Before importing, a separate reviewed seed utility must hard-check the exact project ID, reject any non-synthetic fixture, validate collection/field allowlists, and print a count-only reconciliation report. Do not use an ad hoc script with ambient credentials.
+
+### Execution sequence — only after explicit approval to change test-project rules
+
+- Save a copy of the deny-all rules and document the change window.
+- Publish the reviewed, test-UID-adjusted candidate rules to `ram-care-security-test` only. Re-check the project ID immediately before the Publish action. This is a future gated step and has **not** been done.
+- Seed a tiny named synthetic fixture set into the five proposed split collections and the legacy combined collection; record expected IDs, counts, and field names before writing.
+- Test direct document reads **and** collection queries as admin, reception, doctor, nursing, intern, inactive staff, malformed profile, and wrong-role user. Verify reception cannot read medical/treatment/finance/notes; nursing cannot read medical/finance; non-admin staff cannot access the legacy combined patient collection; intern and invalid profiles are denied; and booking writes cannot smuggle clinical fields.
+- Reconcile each collection's document IDs, record counts, and exact field sets against the local splitter report. Any mismatch, unexpected permission grant, or unexpected denial blocks the rehearsal.
+- Capture only synthetic test evidence, then delete synthetic documents and test identities as appropriate. Confirm the deny-all baseline is restored if the project is not being kept as a dedicated test environment.
+- Record the operator, date, project ID, rules version/hash, test fixture counts, results, and cleanup confirmation. Do not mark this runbook complete until cloud-side execution and cleanup have actually been verified.
+
+### Release gate
+
+This runbook is preparation only. The separate Firebase cloud rehearsal remains **not run**. Local emulator success does not prove cloud-project behavior, and Rules Playground simulations are not substitutes for requests made by the role-specific test identities. Production rules, deployments, and patient/payment data remain untouched.
+
