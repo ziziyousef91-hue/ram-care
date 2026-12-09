@@ -414,6 +414,8 @@ async function run() {
       "server record must not be deleted before reconnection");
 
     await context.setOffline(false);
+    await page.waitForFunction(() => navigator.onLine, undefined, { timeout: 10000 });
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
     await waitForDocumentState(testEnv, "ram_care_bookings", createdBooking.id, false);
     await waitForEmptyPendingQueue(page, uid);
 
