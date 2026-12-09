@@ -216,7 +216,12 @@ service cloud.firestore {
 
     // The migration readiness marker is admin-managed and must have a strict schema.
     match /ram_care_security_config/{documentId} {
-      allow get, list: if isAdmin();
+      // Staff may read only the schema-safe readiness marker to detect a closed migration gate.
+      allow get: if isAdmin()
+        || (documentId == "staffCollectionsV1"
+          && hasActiveRole(["reception", "doctor", "nursing", "intern"])
+          && safeStaffReadiness(resource.data));
+      allow list: if isAdmin();
       allow create, update: if isAdmin()
         && documentId == "staffCollectionsV1"
         && safeStaffReadiness(request.resource.data);
