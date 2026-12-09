@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
+import { encryptBackup } from "../../backup-crypto.js";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import { collection, doc, getDocFromServer, getDocs, setDoc, updateDoc } from "firebase/firestore";
 
@@ -318,6 +319,50 @@ async function run() {
       );
       assert.equal(queueAfterReject, null, "rejected backup must not enqueue any operation: " + invalidCase.name);
     }
+    // Exercise the actual encrypted-import UI (password dialog, decryption, preflight,
+    // queueing, and emulator persistence) using synthetic data only.
+    const encryptedImportId = "e2e-encrypted-backup-import";
+    const encryptedFixture = await encryptBackup({
+      patients: [{
+        id: encryptedImportId,
+        name: "E2E Encrypted Import Patient",
+        phone: "01000000995",
+        branch: "فرع تجريبي",
+        type: "تغذية علاجية",
+        examFee: 0,
+        stage: "موجّه للطبيب للكشف",
+        medsCost: 0,
+        updatedAt: new Date().toISOString(),
+      }],
+    }, "E2E-Encrypted-Backup-Passphrase-2026!");
+    const encryptedImportDialog = new Promise(resolve => {
+      adminPage.once("dialog", async dialog => {
+        const details = { type: dialog.type(), message: dialog.message() };
+        await dialog.accept();
+        resolve(details);
+      });
+    });
+    await adminPage.locator("#importJsonInput").setInputFiles({
+      name: "synthetic-encrypted-backup.rambackup",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(encryptedFixture)),
+    });
+    const passwordDialog = adminPage.locator('dialog[aria-label="فك تشفير نسخة RAM Clinics الاحتياطية"]');
+    await passwordDialog.waitFor({ state: "visible", timeout: 10000 });
+    await passwordDialog.locator('input[type="password"]').fill("E2E-Encrypted-Backup-Passphrase-2026!");
+    await passwordDialog.getByRole("button", { name: "متابعة" }).click();
+    const encryptedDialogDetails = await encryptedImportDialog;
+    assert.equal(encryptedDialogDetails.type, "alert", "encrypted import should show a completion notice");
+    assert.ok(encryptedDialogDetails.message.includes("تم التحقق من النسخة ووضع جميع السجلات في قائمة المزامنة"),
+      "encrypted import should pass through strict preflight and queue confirmation");
+    const encryptedImportedRecord = await waitForDocumentState(
+      testEnv, "ram_care_patients", encryptedImportId, true
+    );
+    assert.equal(encryptedImportedRecord.name, "E2E Encrypted Import Patient");
+    assert.equal(encryptedImportedRecord.data.phone, "01000000995");
+    assert.equal(encryptedImportedRecord.data.diagnosis, undefined,
+      "encrypted synthetic import must not unexpectedly include clinical detail");
+
     const validImportId = "e2e-valid-backup-import";
     const validBackup = {
       patients: [{
@@ -899,7 +944,7 @@ async function run() {
     assert.deepEqual(pageErrors, [], "first browser tab should not raise uncaught JavaScript errors");
     assert.deepEqual(secondPageErrors, [], "second browser tab should not raise uncaught JavaScript errors");
 
-    console.log("Browser E2E passed: synthetic valid-backup import/sync, reception offline create/delete, doctor clinical access, nursing treatment-only access, intern access denial pending policy, profile/readiness revocation, cross-tab sign-out, account-switch queue isolation, and tampered-queue rejection.");
+    console.log("Browser E2E passed: synthetic encrypted and legacy backup import/sync, reception offline create/delete, doctor clinical access, nursing treatment-only access, intern access denial pending policy, profile/readiness revocation, cross-tab sign-out, account-switch queue isolation, and tampered-queue rejection.");
   } finally {
     try { await secondPage?.close(); } catch (error) {}
     for (const roleContext of roleContexts) { try { await roleContext.close(); } catch (error) {} }
