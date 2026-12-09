@@ -328,12 +328,18 @@ async function run() {
         updatedAt: new Date().toISOString(),
       }],
     };
+    const validImportDialogs = [];
     const validImportDialog = new Promise(resolve => {
-      adminPage.once("dialog", async dialog => {
+      const onDialog = async dialog => {
         const details = { type: dialog.type(), message: dialog.message() };
+        validImportDialogs.push(details);
         await dialog.accept();
-        resolve(details);
-      });
+        if (dialog.type() === "alert") {
+          adminPage.off("dialog", onDialog);
+          resolve(details);
+        }
+      };
+      adminPage.on("dialog", onDialog);
     });
     await adminPage.locator("#importJsonInput").setInputFiles({
       name: "synthetic-valid-backup.json",
@@ -342,6 +348,8 @@ async function run() {
     });
     const validDialogDetails = await validImportDialog;
     assert.equal(validDialogDetails.type, "alert", "valid import should show a completion notice");
+    assert.ok(validImportDialogs.some(dialog => dialog.type === "confirm" && dialog.message.includes("غير مشفّرة")),
+      "legacy plaintext backup should require an explicit warning confirmation");
     assert.ok(validDialogDetails.message.includes("تم التحقق من النسخة ووضع جميع السجلات في قائمة المزامنة"),
       "valid import notice should explain the queue/sync path");
     const importedRecord = await waitForDocumentState(

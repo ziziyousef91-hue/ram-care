@@ -660,10 +660,10 @@
         <div class="toolbar no-print" style="margin-top:18px; border-top:1px solid var(--border); padding-top:14px;">
           <div style="display:flex; flex-wrap:wrap; gap:8px;">
             <button type="button" id="exportExcelBtn" class="success">تصدير Excel (CSV)</button>
-            <button type="button" id="backupJsonBtn" class="secondary">تحميل نسخة احتياطية (JSON)</button>
+            <button type="button" id="backupJsonBtn" class="secondary">تحميل نسخة احتياطية مشفّرة</button>
             <label class="drawer-item" style="cursor:pointer; width:auto; padding:8px 14px;">
               استيراد نسخة بيانات
-              <input id="importJsonInput" type="file" accept=".json" style="display:none;" />
+              <input id="importJsonInput" type="file" accept=".json,.rambackup" style="display:none;" />
             </label>
             <button type="button" class="secondary" onclick="window.print()">طباعة التقرير</button>
           </div>
@@ -801,6 +801,7 @@
 
   <script type="module">
     import { getUserStorageKey, createQueueOperation, isValidQueueOperation, parsePendingQueue, serializePendingQueue, prepareBackupImport } from "./offline-queue-security.js";
+    import { encryptBackup, decryptBackup, isEncryptedBackup } from "./backup-crypto.js";
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import {
       getFirestore, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot
@@ -2401,19 +2402,105 @@
       URL.revokeObjectURL(url);
     };
 
-    document.getElementById("backupJsonBtn").onclick = () => {
+    async function requestBackupPassword({ title, confirmPassword = false, minimumLength = 0 }) {
+      return new Promise(resolve => {
+        const dialog = document.createElement("dialog");
+        dialog.setAttribute("aria-label", title);
+        dialog.style.cssText = "max-width: min(92vw, 420px); width: 100%; border: 1px solid var(--muted); border-radius: 14px; padding: 20px; background: var(--card); color: var(--text);";
+        const heading = document.createElement("h3");
+        heading.textContent = title;
+        const form = document.createElement("form");
+        const passwordLabel = document.createElement("label");
+        passwordLabel.textContent = "كلمة مرور النسخة الاحتياطية";
+        passwordLabel.style.display = "block";
+        const passwordInput = document.createElement("input");
+        passwordInput.type = "password";
+        passwordInput.autocomplete = "new-password";
+        passwordInput.required = true;
+        passwordInput.minLength = minimumLength;
+        passwordInput.style.cssText = "display:block;width:100%;margin:8px 0 14px;padding:10px;";
+        passwordLabel.appendChild(passwordInput);
+        form.appendChild(passwordLabel);
+        let confirmInput = null;
+        if (confirmPassword) {
+          const confirmLabel = document.createElement("label");
+          confirmLabel.textContent = "تأكيد كلمة المرور";
+          confirmLabel.style.display = "block";
+          confirmInput = document.createElement("input");
+          confirmInput.type = "password";
+          confirmInput.autocomplete = "new-password";
+          confirmInput.required = true;
+          confirmInput.minLength = minimumLength;
+          confirmInput.style.cssText = "display:block;width:100%;margin:8px 0 14px;padding:10px;";
+          confirmLabel.appendChild(confirmInput);
+          form.appendChild(confirmLabel);
+        }
+        const error = document.createElement("p");
+        error.setAttribute("role", "alert");
+        error.style.color = "var(--danger)";
+        form.appendChild(error);
+        const actions = document.createElement("div");
+        actions.style.cssText = "display:flex;gap:8px;justify-content:flex-start;";
+        const submit = document.createElement("button");
+        submit.type = "submit";
+        submit.textContent = "متابعة";
+        const cancel = document.createElement("button");
+        cancel.type = "button";
+        cancel.textContent = "إلغاء";
+        cancel.addEventListener("click", () => dialog.close(""));
+        actions.append(submit, cancel);
+        form.appendChild(actions);
+        form.addEventListener("submit", event => {
+          event.preventDefault();
+          if (confirmInput && passwordInput.value !== confirmInput.value) {
+            error.textContent = "كلمتا المرور غير متطابقتين.";
+            confirmInput.focus();
+            return;
+          }
+          if (minimumLength && passwordInput.value.length < minimumLength) {
+            error.textContent = "استخدمي كلمة مرور من 12 حرفًا على الأقل.";
+            passwordInput.focus();
+            return;
+          }
+          dialog.close(passwordInput.value);
+        });
+        dialog.append(heading, form);
+        dialog.addEventListener("close", () => {
+          const result = dialog.returnValue || null;
+          dialog.remove();
+          resolve(result);
+        }, { once: true });
+        document.body.appendChild(dialog);
+        dialog.showModal();
+        passwordInput.focus();
+      });
+    }
+
+    document.getElementById("backupJsonBtn").onclick = async () => {
       if (!isAdminAuthenticated || !activeUserUid) {
         alert("يلزم تسجيل دخول المدير قبل تصدير البيانات.");
         return;
       }
-      if (!window.confirm("النسخة الاحتياطية تحتوي على بيانات مرضى طبية وشخصية ومالية. احتفظي بها بشكل مشفّر وفي مكان موثوق فقط. متابعة إنشاء النسخة؟")) return;
-      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "ram-care-backup.json";
-      a.click();
-      URL.revokeObjectURL(url);
+      if (!window.confirm("ستُشفّر النسخة الاحتياطية بكلمة مرور تختارينها. احتفظي بكلمة المرور منفصلة؛ لا يمكن استعادة الملف بدونها. متابعة؟")) return;
+      try {
+        const password = await requestBackupPassword({
+          title: "تشفير نسخة RAM Clinics",
+          confirmPassword: true,
+          minimumLength: 12
+        });
+        if (!password) return;
+        const encrypted = await encryptBackup(state, password);
+        const blob = new Blob([JSON.stringify(encrypted)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "ram-clinics-backup.rambackup";
+        a.click();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        console.error("Encrypted backup export failed:", err);
+        alert("تعذّر إنشاء النسخة المشفّرة. تأكدي من استخدام اتصال آمن ومتصفح يدعم التشفير ثم حاولي مجددًا.");
+      }
     };
 
     document.getElementById("importJsonInput").addEventListener("change", async e => {
@@ -2426,10 +2513,26 @@
           return;
         }
 
-        const parsed = JSON.parse(await file.text());
+        const fileContents = JSON.parse(await file.text());
+        const encryptedFile = isEncryptedBackup(fileContents);
+        let parsed = fileContents;
+        if (encryptedFile) {
+          const password = await requestBackupPassword({ title: "فك تشفير نسخة RAM Clinics الاحتياطية" });
+          if (!password) {
+            alert("تم إلغاء استيراد النسخة الاحتياطية.");
+            e.target.value = "";
+            return;
+          }
+          parsed = await decryptBackup(fileContents, password);
+        }
+
         // Strict preflight rejects unknown collections and malformed payloads before
         // the queue, visible state, or account-scoped caches can be changed.
         const prepared = prepareBackupImport(parsed, activeUserUid);
+        if (!encryptedFile && !window.confirm("تحذير: هذه نسخة احتياطية قديمة غير مشفّرة وقد تحتوي على بيانات طبية وشخصية. لا تكملي إلا إذا كنتِ تثقين في الملف ومكان حفظه. متابعة الاستيراد؟")) {
+          e.target.value = "";
+          return;
+        }
         const keys = ["patients", "bookings", "sessions", "subs", "inventory"];
         const imported = prepared.imported;
         const queued = prepared.operations.map(({ op, type, id, item }) => ({ op, type, id, item }));
