@@ -291,7 +291,7 @@
         <div id="statActiveSubs" class="value">0</div>
       </div>
       <div class="stat-card">
-        <div class="label">إجمالي المدفوعات (ج.م)</div>
+        <div class="label">إجمالي القيم المالية المسجلة (ج.م)</div>
         <div id="statTotalRevenue" class="value">0</div>
       </div>
     </section>
@@ -2540,12 +2540,13 @@
       const medsSum = filteredPatients.reduce((acc, p) => acc + Number(p.medsCost || 0), 0);
       const sesSum = filteredSessions.reduce((acc, s) => acc + Number(s.price || 0), 0);
       const subPaidSum = filteredSubs.reduce((acc, s) => acc + Number(s.paid || 0), 0);
-      const totalCollected = examSum + medsSum + sesSum + subPaidSum;
+      // Legacy exam/medication/session values are recorded amounts, not proof of cash received.
+      const totalRecordedValues = examSum + medsSum + sesSum + subPaidSum;
 
       document.getElementById("reportSummaryBox").innerHTML =
         `عدد المرضى المطابقين: <strong>${filteredPatients.length}</strong> | عدد الجلسات: <strong>${filteredSessions.length}</strong> | عدد الاشتراكات: <strong>${filteredSubs.length}</strong>\n` +
-        `إيرادات الكشوفات: <strong>${examSum} ج.م</strong> | الأدوية: <strong>${medsSum} ج.م</strong> | الجلسات الفردية: <strong>${sesSum} ج.م</strong> | مدفوعات الاشتراكات: <strong>${subPaidSum} ج.م</strong>\n` +
-        `الإجمالي المحصل للفترة: <strong>${totalCollected} ج.م</strong>`;
+        `رسوم الكشف المسجلة: <strong>${examSum} ج.م</strong> | تكلفة الأدوية المسجلة: <strong>${medsSum} ج.م</strong> | قيمة الجلسات المسجلة: <strong>${sesSum} ج.م</strong> | مدفوعات الاشتراكات المسجلة: <strong>${subPaidSum} ج.م</strong>\n` +
+        `إجمالي القيم المسجلة (ليس إثباتًا للتحصيل النقدي): <strong>${totalRecordedValues} ج.م</strong><br><small>تنبيه: رسوم الكشف والأدوية والجلسات لا تؤكد وحدها استلام المبلغ. يلزم توثيق التحصيل قبل اعتماد إجمالي الإيرادات.</small>`;
 
       const docMap = {};
       filteredSessions.forEach(s => {
