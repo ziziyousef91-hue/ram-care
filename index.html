@@ -969,6 +969,7 @@
     let isAdminAuthenticated = false;
     let firestoreUnsubscribers = [];
     let staffProfileUnsubscribe = null;
+    let staffReadinessUnsubscribe = null;
     let pendingAuthNotice = "";
     let listenersStarted = false;
     const syncStatusEl = document.getElementById("syncStatus");
@@ -1175,6 +1176,27 @@
       return keys.length === 2 && keys[0] === "active" && keys[1] === "role"
         && typeof profile.active === "boolean"
         && ["reception", "doctor", "nursing", "intern"].includes(profile.role);
+    }
+
+    function validStaffReadiness(data) {
+      if (!data || typeof data !== "object" || Array.isArray(data)) return false;
+      const keys = Object.keys(data).sort();
+      return keys.length === 4
+        && keys[0] === "bookingsReady"
+        && keys[1] === "contactsReady"
+        && keys[2] === "medicalReady"
+        && keys[3] === "treatmentReady"
+        && keys.every(key => typeof data[key] === "boolean");
+    }
+
+    function staffRoleHasReadyCollections(role, readiness) {
+      const required = {
+        reception: ["contactsReady", "bookingsReady"],
+        doctor: ["contactsReady", "bookingsReady", "medicalReady", "treatmentReady"],
+        nursing: ["contactsReady", "bookingsReady", "treatmentReady"],
+        intern: []
+      }[role];
+      return Array.isArray(required) && required.every(key => readiness[key] === true);
     }
 
     function upsertById(records, item) {
@@ -1467,10 +1489,19 @@
       renderAll();
     }
 
+    function stopStaffReadinessListener() {
+      if (staffReadinessUnsubscribe) {
+        try { staffReadinessUnsubscribe(); } catch (e) {}
+      }
+      staffReadinessUnsubscribe = null;
+    }
+
     function stopStaffProfileListener() {
-      if (!staffProfileUnsubscribe) return;
-      try { staffProfileUnsubscribe(); } catch (e) {}
+      if (staffProfileUnsubscribe) {
+        try { staffProfileUnsubscribe(); } catch (e) {}
+      }
       staffProfileUnsubscribe = null;
+      stopStaffReadinessListener();
     }
 
     async function revokeStaffSession(uid, reason) {
@@ -1509,6 +1540,37 @@
             void revokeStaffSession(uid);
           } else {
             setStatus("تعذر التحقق من تحديث صلاحيات الموظف مؤقتًا؛ ستظل بيانات الأوفلاين محفوظة لحين عودة الاتصال.");
+          }
+        }
+      );
+    }
+
+    function startStaffReadinessListener(uid, role, generation) {
+      stopStaffReadinessListener();
+      if (!["reception", "doctor", "nursing"].includes(role)) return;
+      staffReadinessUnsubscribe = onSnapshot(
+        doc(db, "ram_care_security_config", "staffCollectionsV1"),
+        snapshot => {
+          if (generation !== authStateGeneration || !auth.currentUser
+              || auth.currentUser.uid !== uid || activeUserUid !== uid || isAdminAuthenticated) return;
+          const readiness = snapshot.exists() ? snapshot.data() : null;
+          if (!validStaffReadiness(readiness) || !staffRoleHasReadyCollections(role, readiness)) {
+            void revokeStaffSession(
+              uid,
+              "تم إيقاف وصول الموظفين لأن اعتماد مراجعة بيانات الأقسام المسموح بها غير مكتمل أو تم إلغاؤه. تم إخفاء البيانات وتسجيل الخروج."
+            );
+          }
+        },
+        error => {
+          if (generation !== authStateGeneration || !auth.currentUser
+              || auth.currentUser.uid !== uid || activeUserUid !== uid || isAdminAuthenticated) return;
+          if (error?.code === "permission-denied" || error?.code === "firestore/permission-denied") {
+            void revokeStaffSession(
+              uid,
+              "تعذر التحقق من اعتماد بيانات الموظفين. تم إخفاء البيانات وتسجيل الخروج لحماية السجلات."
+            );
+          } else {
+            setStatus("تعذر التحقق من اعتماد البيانات مؤقتًا؛ لا تجري تغييرات جديدة حتى يعود الاتصال.");
           }
         }
       );
@@ -1726,6 +1788,7 @@
           ? "تم التحقق من الدور، لكن قائمة الأوفلاين تحتوي عمليات غير معتمدة وتم إيقافها."
           : "تم التحقق من الدور — جاري تحميل البيانات المسموح بها");
         startStaffProfileListener(user.uid, currentRole, generation);
+        startStaffReadinessListener(user.uid, currentRole, generation);
         startFirestoreListeners();
         void flushPendingOperations();
       } catch (error) {
