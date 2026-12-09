@@ -26,8 +26,16 @@ export async function recordPatientPayment(db, patientId, payment) {
     throw new TypeError("Payment must be an object.");
   }
 
+  const contactRef = doc(db, PATIENT_COLLECTIONS.contacts, patientId);
   const financeRef = doc(db, PATIENT_COLLECTIONS.finance, patientId);
   return runTransaction(db, async transaction => {
+    // Refuse orphan financial records: a payment must target an existing patient
+    // in the primary split model, not just any caller-supplied document ID.
+    const contactSnapshot = await transaction.get(contactRef);
+    if (!contactSnapshot.exists()) {
+      throw new Error("Patient contact record not found.");
+    }
+
     const snapshot = await transaction.get(financeRef);
     const current = snapshot.exists() ? snapshot.data() : {};
     const result = appendPaymentIdempotently(current, payment);
