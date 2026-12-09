@@ -238,15 +238,15 @@ export function summarizePatientFinance(record) {
     throw new TypeError("Patient finance total charges must remain finite.");
   }
   const totalCharges = roundMoney(rawTotalCharges);
-  totalPaid = roundMoney(totalPaid);
-  const expectedBalance = roundMoney(totalCharges - totalPaid);
+  const roundedTotalPaid = roundMoney(totalPaid);
+  const expectedBalance = roundMoney(totalCharges - roundedTotalPaid);
   const recordedBalance = Object.hasOwn(record, "balance") ? roundMoney(record.balance) : null;
 
   return Object.freeze({
     examFee: roundMoney(examFee),
     medsCost: roundMoney(medsCost),
     totalCharges,
-    totalPaid,
+    totalPaid: roundedTotalPaid,
     expectedBalance,
     recordedBalance,
     balanceMatches: recordedBalance === null ? null : Math.abs(recordedBalance - expectedBalance) < 0.01
