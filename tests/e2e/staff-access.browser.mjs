@@ -102,6 +102,24 @@ async function waitForDocumentState(_testEnv, collectionName, documentId, should
     + (shouldExist ? "exist" : "be deleted") + " according to the Firestore emulator REST API");
 }
 
+async function waitForDocumentFields(collectionName, documentId, expectedFields, timeoutMs = 15000) {
+  const deadline = Date.now() + timeoutMs;
+  let latest = null;
+  while (Date.now() < deadline) {
+    latest = await fetchEmulatorDocument(collectionName, documentId);
+    if (latest.status !== 200 && latest.status !== 404) {
+      throw new Error("Firestore emulator document read failed: " + JSON.stringify(latest));
+    }
+    if (latest.exists && Object.entries(expectedFields).every(([key, value]) => latest.data?.[key] === value)) {
+      return latest;
+    }
+    await new Promise(resolve => setTimeout(resolve, 200));
+  }
+  throw new Error("Timed out waiting for " + collectionName + "/" + documentId
+    + " to contain expected fields " + JSON.stringify(expectedFields)
+    + "; last state=" + JSON.stringify(latest));
+}
+
 async function waitForEmptyPendingQueue(page, uid, timeoutMs = 15000) {
   await page.waitForFunction(
     staffUid => {
@@ -530,12 +548,12 @@ async function run() {
     await adminPage.locator("#patAddress").fill("عنوان اختبار بعد التعديل");
     await adminPage.locator("#patDiagnosis").fill("تشخيص محدّث تجريبي");
     await adminPage.locator("#patientForm button[type='submit']").click();
-    const updatedAdmin = await waitForDocumentState(testEnv, "ram_care_patient_admin", lifecyclePatient.id, true);
-    const updatedMedical = await waitForDocumentState(testEnv, "ram_care_patient_medical", lifecyclePatient.id, true);
-    assert.equal(updatedAdmin.data.address, "عنوان اختبار بعد التعديل",
-      "editing a patient should update the admin document in the split model");
-    assert.equal(updatedMedical.data.diagnosis, "تشخيص محدّث تجريبي",
-      "editing a patient should update the medical document in the split model");
+    await waitForDocumentFields("ram_care_patient_admin", lifecyclePatient.id, {
+      address: "عنوان اختبار بعد التعديل"
+    });
+    await waitForDocumentFields("ram_care_patient_medical", lifecyclePatient.id, {
+      diagnosis: "تشخيص محدّث تجريبي"
+    });
 
     await adminPage.reload({ waitUntil: "domcontentloaded" });
     await adminPage.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
