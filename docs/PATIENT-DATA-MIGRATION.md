@@ -2,7 +2,7 @@
 
 ## Status and safety boundary
 
-This is a migration design and test checklist only. It does not connect to Firebase, read live patient records, migrate anything, publish rules, or deploy the app. The proposed role-aware rules remain in `firestore.roles-proposed.rules`; `firestore.rules` intentionally remains admin-only. The product display name is **RAM Clinics**. Firebase collection and repository identifiers retain their legacy technical names for compatibility.
+This is a migration design and test checklist only. It does not connect to Firebase, read live patient records, migrate anything, publish rules, or deploy the app. The proposed role-aware rules remain in `firestore.roles-proposed.rules`. The review branch adds a new admin-only baseline at `firestore.rules`; `main` did not previously contain that file, and it has not been published to Firebase. The product display name is **RAM Clinics**. Firebase collection and repository identifiers retain their legacy technical names for compatibility.
 
 ## Why the split is required
 

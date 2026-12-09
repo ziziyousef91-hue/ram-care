@@ -12,7 +12,7 @@ This is a review-only branch. Nothing in this PR has been merged or deployed to 
 
 ## Completed on the review branch
 
-1. Preserved an admin-only Firestore rules baseline.
+1. Added an explicit admin-only safety baseline in `firestore.rules` on this review branch. The `main` branch did not previously include this file; it has not been published to Firebase, so deployed rules remain unchanged.
 2. Added proposed role rules with strict employee-profile schemas, active-profile checks, record field/type/length validation, and denial of staff reads from malformed or combined legacy records.
 3. Added Firestore emulator tests for role boundaries, inactive/contaminated profiles, client-forged roles, malformed/nested records, queries, deletion guards, and the migration-readiness gate required before staff collection lists are enabled.
 4. Added a local-only patient and booking backup splitter. It has no Firebase connection or database write path; it strips document IDs from payloads, blocks duplicate/invalid IDs and malformed bookings, and reports repeated phone candidates for manual review.

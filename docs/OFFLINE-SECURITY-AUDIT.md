@@ -6,7 +6,7 @@ This audit covers the review-branch `index.html` and `offline-queue-security.js`
 
 ## Current access boundary
 
-- The deployed production path remains admin-only.
+- The currently deployed production path remains admin-only. This review branch adds a separate conservative baseline file at `firestore.rules`; that file is new relative to `main` and has not been published to Firebase.
 - The review branch checks staff roles against a server-managed `ram_care_users/{uid}` profile and routes staff to separated contact, booking, medical, and treatment collections.
 - The admin path still uses combined legacy patient records. Staff must never receive access to that combined collection.
 - Proposed role rules have not been published, and no live records have been migrated.
