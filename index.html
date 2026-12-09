@@ -1974,9 +1974,9 @@
             <div class="meta">ملخص النشاط: <strong>${patSessions.length}</strong> جلسات مسجلة | <strong>${patSubs.length}</strong> اشتراكات</div>
             <div class="card-actions no-print">
               <a href="${waUrl(p.phone, msg)}" target="_blank"><button type="button" class="success sm">واتساب</button></a>
-              ${(["admin", "reception", "doctor"].includes(currentRole)) ? `<button type="button" class="secondary sm" data-edit-pat="${p.id}">تعديل / استكمال</button>` : ""}
-              ${currentRole === "admin" ? `<button type="button" class="warning sm" data-dispense-pat="${p.id}">تم صرف العلاج</button>` : ""}
-              ${currentRole === "admin" ? `<button type="button" class="danger sm" data-del-pat="${p.id}">حذف</button>` : ""}
+              ${(["admin", "reception", "doctor"].includes(currentRole)) ? `<button type="button" class="secondary sm" data-edit-pat="${esc(p.id)}">تعديل / استكمال</button>` : ""}
+              ${currentRole === "admin" ? `<button type="button" class="warning sm" data-dispense-pat="${esc(p.id)}">تم صرف العلاج</button>` : ""}
+              ${currentRole === "admin" ? `<button type="button" class="danger sm" data-del-pat="${esc(p.id)}">حذف</button>` : ""}
             </div>
           </article>
         `;
@@ -2077,9 +2077,9 @@
             <div class="card-actions no-print">
               <a href="${waUrl(b.phone, msg)}" target="_blank"><button type="button" class="success sm">تذكير / ترحيب واتساب</button></a>
               ${(["admin", "reception"].includes(currentRole)) ? `
-                <button type="button" class="secondary sm" data-confirm-bk="${b.id}">تأكيد الموعد</button>
-                <button type="button" class="warning sm" data-arrive-bk="${b.id}">تسجيل حضور (Finish)</button>
-                <button type="button" class="danger sm" data-del-bk="${b.id}">إلغاء</button>
+                <button type="button" class="secondary sm" data-confirm-bk="${esc(b.id)}">تأكيد الموعد</button>
+                <button type="button" class="warning sm" data-arrive-bk="${esc(b.id)}">تسجيل حضور (Finish)</button>
+                <button type="button" class="danger sm" data-del-bk="${esc(b.id)}">إلغاء</button>
               ` : ""}
             </div>
           </article>
@@ -2149,9 +2149,9 @@
           <div class="meta">القيمة: <strong>${s.price} ج.م</strong> | الدكتور: ${esc(s.doctor)} (${s.docPercent}% = <strong>${s.docShare} ج.م</strong>)</div>
           <div class="card-actions no-print">
             ${(currentRole !== "patient" && currentRole !== "intern") ? `
-              <button type="button" class="success sm" data-toggle-ses="${s.id}">${s.status === "تمت" ? "إعادة لغير منفذة" : "تأكيد تنفيذ الجلسة"}</button>
+              <button type="button" class="success sm" data-toggle-ses="${esc(s.id)}">${s.status === "تمت" ? "إعادة لغير منفذة" : "تأكيد تنفيذ الجلسة"}</button>
             ` : ""}
-            ${currentRole === "admin" ? `<button type="button" class="danger sm" data-del-ses="${s.id}">حذف</button>` : ""}
+            ${currentRole === "admin" ? `<button type="button" class="danger sm" data-del-ses="${esc(s.id)}">حذف</button>` : ""}
           </div>
         </article>
       `).join("");
@@ -2220,7 +2220,7 @@
             <div><strong>جلسة ${slot.index}</strong></div>
             <div>${slot.done ? `تمت (${esc(slot.date || "اليوم")})` : "لم تتم"}</div>
             ${(currentRole !== "patient" && currentRole !== "intern") ? `
-              <button type="button" class="secondary sm" style="margin-top:4px; width:100%;" data-toggle-slot="${sub.id}|${idx}">
+              <button type="button" class="secondary sm" style="margin-top:4px; width:100%;" data-toggle-slot="${esc(sub.id)}|${idx}">
                 ${slot.done ? "إلغاء التنفيذ" : "تم تنفيذها"}
               </button>
             ` : ""}
@@ -2239,7 +2239,7 @@
             ${remainingSessions <= 1 ? `<div class="meta"><span class="tag danger">تنبيه: الاشتراك أوشك على الانتهاء أو انتهى</span></div>` : ""}
             <div class="sessions-grid">${slotsHtml}</div>
             <div class="card-actions no-print">
-              ${currentRole === "admin" ? `<button type="button" class="danger sm" data-del-sub="${sub.id}">حذف الاشتراك</button>` : ""}
+              ${currentRole === "admin" ? `<button type="button" class="danger sm" data-del-sub="${esc(sub.id)}">حذف الاشتراك</button>` : ""}
             </div>
           </article>
         `;
@@ -2293,7 +2293,7 @@
           </div>
           <div class="meta">القيمة السعرية: <strong>${item.price} ج.م</strong> | الكمية: <strong>${item.qty}</strong></div>
           <div class="card-actions no-print">
-            ${currentRole === "admin" ? `<button type="button" class="danger sm" data-del-inv="${item.id}">حذف</button>` : ""}
+            ${currentRole === "admin" ? `<button type="button" class="danger sm" data-del-inv="${esc(item.id)}">حذف</button>` : ""}
           </div>
         </article>
       `).join("");

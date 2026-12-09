@@ -9,6 +9,8 @@ const PROJECT_ID = "demo-ram-care-security-roles-test";
 const AUTH_EMULATOR = "http://127.0.0.1:9099";
 const PRIVATE_DIAGNOSIS = "E2E_PRIVATE_DIAGNOSIS_MUST_NOT_APPEAR";
 const PATIENT_ID = "e2e-patient-1";
+const INJECTED_PATIENT_ID = 'e2e-quote"><img src=x data-e2e-injected="true';
+const INJECTED_BOOKING_ID = 'e2e-booking-quote"><img src=x data-e2e-booking-injected="true';
 const email = "reception-smoke@example.test";
 const password = "E2e-Test-Password-123!";
 
@@ -207,6 +209,10 @@ async function run() {
         name: "E2E Reception Patient",
         phone: "01000000000",
       });
+      await setDoc(doc(firestore, "ram_care_patient_contacts", INJECTED_PATIENT_ID), {
+        name: "E2E Escaped ID Patient",
+        phone: "01000000007",
+      });
       await setDoc(doc(firestore, "ram_care_bookings", "e2e-booking-1"), {
         name: "E2E Reception Patient",
         phone: "01000000000",
@@ -214,6 +220,16 @@ async function run() {
         visitType: "exam",
         date: "2099-01-01",
         time: "10:00",
+        status: "مؤكد",
+        arrived: false,
+      });
+      await setDoc(doc(firestore, "ram_care_bookings", INJECTED_BOOKING_ID), {
+        name: "E2E Escaped ID Booking",
+        phone: "01000000008",
+        branch: "test",
+        visitType: "exam",
+        date: "2099-01-02",
+        time: "11:00",
         status: "مؤكد",
         arrived: false,
       });
@@ -415,6 +431,16 @@ async function run() {
     const visibleText = await page.locator("body").innerText();
     assert.ok(!visibleText.includes(PRIVATE_DIAGNOSIS), "reception UI must not render the synthetic diagnosis");
     assert.ok(visibleText.includes("E2E Reception Patient"), "synthetic contact should be visible to reception");
+    assert.ok(visibleText.includes("E2E Escaped ID Patient"), "synthetic document with a hostile-looking ID should still render as data");
+    await page.waitForFunction(
+      () => document.querySelector("#bookingsList")?.textContent?.includes("E2E Escaped ID Booking"),
+      undefined,
+      { timeout: 10000 }
+    );
+    assert.equal(await page.locator('#patientsList img[data-e2e-injected="true"]').count(), 0,
+      "Firestore patient document IDs must not be parsed as injected HTML");
+    assert.equal(await page.locator('#bookingsList img[data-e2e-booking-injected="true"]').count(), 0,
+      "Firestore booking document IDs must not be parsed as injected HTML");
 
     await page.waitForFunction(
       staffUid => localStorage.getItem("ram_care_v3_" + encodeURIComponent(staffUid) + "_contacts") !== null,
