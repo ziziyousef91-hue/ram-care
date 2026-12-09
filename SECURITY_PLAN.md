@@ -29,14 +29,14 @@ This is a review-only branch. Nothing in this PR has been merged or deployed to 
 
 1. **Rehearse migration on a separate Firebase test project.** Use synthetic test data, compare IDs/counts/field sets, and manually review duplicates, malformed records, unknown legacy fields, and free-text notes.
 2. **Resolve un-migrated domains.** Operational notes and finance remain admin-only/review-only. Nursing and intern permissions require explicit policy review rather than inferred access.
-3. **Expand browser end-to-end coverage.** A Playwright test now exercises reception login, hides the diagnosis editor and synthetic diagnosis, then deactivates the staff profile during the session and verifies sign-out and cache clearing against local emulators. Still to cover: offline edits/reconnect/deletion, tampered queues, imports, cross-tab behavior, account switching, and broader role-specific journeys.
+3. **Expand remaining browser end-to-end coverage.** Isolated Chromium tests now cover reception login, clinical-data concealment, offline contact creation/reconnect, offline booking deletion/reconnect, staff-profile revocation, readiness-gate withdrawal, cache clearing, and sign-out. Still to cover: tampered queues, imports, cross-tab behavior, account switching, and broader role-specific journeys.
 4. **Review backups and rollout/rollback.** Create an independent encrypted backup and documented rollback procedure. Obtain explicit approval before any production rules, migration, or deployment changes.
 
 ## Verification
 
-The latest review-branch commit `c4d77f48be462852ce3cd1117e8791bc16b6f5bd` passed GitHub Actions run [48195822026](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48195822026) with **35/35 automated unit/emulator and source tests passing**. The Playwright browser E2E also passed against isolated local Auth and Firestore emulators, covering reception login, hiding the clinical diagnosis, staff-profile deactivation, readiness-marker withdrawal, removal of visible/cached records, and sign-out.
+The latest review-branch commit `841702430540d5ac16b97f7ed82b6aa0a4cfd442` passed GitHub Actions run [48200863139](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48200863139) with **38/38 automated unit/emulator and source tests passing**. Isolated Chromium browser E2E also passed against local Auth and Firestore emulators, covering reception login, clinical-data concealment, offline contact creation/reconnect, offline booking deletion/reconnect, staff-profile revocation, readiness-gate withdrawal, cache clearing, and sign-out.
 
-These checks validate the review branch only. They do not replace a separate Firebase test-project migration rehearsal or the remaining offline queue/import/cross-tab/account-switch journeys.
+These checks validate the review branch only. They do not replace a separate Firebase test-project migration rehearsal or the remaining tampered-queue/import/cross-tab/account-switch journeys.
 ## Safety rule
 
 Do not merge, deploy, publish proposed rules, enable production staff access, or migrate production data until the remaining items above pass review. Keep the PR in draft state until then.
