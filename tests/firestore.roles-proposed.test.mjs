@@ -289,6 +289,51 @@ test("admin retains access to legacy data and controls staff profiles", async ()
 });
 
 
+test("staff list queries require an approved schema-audit marker and work for clean collections", async () => {
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID).firestore();
+  const receptionDb = testEnv.authenticatedContext(TEST_UIDS.reception).firestore();
+  const doctorDb = testEnv.authenticatedContext(TEST_UIDS.doctor).firestore();
+  const nursingDb = testEnv.authenticatedContext(TEST_UIDS.nursing).firestore();
+
+  // Lists remain denied while malformed historical documents might be present.
+  await assertFails(getDocs(collection(receptionDb, "ram_care_patient_contacts")));
+  await assertFails(getDocs(collection(receptionDb, "ram_care_bookings")));
+
+  // Simulate an audited clean migration by removing malformed fixtures before approving lists.
+  for (const [collectionName, recordId] of [
+    ["ram_care_patient_contacts", "contaminated-contact"],
+    ["ram_care_bookings", "contaminated-booking"],
+    ["ram_care_bookings", "malformed-booking"],
+    ["ram_care_patient_medical", "contaminated-medical"],
+    ["ram_care_patient_medical", "nested-medical"],
+    ["ram_care_patient_treatment", "contaminated-treatment"],
+    ["ram_care_patient_treatment", "nested-treatment"],
+  ]) {
+    await assertSucceeds(deleteDoc(doc(adminDb, collectionName, recordId)));
+  }
+
+  await assertSucceeds(setDoc(doc(adminDb, "ram_care_security_config", "staffCollectionsV1"), {
+    contactsReady: true,
+    bookingsReady: true,
+    medicalReady: true,
+    treatmentReady: true,
+  }));
+
+  await assertSucceeds(getDocs(collection(receptionDb, "ram_care_patient_contacts")));
+  await assertSucceeds(getDocs(collection(receptionDb, "ram_care_bookings")));
+  await assertSucceeds(getDocs(collection(doctorDb, "ram_care_patient_medical")));
+  await assertSucceeds(getDocs(collection(nursingDb, "ram_care_patient_treatment")));
+
+  // The marker cannot be given an unknown field, even by the manager.
+  await assertFails(setDoc(doc(adminDb, "ram_care_security_config", "staffCollectionsV1"), {
+    contactsReady: true,
+    bookingsReady: true,
+    medicalReady: true,
+    treatmentReady: true,
+    unexpected: "must be rejected",
+  }));
+});
+
 test("deactivating a staff profile blocks subsequent contact reads and writes", async () => {
   const adminDb = testEnv.authenticatedContext(ADMIN_UID).firestore();
   const staffDb = testEnv.authenticatedContext(TEST_UIDS.reception).firestore();
