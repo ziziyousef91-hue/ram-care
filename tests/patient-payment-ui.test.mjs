@@ -40,4 +40,5 @@ test("payment adapter uses a transaction and verifies patient contact exists", (
   assert.match(browserAdapter, /if \(!contactSnapshot\.exists\(\)\) throw new Error\("Patient contact record not found\."/);
   assert.match(browserAdapter, /appendPaymentIdempotently\(current, payment\)/);
   assert.match(browserAdapter, /transaction\.set\(financeRef, nextFinance\)/);
+  assert.doesNotMatch(browserAdapter, /nextFinance\.balance\s*=/, "payment entry must not overwrite the ambiguous legacy balance field");
 });
