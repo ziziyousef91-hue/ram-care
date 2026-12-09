@@ -122,6 +122,14 @@ test("split and compose both enforce finance value validation", () => {
 });
 
 
+test("rejects overflowing charge totals during reconciliation", () => {
+  assert.throws(() => summarizePatientFinance({
+    examFee: Number.MAX_VALUE,
+    medsCost: Number.MAX_VALUE,
+    payments: []
+  }), /total charges must remain finite/);
+});
+
 test("reconciles finance totals without mutating the source record", () => {
   const source = {
     examFee: 100,
