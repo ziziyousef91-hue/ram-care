@@ -132,3 +132,19 @@ This runbook is preparation only. The separate Firebase cloud rehearsal remains 
 GitHub Actions run [48362483076](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48362483076) completed successfully on the experimental branch. The job passed both the Firestore rules tests against the **local emulator** and the staff browser end-to-end checks against **local emulators**. This verifies the current isolated test suite only; it is not a live request to `ram-care-security-test`, not a cloud migration rehearsal, and not production validation.
 
 No Firebase rules were published or changed during this verification. The deny-all baseline in `ram-care-security-test` remains a reported operator-observed state; the separate cloud rehearsal remains blocked pending explicit approval to change test-project rules and a reviewed test-only seed utility. Production project `ram-care-clinic-7496f`, live patient/payment data, and deployments remain out of scope.
+
+## Operator handoff — test-project rehearsal remains gated
+
+As of 2026-12-09, the automated test run [48362483076](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48362483076) is green for local emulators. The next step is **not** another local test: it is a controlled cloud rehearsal in `ram-care-security-test`, which cannot be performed by the repository's preview splitter and has not been run.
+
+### Exact stop/go checklist
+
+- [ ] Operator explicitly approves changing Firestore rules in `ram-care-security-test` only. Without this approval, do not press Publish and keep the deny-all rules unchanged.
+- [ ] Verify the Firebase Console project ID visibly reads `ram-care-security-test`; if not, stop.
+- [ ] Verify the test-only admin UID used in the candidate rules belongs to the isolated test project. The fixed UID in the proposed rules must not be assumed valid for that project.
+- [ ] Review a temporary candidate rules file and a dedicated seed utility before any cloud write. The seed utility must hard-code an allowlist of target project ID and collections, reject production-looking/non-synthetic fixtures, validate each field allowlist, use explicit project selection (never ambient default), and print a count-only preview before write.
+- [ ] Keep fixtures artificial and visibly labelled synthetic; never use a patient export, real phone number, clinical note, payment or production backup.
+- [ ] Run role checks for direct reads, collection queries and denied writes; reconcile IDs/counts/field sets; then remove synthetic records/test identities and verify cleanup.
+- [ ] Capture the project ID, candidate rules hash, fixture counts and results. Do not mark this rehearsal complete until the cloud requests and cleanup have been observed.
+
+**Current decision:** blocked pending explicit approval for the test-project-only rules change. This does not request or authorize any production action. The production Firebase project, production deployments, and live patient/payment data remain out of scope.
