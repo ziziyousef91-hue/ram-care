@@ -4,7 +4,7 @@
  * the server-side authority; this adapter never widens access.
  */
 import { doc, runTransaction } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-import { PATIENT_COLLECTIONS, summarizePatientFinance } from "./patient-data-model.js";
+import { PATIENT_COLLECTIONS } from "./patient-data-model.js";
 import { appendPaymentIdempotently } from "./patient-payment-ledger.js";
 
 function assertPatientId(patientId) {
@@ -28,7 +28,6 @@ export async function recordPatientPaymentInBrowser(db, patientId, payment) {
     const result = appendPaymentIdempotently(current, payment);
     if (!result.duplicate) {
       const nextFinance = { ...current, payments: result.payments };
-      nextFinance.balance = summarizePatientFinance(nextFinance).expectedBalance;
       transaction.set(financeRef, nextFinance);
     }
     return { duplicate: result.duplicate, totalPaid: result.totalPaid, paymentCount: result.payments.length };
