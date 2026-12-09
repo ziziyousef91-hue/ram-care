@@ -26,7 +26,7 @@ test("local Cloudflare static preview is UI-only and cannot reach clinic Firebas
       if (url.includes("ram-care-clinic-7496f")) productionConfigRequests.push(url);
     });
 
-    await page.goto(baseURL, { waitUntil: "domcontentloaded", timeout: 45000 });
+    await page.goto(baseURL, { waitUntil: "networkidle", timeout: 45000 });
     await page.locator("#previewShowUiBtn").waitFor({ state: "visible", timeout: 30000 });
     assert.match(await page.title(), /RAM Clinics/);
     assert.equal(await page.locator("#ramLoginGate").isVisible(), true);
@@ -35,7 +35,8 @@ test("local Cloudflare static preview is UI-only and cannot reach clinic Firebas
     await page.locator("#ramLoginEmail").fill("preview-test@example.invalid");
     await page.locator("#ramLoginPassword").fill("not-a-real-password");
     await page.locator("#ramLoginSubmit").click();
-    await page.getByText(/تسجيل الدخول غير متاح|معاينة فقط/).waitFor({ state: "visible" });
+    const loginMessage = await page.locator("#ramLoginMessage").innerText();
+    assert.match(loginMessage, /لا يتم الاتصال بقاعدة بيانات العيادة/, "the preview guard must give the blocked-login message");
 
     assert.deepEqual(firebaseDataRequests, [], "the login guard must prevent Firebase auth/data requests");
     assert.deepEqual(productionConfigRequests, [], "the preview must never request the production Firebase project");
