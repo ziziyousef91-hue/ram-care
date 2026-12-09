@@ -25,6 +25,22 @@ function hasValue(value) {
   return value != null && String(value).trim() !== "";
 }
 
+function normalizeBookingTime(value) {
+  const input = asText(value);
+  if (/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(input)) return input;
+  const match = /^(\d{1,2}):([0-5]\d)\s*(ص|م|AM|PM)$/iu.exec(input);
+  if (!match) return input;
+  let hour = Number(match[1]);
+  if (hour < 1 || hour > 12) return input;
+  const suffix = match[3].toUpperCase();
+  if (suffix === "م" || suffix === "PM") {
+    if (hour < 12) hour += 12;
+  } else if (hour === 12) {
+    hour = 0;
+  }
+  return String(hour).padStart(2, "0") + ":" + match[2];
+}
+
 function validDocumentId(value) {
   return typeof value === "string"
     && value.length > 0
@@ -187,7 +203,7 @@ export function splitPatientBackup(backup) {
     const branch = asText(booking.branch);
     const visitType = asText(booking.visitType);
     const date = asText(booking.date);
-    const time = asText(booking.time);
+    const time = normalizeBookingTime(booking.time);
     const status = asText(booking.status);
     const arrived = booking.arrived;
     const updatedAt = asText(booking.updatedAt);
