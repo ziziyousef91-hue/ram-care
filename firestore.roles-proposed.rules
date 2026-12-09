@@ -83,7 +83,10 @@ service cloud.firestore {
     }
 
     function validMedicalRecord() {
-      return safeMedicalRecord(request.resource.data);
+      return safeMedicalRecord(request.resource.data)
+        && (isAdmin()
+          || (request.resource.data.keys().hasAny(["updatedBy"])
+            && request.resource.data.updatedBy == request.auth.uid));
     }
 
     function safeTreatmentRecord(data) {
@@ -104,7 +107,10 @@ service cloud.firestore {
     }
 
     function validTreatmentRecord() {
-      return safeTreatmentRecord(request.resource.data);
+      return safeTreatmentRecord(request.resource.data)
+        && (isAdmin()
+          || (request.resource.data.keys().hasAny(["updatedBy"])
+            && request.resource.data.updatedBy == request.auth.uid));
     }
 
     function safeReceptionNote(data) {
