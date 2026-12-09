@@ -485,13 +485,19 @@ test("manager finance writes reject negative costs, non-list payments, and unkno
 
 
 test("admin authorization requires the trusted custom claim; a matching UID alone is insufficient", async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "ram_care_patient_admin", "synthetic-admin-check"), {
+      displayName: "Synthetic test record",
+      note: "No real patient data",
+    });
+  });
+
   const uidOnlyDb = testEnv.authenticatedContext(ADMIN_UID).firestore();
   const claimedAdminDb = testEnv.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
-  const legacyRecord = doc(uidOnlyDb, "ram_care_patients", "legacy-patient-1");
-
-  await assertFails(getDoc(legacyRecord));
-  await assertSucceeds(getDoc(doc(claimedAdminDb, "ram_care_patients", "legacy-patient-1")));
-
   const doctorWithoutClaim = testEnv.authenticatedContext(TEST_UIDS.doctor).firestore();
-  await assertFails(getDoc(doc(doctorWithoutClaim, "ram_care_patients", "legacy-patient-1")));
+  const recordPath = ["ram_care_patient_admin", "synthetic-admin-check"];
+
+  await assertFails(getDoc(doc(uidOnlyDb, ...recordPath)));
+  await assertSucceeds(getDoc(doc(claimedAdminDb, ...recordPath)));
+  await assertFails(getDoc(doc(doctorWithoutClaim, ...recordPath)));
 });
