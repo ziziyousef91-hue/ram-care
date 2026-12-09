@@ -77,7 +77,7 @@ test("staff browser sessions subscribe to their profile and clear records when a
   assert.match(html, /profile\.active !== true \|\| profile\.role !== role/);
   assert.match(html, /error\?\.code === "permission-denied"/);
   assert.match(html, /clearSensitiveLocalData\(uid, false\)/);
-})  const rules = readFileSync(new URL("../firestore.roles-proposed.rules", import.meta.url), "utf8");
+  const rules = readFileSync(new URL("../firestore.roles-proposed.rules", import.meta.url), "utf8");
   assert.match(rules, /staffCollectionApproved\("contacts"\)/);
   assert.match(rules, /match \/ram_care_security_config\/\{documentId\}/);
 });
