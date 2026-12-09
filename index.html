@@ -1435,14 +1435,11 @@
           if (op.op === "delete") {
             const target = doc(queueCols[op.type], op.id);
             await deleteDoc(target);
-            // Keep the durable queue entry until Firestore confirms the write.
+            // deleteDoc resolves only after the server acknowledges the delete once
+            // connectivity is restored. Keep the queue entry until pending writes
+            // settle; do not read the now-missing document, because Firestore rules
+            // may correctly deny a staff get on a nonexistent booking.
             await waitForPendingWrites(db);
-            // A resolved local write promise is not enough to discard a destructive
-            // operation: confirm the document is absent from the server first.
-            const serverCheck = await getDocFromServer(target);
-            if (serverCheck.exists()) {
-              throw new Error("Firestore server still contains " + op.type + "/" + op.id + " after delete acknowledgement.");
-            }
           } else if (op.op === "upsert" && op.item) {
             const payload = { ...op.item };
             if (["contacts", "medical", "treatment", "bookings"].includes(op.type)) delete payload.id;
