@@ -332,6 +332,14 @@ test("staff list queries require an approved schema-audit marker and work for cl
     treatmentReady: true,
     unexpected: "must be rejected",
   }));
+
+  await assertSucceeds(updateDoc(doc(adminDb, "ram_care_security_config", "staffCollectionsV1"), {
+    contactsReady: false,
+  }));
+  await assertFails(getDocs(collection(receptionDb, "ram_care_patient_contacts")));
+  // A safe single-document read still works at the rules layer, but app sessions
+  // subscribe to the marker and sign out when their required domains are disabled.
+  await assertSucceeds(getDoc(doc(receptionDb, "ram_care_patient_contacts", "patient-1")));
 });
 
 test("deactivating a staff profile blocks subsequent contact reads and writes", async () => {
