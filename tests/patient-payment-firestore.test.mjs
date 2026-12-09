@@ -20,7 +20,9 @@ test("Firestore transaction records concurrent retries of one payment exactly on
   try {
     await testEnv.withSecurityRulesDisabled(async context => {
       const db = context.firestore();
+      const contactRef = doc(db, "ram_care_patient_contacts", patientId);
       const financeRef = doc(db, "ram_care_patient_finance", patientId);
+      await setDoc(contactRef, { name: "Synthetic Patient", phone: "01000000000" });
       await setDoc(financeRef, {
         examFee: 100,
         medsCost: 20,
@@ -51,6 +53,15 @@ test("Firestore transaction records concurrent retries of one payment exactly on
       assert.equal(afterConflict.data().payments.length, 1,
         "a conflicting retry must not change the ledger");
       assert.equal(afterConflict.data().payments[0].amount, 25.5);
+
+      const orphanPatientId = patientId + "-missing-contact";
+      await assert.rejects(
+        recordPatientPayment(db, orphanPatientId, { ...payment, id: "orphan-payment-001" }),
+        /Patient contact record not found/
+      );
+      const orphanFinance = await getDoc(doc(db, "ram_care_patient_finance", orphanPatientId));
+      assert.equal(orphanFinance.exists(), false,
+        "payments for unknown patients must not create orphan finance records");
     });
   } finally {
     await testEnv.cleanup();
