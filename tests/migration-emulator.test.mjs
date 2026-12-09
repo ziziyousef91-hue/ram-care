@@ -14,6 +14,7 @@ import {
   setDoc,
 } from "firebase/firestore";
 import { splitPatientBackup } from "../scripts/split-patient-backup.mjs";
+import { validateMigrationReadiness } from "../scripts/validate-migration-readiness.mjs";
 
 const PROJECT_ID = "demo-ram-care-migration-e2e";
 const ADMIN_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1";
@@ -175,11 +176,13 @@ test("synthetic split payloads reconcile in the Firestore emulator and retain ro
       medsCost: 25,
     });
 
+    // Start closed: the source fixture contains duplicates and blocked records.
+    // Dirty input must never be treated as readiness approval.
     await setDoc(doc(db, "ram_care_security_config", "staffCollectionsV1"), {
-      contactsReady: true,
-      bookingsReady: true,
-      medicalReady: true,
-      treatmentReady: true,
+      contactsReady: false,
+      bookingsReady: false,
+      medicalReady: false,
+      treatmentReady: false,
     });
   });
 
@@ -191,6 +194,23 @@ test("synthetic split payloads reconcile in the Firestore emulator and retain ro
   const inactiveReceptionDb = testEnv.authenticatedContext(STAFF.inactiveReception).firestore();
   const malformedProfileDb = testEnv.authenticatedContext(STAFF.malformedProfile).firestore();
   const wrongRoleDb = testEnv.authenticatedContext(STAFF.wrongRole).firestore();
+
+  // The dirty source backup must fail the validator and keep staff access closed.
+  const dirtyReadiness = validateMigrationReadiness(split.report);
+  assert.equal(dirtyReadiness.staffCollectionsReady, false);
+  assert.equal(dirtyReadiness.productionReleaseReady, false);
+  await assertFails(getDoc(doc(receptionDb, "ram_care_patient_contacts", "synthetic-patient-a")));
+  await assertFails(getDoc(doc(receptionDb, "ram_care_bookings", "synthetic-booking-a")));
+
+  // This explicit admin-only override is test scaffolding for the role-boundary
+  // matrix below, not a recommendation to approve a dirty migration in production.
+  // The dirty-report assertions above verify the gate stays closed before this point.
+  await assertSucceeds(setDoc(doc(adminDb, "ram_care_security_config", "staffCollectionsV1"), {
+    contactsReady: true,
+    bookingsReady: true,
+    medicalReady: true,
+    treatmentReady: true,
+  }));
 
   // Write-path checks: valid least-privilege writes succeed; role escalation and
   // clinical-field smuggling into reception-readable contacts are denied.
