@@ -4,7 +4,8 @@ import {
   PATIENT_COLLECTIONS,
   splitPatientRecord,
   composePatientRecord,
-  validatePatientPart
+  validatePatientPart,
+  summarizePatientFinance
 } from "../patient-data-model.js";
 
 test("splits all existing patient form fields into purpose-specific documents", () => {
@@ -118,4 +119,58 @@ test("split and compose both enforce finance value validation", () => {
   assert.throws(() => composePatientRecord("pat_bad_balance", {
     finance: { balance: Number.POSITIVE_INFINITY }
   }), /balance must be a finite number/);
+});
+
+
+test("reconciles finance totals without mutating the source record", () => {
+  const source = {
+    examFee: 100,
+    medsCost: 25,
+    payments: [
+      { id: "pay-1", amount: 40, date: "2026-12-09", method: "cash" },
+      { id: "pay-2", amount: 10.25, date: "2026-12-09", method: "card" }
+    ],
+    balance: 74.75
+  };
+  const before = structuredClone(source);
+  assert.deepEqual(summarizePatientFinance(source), {
+    examFee: 100,
+    medsCost: 25,
+    totalCharges: 125,
+    totalPaid: 50.25,
+    expectedBalance: 74.75,
+    recordedBalance: 74.75,
+    balanceMatches: true
+  });
+  assert.deepEqual(source, before);
+});
+
+test("flags a recorded balance mismatch and supports overpayment balances", () => {
+  assert.equal(summarizePatientFinance({
+    examFee: 100, medsCost: 50, payments: [{ amount: 25, date: "2026-12-09", method: "cash" }], balance: 100
+  }).balanceMatches, false);
+  const overpaid = summarizePatientFinance({
+    examFee: 100, medsCost: 0, payments: [{ amount: 120, date: "2026-12-09", method: "cash" }], balance: -20
+  });
+  assert.equal(overpaid.expectedBalance, -20);
+  assert.equal(overpaid.balanceMatches, true);
+});
+
+test("rejects malformed or duplicate-ID payment entries during reconciliation", () => {
+  const base = { examFee: 100, medsCost: 0 };
+  assert.throws(() => summarizePatientFinance({
+    ...base, payments: [{ amount: -1, date: "2026-12-09", method: "cash" }]
+  }), /payment amount must be a finite non-negative number/);
+  assert.throws(() => summarizePatientFinance({
+    ...base, payments: [{ amount: 10, date: "", method: "cash" }]
+  }), /payment date must be a non-empty string/);
+  assert.throws(() => summarizePatientFinance({
+    ...base, payments: [
+      { id: "same", amount: 10, date: "2026-12-09", method: "cash" },
+      { id: "same", amount: 10, date: "2026-12-09", method: "cash" }
+    ]
+  }), /duplicate payment ID/);
+  assert.throws(() => summarizePatientFinance({
+    ...base, payments: [{ amount: 10, date: "2026-12-09", method: "cash", hiddenClinicalData: "x" }]
+  }), /unsupported fields/);
 });
