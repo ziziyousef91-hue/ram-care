@@ -186,3 +186,181 @@ test("rejects non-object backups and a missing patients array", () => {
   assert.throws(() => splitPatientBackup(null), /Backup must be a JSON object/);
   assert.throws(() => splitPatientBackup({}), /must contain a patients array/);
 });
+
+
+test("local synthetic migration rehearsal reconciles split counts, IDs, allowlists and manual-review records", () => {
+  const backup = {
+    patients: [
+      {
+        id: "patient-a",
+        name: "Synthetic Patient A",
+        phone: "01000000111",
+        address: "Synthetic address only",
+        age: 40,
+        job: "Synthetic job",
+        branch: "Synthetic branch",
+        type: "Synthetic specialty",
+        doctor: "Synthetic doctor",
+        examFee: 200,
+        stage: "Synthetic stage",
+        history: "Synthetic history",
+        diagnosis: "Synthetic diagnosis",
+        medsCost: 35,
+        sessionsPlan: "3 synthetic sessions",
+        treatment: "Synthetic treatment plan",
+        receptionNotes: "Synthetic note for manual review",
+        updatedAt: "2099-01-01T00:00:00.000Z",
+      },
+      { id: "patient-b", name: "Synthetic Patient B", phone: "+20 1000000111" },
+      { id: "duplicate", name: "Synthetic Duplicate A", phone: "01000000222" },
+      { id: "duplicate", name: "Synthetic Duplicate B", phone: "01000000333" },
+      { id: "unknown", name: "Synthetic Unknown", phone: "01000000444", unexpectedClinicalField: "must be blocked" },
+      { id: "invalid/id", name: "Synthetic Invalid ID", phone: "01000000555" },
+    ],
+    bookings: [
+      {
+        id: "booking-clean",
+        name: "Synthetic Patient A",
+        phone: "01000000111",
+        branch: "Synthetic branch",
+        visitType: "exam",
+        date: "2099-01-01",
+        time: "10:00",
+        status: "مؤكد",
+        arrived: false,
+        updatedAt: "2098-12-01T10:00:00.000Z",
+      },
+      {
+        id: "booking-duplicate",
+        name: "Synthetic Patient A",
+        phone: "01000000111",
+        branch: "Synthetic branch",
+        visitType: "exam",
+        date: "2099-01-02",
+        time: "10:00",
+        status: "مؤكد",
+        arrived: false,
+        updatedAt: "2098-12-01T10:00:00.000Z",
+      },
+      {
+        id: "booking-duplicate",
+        name: "Synthetic Patient B",
+        phone: "01000000111",
+        branch: "Synthetic branch",
+        visitType: "exam",
+        date: "2099-01-02",
+        time: "10:30",
+        status: "مؤكد",
+        arrived: false,
+        updatedAt: "2098-12-01T10:00:00.000Z",
+      },
+      {
+        id: "booking-malformed",
+        name: "Synthetic Patient A",
+        phone: "01000000111",
+        branch: "Synthetic branch",
+        visitType: "exam",
+        date: "2099-02-30",
+        time: "25:00",
+        status: "مؤكد",
+        arrived: false,
+        updatedAt: "2098-12-01T10:00:00.000Z",
+      },
+      {
+        id: "booking-unknown",
+        name: "Synthetic Patient A",
+        phone: "01000000111",
+        branch: "Synthetic branch",
+        visitType: "exam",
+        date: "2099-01-03",
+        time: "11:00",
+        status: "مؤكد",
+        arrived: false,
+        updatedAt: "2098-12-01T10:00:00.000Z",
+        diagnosis: "must never enter reception bookings",
+      },
+      {
+        id: "booking/bad",
+        name: "Synthetic Patient A",
+        phone: "01000000111",
+        branch: "Synthetic branch",
+        visitType: "exam",
+        date: "2099-01-03",
+        time: "11:00",
+        status: "مؤكد",
+        arrived: false,
+        updatedAt: "2098-12-01T10:00:00.000Z",
+      },
+    ],
+    sessions: [{ id: "session-synthetic-1" }, { id: "session-synthetic-2" }],
+    subs: [{ id: "subscription-synthetic-1" }],
+    inventory: [{ id: "inventory-synthetic-1" }],
+  };
+
+  const result = splitPatientBackup(backup);
+
+  // Every accepted domain must reconcile to the preview report and preserve IDs.
+  assert.equal(result.report.inputPatientCount, 6);
+  assert.equal(result.report.acceptedPatientCount, 2);
+  assert.equal(result.report.contactCount, 2);
+  assert.equal(result.report.medicalCount, 1);
+  assert.equal(result.report.treatmentCount, 1);
+  assert.equal(result.report.financeCount, 1);
+  assert.equal(result.report.receptionNotesForReviewCount, 1);
+  assert.equal(result.report.adminFieldsForReviewCount, 1);
+  assert.deepEqual(result.contacts.map(item => item.id), ["patient-a", "patient-b"]);
+  assert.deepEqual(result.medical.map(item => item.id), ["patient-a"]);
+  assert.deepEqual(result.treatment.map(item => item.id), ["patient-a"]);
+  assert.deepEqual(result.finance.map(item => item.id), ["patient-a"]);
+
+  // Repeated phones remain separate patients and are only reported for manual review.
+  assert.deepEqual(result.report.duplicatePhoneGroups, [{
+    lastFourDigits: "0111",
+    recordIds: ["patient-a", "patient-b"],
+  }]);
+  assert.deepEqual(result.report.duplicateIds, ["duplicate"]);
+  assert.deepEqual(result.report.invalidDocumentIds, [{
+    recordIndex: 6, id: "invalid/id", reason: "invalid-firestore-document-id",
+  }]);
+  assert.ok(result.report.unknownFields.some(item => item.id === "unknown"
+    && item.fields.includes("unexpectedClinicalField")));
+
+  // Sensitive/admin fields cannot leak into the reception contact or booking payload.
+  for (const item of result.contacts) {
+    assert.deepEqual(Object.keys(item.data).sort(), ["name", "phone"]);
+    assert.equal(Object.hasOwn(item.data, "diagnosis"), false);
+    assert.equal(Object.hasOwn(item.data, "address"), false);
+  }
+  assert.deepEqual(Object.keys(result.medical[0].data).sort(), ["diagnosis", "history"]);
+  assert.deepEqual(Object.keys(result.treatment[0].data).sort(), ["sessionsPlan", "treatmentPlan"]);
+  assert.deepEqual(Object.keys(result.finance[0].data).sort(), ["examFee", "medsCost"]);
+  assert.deepEqual(Object.keys(result.receptionNotesForReview[0].data), ["notes"]);
+  assert.ok(result.adminFieldsForReview.some(item => item.id === "patient-a"));
+
+  // Only the one fully valid booking survives; the rest are reported, never guessed.
+  assert.equal(result.report.inputBookingCount, 6);
+  assert.equal(result.report.acceptedBookingCount, 1);
+  assert.equal(result.report.bookingCount, 1);
+  assert.deepEqual(result.bookings.map(item => item.id), ["booking-clean"]);
+  assert.deepEqual(Object.keys(result.bookings[0].data).sort(), [
+    "arrived", "branch", "date", "name", "phone", "status", "time", "updatedAt", "visitType",
+  ]);
+  assert.deepEqual(result.report.duplicateBookingIds, ["booking-duplicate"]);
+  assert.ok(result.report.invalidBookings.some(item => item.id === "booking-malformed"
+    && item.invalid.includes("date") && item.invalid.includes("time")));
+  assert.ok(result.report.unknownBookingFields.some(item => item.id === "booking-unknown"
+    && item.fields.includes("diagnosis")));
+  assert.ok(result.report.invalidBookingIds.some(item => item.id === "booking/bad"));
+
+  // Non-migrated domains are counted but never emitted as new collections by this preview tool.
+  assert.deepEqual(result.report.inputCollectionCounts, {
+    bookings: 6,
+    sessions: 2,
+    subs: 1,
+    inventory: 1,
+  });
+  assert.equal(Object.hasOwn(result, "sessions"), false);
+  assert.equal(Object.hasOwn(result, "subs"), false);
+  assert.equal(Object.hasOwn(result, "inventory"), false);
+  assert.equal(result.report.notes.some(note => note.includes("No Firebase connection")), true);
+});
