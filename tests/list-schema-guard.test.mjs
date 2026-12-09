@@ -74,7 +74,7 @@ test("only the admin can change the migration readiness marker", async () => {
   await assertFails(setDoc(doc(staffDb, "ram_care_security_config", "staffCollectionsV1"), {
     contactsReady: true, bookingsReady: true, medicalReady: true, treatmentReady: true,
   }));
-  const adminDb = env.authenticatedContext(ADMIN_UID).firestore();
+  const adminDb = env.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
   await assertSucceeds(setDoc(doc(adminDb, "ram_care_security_config", "staffCollectionsV1"), {
     contactsReady: true, bookingsReady: true, medicalReady: true, treatmentReady: true,
   }));
