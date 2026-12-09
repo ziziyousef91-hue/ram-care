@@ -21,8 +21,9 @@ This is a review-only branch. Nothing in this PR has been merged or deployed to 
 7. Required doctor writes to clinical and treatment records to identify the authenticated writer in `updatedBy`; tests reject omitted or spoofed audit identities.
 8. Added a live listener for each staff member's own authorization profile. If the profile is deleted, deactivated, malformed, or changed to another role—or the profile read is denied—the app clears visible/cached records and signs the user out while preserving their pending offline queue for recovery.
 9. Added a locked-down `ram_care_security_config/staffCollectionsV1` readiness marker. Staff collection list queries stay blocked until an admin has audited the separated data; managed staff collections are excluded from the generic admin fallback so even admin writes must pass their schema checks.
-10. Added warnings before sensitive exports, safer queue handling on logout, PWA cache versioning, automated tests, and the **RAM Clinics** display-name update.
-11. Updated the app title/header, PWA manifest, privacy page, README, and security documentation to use the new product name.
+10. Added a live listener for the readiness marker. If the required data domains are no longer approved, the app clears sensitive records/caches and signs the employee out while preserving pending offline edits for recovery.
+11. Added warnings before sensitive exports, safer queue handling on logout, PWA cache versioning, automated tests, and the **RAM Clinics** display-name update.
+12. Updated the app title/header, PWA manifest, privacy page, README, and security documentation to use the new product name.
 
 ## Remaining work before any production rollout
 
@@ -33,8 +34,9 @@ This is a review-only branch. Nothing in this PR has been merged or deployed to 
 
 ## Verification
 
-Commit `b17a2f4edbb792c2957cf7e9203945ad7342ae44` passed GitHub Actions runs [48193555066](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48193555066) and [48193559523](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48193559523), with **32/32 unit/emulator and source checks passing** at that stage. The first Playwright attempt correctly exposed that collection-level schema checks deny Firestore list queries instead of filtering results. The proposed rules now use a strict admin-controlled readiness marker to block staff lists until the separated data has been audited, while validating every new write and blocking malformed direct reads. The updated browser suite is being rerun against isolated emulators. Automated tests do not replace a separate Firebase test-project migration rehearsal.
+The latest review-branch commit `c4d77f48be462852ce3cd1117e8791bc16b6f5bd` passed GitHub Actions run [48195822026](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48195822026) with **35/35 automated unit/emulator and source tests passing**. The Playwright browser E2E also passed against isolated local Auth and Firestore emulators, covering reception login, hiding the clinical diagnosis, staff-profile deactivation, readiness-marker withdrawal, removal of visible/cached records, and sign-out.
 
+These checks validate the review branch only. They do not replace a separate Firebase test-project migration rehearsal or the remaining offline queue/import/cross-tab/account-switch journeys.
 ## Safety rule
 
 Do not merge, deploy, publish proposed rules, enable production staff access, or migrate production data until the remaining items above pass review. Keep the PR in draft state until then.
