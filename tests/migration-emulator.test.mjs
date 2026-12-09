@@ -22,6 +22,9 @@ const STAFF = {
   doctor: "migration-doctor-synthetic",
   nursing: "migration-nursing-synthetic",
   intern: "migration-intern-synthetic",
+  inactiveReception: "migration-inactive-reception-synthetic",
+  malformedProfile: "migration-malformed-profile-synthetic",
+  wrongRole: "migration-wrong-role-synthetic",
 };
 
 let testEnv;
@@ -136,8 +139,14 @@ test("synthetic split payloads reconcile in the Firestore emulator and retain ro
     const db = context.firestore();
 
     for (const [role, uid] of Object.entries(STAFF)) {
+      if (["inactiveReception", "malformedProfile", "wrongRole"].includes(role)) continue;
       await setDoc(doc(db, "ram_care_users", uid), { role, active: true });
     }
+    await setDoc(doc(db, "ram_care_users", STAFF.inactiveReception), { role: "reception", active: false });
+    await setDoc(doc(db, "ram_care_users", STAFF.malformedProfile), {
+      role: "reception", active: true, unexpectedPrivilege: true,
+    });
+    await setDoc(doc(db, "ram_care_users", STAFF.wrongRole), { role: "patient", active: true });
 
     const seedSplit = async (collectionName, records) => {
       for (const record of records) {
@@ -165,6 +174,9 @@ test("synthetic split payloads reconcile in the Firestore emulator and retain ro
   const nursingDb = testEnv.authenticatedContext(STAFF.nursing).firestore();
   const internDb = testEnv.authenticatedContext(STAFF.intern).firestore();
   const adminDb = testEnv.authenticatedContext(ADMIN_UID).firestore();
+  const inactiveReceptionDb = testEnv.authenticatedContext(STAFF.inactiveReception).firestore();
+  const malformedProfileDb = testEnv.authenticatedContext(STAFF.malformedProfile).firestore();
+  const wrongRoleDb = testEnv.authenticatedContext(STAFF.wrongRole).firestore();
 
   // Reception can read only the contact and booking payloads.
   await assertSucceeds(getDoc(doc(receptionDb, "ram_care_patient_contacts", "synthetic-patient-a")));
@@ -185,6 +197,14 @@ test("synthetic split payloads reconcile in the Firestore emulator and retain ro
   await assertFails(getDoc(doc(nursingDb, "ram_care_patient_finance", "synthetic-patient-a")));
   await assertFails(getDoc(doc(internDb, "ram_care_patient_contacts", "synthetic-patient-a")));
   await assertFails(getDoc(doc(internDb, "ram_care_bookings", "synthetic-booking-a")));
+
+  // Inactive, malformed, and unapproved-role profiles never gain staff access.
+  for (const db of [inactiveReceptionDb, malformedProfileDb, wrongRoleDb]) {
+    await assertFails(getDoc(doc(db, "ram_care_patient_contacts", "synthetic-patient-a")));
+    await assertFails(getDoc(doc(db, "ram_care_bookings", "synthetic-booking-a")));
+    await assertFails(getDoc(doc(db, "ram_care_patient_medical", "synthetic-patient-a")));
+    await assertFails(getDoc(doc(db, "ram_care_patient_treatment", "synthetic-patient-a")));
+  }
 
   // The finance output is intentionally admin-only under the conservative fallback rule.
   await assertSucceeds(getDoc(doc(adminDb, "ram_care_patient_finance", "synthetic-patient-a")));
