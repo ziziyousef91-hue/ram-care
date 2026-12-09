@@ -156,6 +156,34 @@ test("flags a recorded balance mismatch and supports overpayment balances", () =
   assert.equal(overpaid.balanceMatches, true);
 });
 
+test("split and compose reject invalid payment ledger entries at model boundaries", () => {
+  const validPatient = {
+    id: "pat_payments",
+    name: "مريض",
+    phone: "010",
+    payments: [{ id: "pay-1", amount: 10, date: "2026-12-09", method: "cash" }]
+  };
+  assert.doesNotThrow(() => splitPatientRecord(validPatient));
+
+  const invalidPayments = [
+    [{ id: "pay-1", amount: -1, date: "2026-12-09", method: "cash" }],
+    [{ id: "pay-1", amount: 10, date: "", method: "cash" }],
+    [
+      { id: "duplicate", amount: 10, date: "2026-12-09", method: "cash" },
+      { id: "duplicate", amount: 5, date: "2026-12-09", method: "card" }
+    ],
+    [
+      { id: "large-1", amount: Number.MAX_VALUE, date: "2026-12-09", method: "cash" },
+      { id: "large-2", amount: Number.MAX_VALUE, date: "2026-12-09", method: "cash" }
+    ]
+  ];
+
+  for (const payments of invalidPayments) {
+    assert.throws(() => splitPatientRecord({ ...validPatient, payments }));
+    assert.throws(() => composePatientRecord("pat_payments", { finance: { payments } }));
+  }
+});
+
 test("rejects malformed or duplicate-ID payment entries during reconciliation", () => {
   const base = { examFee: 100, medsCost: 0 };
   assert.throws(() => summarizePatientFinance({
