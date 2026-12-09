@@ -65,3 +65,7 @@ The added `tests/migration-emulator.test.mjs` runs a synthetic legacy backup thr
 - Required regression coverage: concurrent payment retries append once; conflicting IDs are rejected; legacy balance remains unchanged; reconciliation does not mutate its input; missing balances remain missing; and emulator/browser tests pass. All such tests use synthetic records only.
 - No production data, Firebase rules, deployment configuration or live payment history is changed by this guardrail.
 - Latest regression run for the finance-label/dashboard clarification: [GitHub Actions run 48353306442](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48353306442) passed on 2026-12-09, including Firestore emulator rules tests and staff Chromium browser end-to-end checks. This confirms only the isolated test suite; migration and production readiness remain unapproved.
+
+## Latest isolated role-query regression — 2026-12-09
+
+Commit `caa138672a2f2f7ef73f837626418c80e5447ff9` adds coverage that the legacy combined `ram_care_patients` collection remains admin-only for both direct document reads and collection queries, including staff and inactive/malformed/unapproved role profiles. GitHub Actions run [48356249295](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48356249295) completed successfully: Firestore rules tests in the local emulator and staff browser end-to-end checks against local emulators both passed. This is not the separate Firebase project rehearsal and does not authorize production rules publication, migration, or deployment.
