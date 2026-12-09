@@ -249,9 +249,15 @@ async function run() {
     const page = await context.newPage();
     const pageErrors = [];
     const browserConsole = [];
+    const browserDialogs = [];
     page.on("pageerror", error => pageErrors.push(error.message));
     page.on("console", message => {
       if (message.type() === "error") browserConsole.push(message.text());
+    });
+    page.on("dialog", async dialog => {
+      browserDialogs.push({ type: dialog.type(), message: dialog.message() });
+      if (dialog.type() === "confirm") await dialog.accept();
+      else await dialog.dismiss();
     });
 
     await page.goto("http://127.0.0.1:" + address.port + "/", { waitUntil: "networkidle" });
@@ -379,12 +385,32 @@ async function run() {
     await page.locator("#bkDate").fill("2099-02-10");
     await page.locator("#bkTime").selectOption({ label: "07:00 م" });
     await page.locator("#bookingForm button[type='submit']").click();
-    await waitForRecordState(testEnv, "ram_care_bookings", bookingName, true);
+    try {
+      await waitForRecordState(testEnv, "ram_care_bookings", bookingName, true);
+    } catch (error) {
+      const diagnostics = await page.evaluate(() => ({
+        status: document.querySelector("#syncStatus")?.textContent || "",
+        bookingList: document.querySelector("#bookingsList")?.innerText || "",
+        formValid: document.querySelector("#bookingForm")?.checkValidity(),
+        values: Object.fromEntries(["bkName", "bkPhone", "bkBranch", "bkVisitType", "bkDate", "bkTime"]
+          .map(id => [id, document.getElementById(id)?.value || ""])),
+        queue: localStorage.getItem("ram_care_v3_" + encodeURIComponent(window.__testUid || "") + "_pending_operations"),
+      }));
+      const queued = await page.evaluate(staffUid => {
+        const key = "ram_care_v3_" + encodeURIComponent(staffUid) + "_pending_operations";
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : null;
+      }, uid);
+      throw new Error("Synthetic booking did not reach Firestore. DOM="
+        + JSON.stringify(diagnostics) + " queue=" + JSON.stringify(queued)
+        + " dialogs=" + JSON.stringify(browserDialogs)
+        + " browserConsole=" + JSON.stringify(browserConsole)
+        + " pageErrors=" + JSON.stringify(pageErrors) + " cause=" + error.message);
+    }
     const createdBooking = await findRecordByName(testEnv, "ram_care_bookings", bookingName);
     assert.ok(createdBooking?.id, "synthetic booking should first sync online");
 
     await context.setOffline(true);
-    page.once("dialog", dialog => dialog.accept());
     await page.locator('[data-del-bk="' + createdBooking.id + '"]').click();
     await page.waitForFunction(
       name => !document.querySelector("#bookingsList")?.textContent?.includes(name),
