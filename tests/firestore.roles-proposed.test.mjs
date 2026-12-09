@@ -482,3 +482,16 @@ test("manager finance writes reject negative costs, non-list payments, and unkno
     patientDiagnosis: "must not be stored in finance",
   }));
 });
+
+
+test("admin authorization requires the trusted custom claim; a matching UID alone is insufficient", async () => {
+  const uidOnlyDb = testEnv.authenticatedContext(ADMIN_UID).firestore();
+  const claimedAdminDb = testEnv.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
+  const legacyRecord = doc(uidOnlyDb, "ram_care_patients", "legacy-patient-1");
+
+  await assertFails(getDoc(legacyRecord));
+  await assertSucceeds(getDoc(doc(claimedAdminDb, "ram_care_patients", "legacy-patient-1")));
+
+  const doctorWithoutClaim = testEnv.authenticatedContext(TEST_UIDS.doctor).firestore();
+  await assertFails(getDoc(doc(doctorWithoutClaim, "ram_care_patients", "legacy-patient-1")));
+});
