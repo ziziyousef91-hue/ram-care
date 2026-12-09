@@ -86,3 +86,12 @@ A review of the possible static deployment outputs found that the root `index.ht
 The review branch now synchronizes `public/index.html` with the root entry point, includes the local modules it imports under `public/`, synchronizes the public manifest/icon, and updates both service workers to cache the split-model modules under cache version `ram-care-cache-v6`. A regression test checks that both entry points enforce the host and trusted-claim guards, avoid the retired combined patient collection, import required local modules, target the same Firebase project, and that each deployment output includes the required modules and cache entries.
 
 This is a repository-level fix only. The current GitHub Actions run must pass before treating the reviewed branch as verified. The actual Cloudflare Pages build/output-directory setting still must be checked during release review. No project settings, production Firebase rules, live patient data, merge status, or old application deployment were changed.
+
+
+## Admin authorization alignment update — 2026-12-10
+
+The review branch now uses the same authorization signal in the browser and proposed Firestore rules: only the verified Firebase Auth ID token claim `admin: true` opens the admin UI. A matching hard-coded UID alone no longer grants the browser admin state. The fixed production UID remains only for narrowly scoped legacy cache compatibility; it is not an authorization check.
+
+The isolated Chromium E2E setup now issues `admin: true` to a synthetic test user through the Firebase Admin SDK connected to the local Auth Emulator. It no longer rewrites proposed Firestore rules to authorize that user by UID. The test verifies that the emulator user has the claim before running the browser workflow. The new dependency is confined to the test-only Node package; it is not imported into the browser app.
+
+**Production release gate remains:** a trusted operator must verify that the intended production manager account has the correct claim in the production Firebase project, using the Admin SDK or Firebase Console tooling as appropriate. Do not send ID tokens, credentials, or service-account keys into chat or commit them. No production claim was issued or changed here. The updated local emulator/browser workflow must pass before this branch is considered verified.
