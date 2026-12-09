@@ -125,6 +125,10 @@ function startTestServer(html, adminImportHtml = html) {
       type: "text/javascript; charset=utf-8",
       body: readFileSync(new URL("../../offline-queue-security.js", import.meta.url), "utf8"),
     },
+    "/backup-crypto.js": {
+      type: "text/javascript; charset=utf-8",
+      body: readFileSync(new URL("../../backup-crypto.js", import.meta.url), "utf8"),
+    },
     "/manifest.json": {
       type: "application/manifest+json; charset=utf-8",
       body: readFileSync(new URL("../../manifest.json", import.meta.url), "utf8"),
