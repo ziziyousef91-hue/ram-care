@@ -66,3 +66,14 @@ No UID or custom claim was changed by this review. No Firebase rules were publis
 The review branch head `84535dd9b8cc8b57ea1d5d6bc5ea369389116257` passed GitHub Actions push run [48378279781](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48378279781). The run completed successfully through both the Firestore rules tests in the local emulator and the isolated Chromium staff browser end-to-end checks. The admin-claim test now seeds a synthetic document in the correct `ram_care_patient_admin` collection and verifies that a matching UID alone is denied, a synthetic context with the trusted `admin: true` claim is allowed, and a doctor context without that claim is denied.
 
 This remains local-emulator evidence only. It does not verify any real user's custom claim in Firebase Authentication or Firestore access in the separate `ram-care-security-test` cloud project. No production rules were published, no live data was changed, and no merge or deployment was performed.
+
+
+## Owner-reported Rules Playground observations — 2026-12-09
+
+The project owner reported the following Rules Playground simulation outcomes: unauthenticated read **DENIED**, unauthenticated create **DENIED**, and authenticated `get` for `ram_care_security_probe/test-only` **DENIED**. These are recorded strictly as Rules Playground simulations. They are not proof of a live cloud request, a production Firestore rules deployment, or an integration test against the separate `ram-care-security-test` Firebase project.
+
+## Owner-managed login scope and current review PR
+
+The clinic owner manages the manager account and login details; this review does not request credentials, ID tokens, or account secrets. Other code/security review work continues independently. The current branch is tracked in [draft PR #2](https://github.com/ziziyousef91-hue/ram-care/pull/2). GitHub Actions run [48378621636](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48378621636) passed its local Firestore-emulator and isolated Chromium staff browser tests. This is local test evidence only.
+
+The admin identity alignment finding above remains a production-release gate: the browser's fixed-UID check and the proposed rules' trusted `admin: true` claim must be aligned and verified in the isolated test project. This note does not authorize changing the owner-managed account, publishing rules, merging, deploying, or migrating live data.
