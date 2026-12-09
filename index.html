@@ -2606,14 +2606,45 @@
         }
         const keys = ["patients", "bookings", "sessions", "subs", "inventory"];
         const imported = prepared.imported;
-        const queued = prepared.operations.map(({ op, type, id, item }) => ({ op, type, id, item }));
+        const patientItems = imported.patients || [];
+        if (patientItems.length && !navigator.onLine) {
+          throw new Error("Importing patient backups requires an online connection for the split patient model.");
+        }
+        // Six documents per patient fit in one atomic Firestore batch up to 80 patients.
+        // Reject larger imports before any mutation rather than risk a partial patient restore.
+        if (patientItems.length > 80) {
+          throw new Error("This backup has more than 80 patients; split-model restore batching must be completed before importing it.");
+        }
+        const queued = prepared.operations
+          .filter(operation => operation.type !== "patients")
+          .map(({ op, type, id, item }) => ({ op, type, id, item }));
 
-        // Persist the complete queue before changing visible state or caches.
-        enqueueOperationsBatch(queued);
-        for (const key of keys) {
+        if (patientItems.length) {
+          const patientBatch = writeBatch(db);
+          const splitPatients = patientItems.map(item => splitPatientRecord(item));
+          for (const split of splitPatients) {
+            for (const [group, payload] of Object.entries(split.documents)) {
+              patientBatch.set(doc(db, adminPatientCollections[group], split.id), payload, { merge: true });
+              adminPatientParts[group].set(split.id, payload);
+            }
+          }
+          await patientBatch.commit();
+          const patientIds = new Set();
+          for (const records of Object.values(adminPatientParts)) {
+            for (const id of records.keys()) patientIds.add(id);
+          }
+          state.patients = Array.from(patientIds, id => composePatientRecord(id, Object.fromEntries(
+            Object.entries(adminPatientParts).map(([group, records]) => [group, records.get(id) || {}])
+          )));
+          storeUserCacheArray("patients", state.patients);
+        }
+
+        // Patient data is committed atomically to the six new collections; other
+        // collections continue through the verified, account-scoped offline queue.
+        if (queued.length) enqueueOperationsBatch(queued);
+        for (const key of keys.filter(key => key !== "patients")) {
           if (Object.prototype.hasOwnProperty.call(imported, key)) {
-            // Restore is a non-destructive merge: imported IDs replace matches, and
-            // records not present in the backup are not silently deleted from the clinic.
+            // Restore is a non-destructive merge; absent IDs are never deleted.
             const mergedById = new Map(state[key].filter(item => item && item.id).map(item => [item.id, item]));
             for (const item of imported[key]) mergedById.set(item.id, item);
             state[key] = Array.from(mergedById.values());
@@ -2621,8 +2652,8 @@
           }
         }
         renderAll();
-        void flushPendingOperations();
-        alert("تم التحقق من النسخة ووضع جميع السجلات في قائمة المزامنة. راجعي حالة المزامنة قبل الاعتماد عليها.");
+        if (queued.length) void flushPendingOperations();
+        alert("تم التحقق من النسخة. ملفات المرضى حُفظت في المجموعات الجديدة، وبقية السجلات وُضعت في قائمة المزامنة.");
       } catch (err) {
         console.error("Backup import rejected:", err);
         alert("لم يتم اعتماد النسخة الاحتياطية. راجعي سلامة الملف وقائمة المزامنة ثم حاولي مرة أخرى.");
