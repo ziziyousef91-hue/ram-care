@@ -319,8 +319,8 @@ async function run() {
       );
       assert.equal(queueAfterReject, null, "rejected backup must not enqueue any operation: " + invalidCase.name);
     }
-    // Exercise the actual encrypted-import UI (password dialog, decryption, preflight,
-    // queueing, and emulator persistence) using synthetic data only.
+    // Exercise encrypted backup import end-to-end: password dialog, decryption,
+    // strict preflight, atomic split writes, and emulator persistence.
     const encryptedImportId = "e2e-encrypted-backup-import";
     const encryptedFixture = await encryptBackup({
       patients: [{
@@ -353,8 +353,8 @@ async function run() {
     await passwordDialog.getByRole("button", { name: "متابعة" }).click();
     const encryptedDialogDetails = await encryptedImportDialog;
     assert.equal(encryptedDialogDetails.type, "alert", "encrypted import should show a completion notice");
-    assert.ok(encryptedDialogDetails.message.includes("تم التحقق من النسخة."),
-      "encrypted import should pass through strict preflight and queue confirmation");
+    assert.ok(encryptedDialogDetails.message.includes("حُفظت في المجموعات الجديدة"),
+      "encrypted import should confirm that patients were written to the split collections");
     const encryptedImportedRecord = await waitForDocumentState(
       testEnv, "ram_care_patient_contacts", encryptedImportId, true
     );
@@ -362,6 +362,14 @@ async function run() {
     assert.equal(encryptedImportedRecord.data.phone, "01000000995");
     assert.equal(encryptedImportedRecord.data.diagnosis, undefined,
       "encrypted synthetic import must not unexpectedly include clinical detail");
+    const encryptedAdminRecord = await waitForDocumentState(
+      testEnv, "ram_care_patient_admin", encryptedImportId, true
+    );
+    assert.equal(encryptedAdminRecord.data.branch, "فرع تجريبي");
+    const encryptedFinanceRecord = await waitForDocumentState(
+      testEnv, "ram_care_patient_finance", encryptedImportId, true
+    );
+    assert.equal(encryptedFinanceRecord.data.examFee, 0);
 
     const validImportId = "e2e-valid-backup-import";
     const validBackup = {
@@ -399,8 +407,8 @@ async function run() {
     assert.equal(validDialogDetails.type, "alert", "valid import should show a completion notice");
     assert.ok(validImportDialogs.some(dialog => dialog.type === "confirm" && dialog.message.includes("غير مشفّرة")),
       "legacy plaintext backup should require an explicit warning confirmation");
-    assert.ok(validDialogDetails.message.includes("تم التحقق من النسخة."),
-      "valid import notice should explain the queue/sync path");
+    assert.ok(validDialogDetails.message.includes("حُفظت في المجموعات الجديدة"),
+      "valid import notice should confirm the split-model persistence path");
     const importedRecord = await waitForDocumentState(
       testEnv, "ram_care_patient_contacts", validImportId, true
     );
@@ -409,6 +417,14 @@ async function run() {
     assert.equal(importedRecord.data.phone, "01000000996");
     assert.equal(importedRecord.data.diagnosis, undefined,
       "the synthetic valid import fixture should not unexpectedly include clinical detail");
+    const importedAdminRecord = await waitForDocumentState(
+      testEnv, "ram_care_patient_admin", validImportId, true
+    );
+    assert.equal(importedAdminRecord.data.branch, "فرع تجريبي");
+    const importedFinanceRecord = await waitForDocumentState(
+      testEnv, "ram_care_patient_finance", validImportId, true
+    );
+    assert.equal(importedFinanceRecord.data.examFee, 0);
     await adminPage.waitForFunction(
       testUid => {
         const raw = localStorage.getItem("ram_care_v3_" + encodeURIComponent(testUid) + "_pending_operations");
