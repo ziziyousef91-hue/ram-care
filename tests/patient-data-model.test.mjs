@@ -93,3 +93,29 @@ test("clinical, finance, and admin-only fields remain in separate groups", () =>
   assert.equal("examFee" in split.documents.finance, true);
   assert.equal("address" in split.documents.admin, true);
 });
+
+
+test("validates finance amounts and payment collection shape", () => {
+  assert.equal(validatePatientPart("finance", {
+    examFee: 100, medsCost: 25, balance: -10,
+    payments: [{ amount: 50, date: "2026-12-09", method: "cash" }]
+  }), true);
+  for (const field of ["examFee", "medsCost"]) {
+    for (const value of [-1, "100", Number.NaN, Number.POSITIVE_INFINITY]) {
+      assert.throws(() => validatePatientPart("finance", { [field]: value }), /finite non-negative number/);
+    }
+  }
+  for (const value of ["10", Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.throws(() => validatePatientPart("finance", { balance: value }), /balance must be a finite number/);
+  }
+  assert.throws(() => validatePatientPart("finance", { payments: { amount: 20 } }), /payments must be an array/);
+});
+
+test("split and compose both enforce finance value validation", () => {
+  assert.throws(() => splitPatientRecord({
+    id: "pat_bad_fee", name: "مريض", phone: "010", examFee: -1
+  }), /examFee must be a finite non-negative number/);
+  assert.throws(() => composePatientRecord("pat_bad_balance", {
+    finance: { balance: Number.POSITIVE_INFINITY }
+  }), /balance must be a finite number/);
+});
