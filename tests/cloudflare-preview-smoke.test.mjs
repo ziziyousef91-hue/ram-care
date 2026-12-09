@@ -9,7 +9,7 @@ const read = (path) => readFileSync(resolve(root, path), "utf8");
 
 test("Wrangler config creates only an isolated static preview", () => {
   const config = JSON.parse(read("wrangler.jsonc"));
-  assert.equal(config.name, "ram-care");
+  assert.equal(config.name, "ram-clinics-ui-preview");
   assert.equal(config.compatibility_date, "2026-12-09");
   assert.equal(config.assets?.directory, "./public");
   assert.equal(config.assets?.not_found_handling, "404-page");
