@@ -38,10 +38,10 @@ test("the embedded RAM Clinics browser module parses as JavaScript", () => {
 test("staff role handling validates profiles and uses the separated data model", () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const module = html.match(/<script type="module">([\s\S]*?)<\/script>/)?.[1] || "";
-  assert.match(module, /user\.uid === ADMIN_UID/);
+  assert.match(module, /if \(hasTrustedAdminClaim\)/);
+  assert.doesNotMatch(module, /user\.uid === ADMIN_UID \|\| hasTrustedAdminClaim/);
   assert.match(module, /getDoc\(doc\(db, "ram_care_users", user\.uid\)\)/);
   assert.match(module, /validStaffProfile\(profile\)/);
-  assert.match(module, /user\.uid === ADMIN_UID/);
   assert.match(module, /queueRestoreBlocked/);
   assert.match(module, /serializePendingQueue\(activeUserUid, pendingOperations\)/);
   assert.match(module, /getUserStorageKey\(activeUserUid, type\)/);
