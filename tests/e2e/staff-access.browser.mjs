@@ -217,9 +217,51 @@ async function run() {
       uid
     );
     assert.equal(contactCache, null, "revocation must remove the staff record cache");
+
+    // Restore the synthetic user and verify that withdrawing the global
+    // migration-readiness marker also clears the live staff session.
+    await testEnv.withSecurityRulesDisabled(async (contextWithoutRules) => {
+      await updateDoc(doc(contextWithoutRules.firestore(), "ram_care_users", uid), { active: true });
+    });
+    await page.locator("#ramLoginEmail").fill(email);
+    await page.locator("#ramLoginPassword").fill(password);
+    await page.locator("#ramLoginSubmit").click();
+    await page.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
+    await page.waitForFunction(
+      () => document.querySelector("#patientsList")?.textContent?.includes("E2E Reception Patient"),
+      undefined,
+      { timeout: 20000 }
+    );
+    await page.waitForFunction(
+      staffUid => localStorage.getItem("ram_care_v3_" + encodeURIComponent(staffUid) + "_contacts") !== null,
+      uid,
+      { timeout: 10000 }
+    );
+
+    await testEnv.withSecurityRulesDisabled(async (contextWithoutRules) => {
+      await updateDoc(
+        doc(contextWithoutRules.firestore(), "ram_care_security_config", "staffCollectionsV1"),
+        { contactsReady: false }
+      );
+    });
+    await page.locator("#ramLoginGate").waitFor({ state: "visible", timeout: 15000 });
+    await page.waitForFunction(
+      () => document.querySelector("#ramLoginMessage")?.textContent?.includes("اعتماد مراجعة بيانات"),
+      undefined,
+      { timeout: 10000 }
+    );
+    const afterReadinessWithdrawal = await page.locator("body").innerText();
+    assert.ok(!afterReadinessWithdrawal.includes("E2E Reception Patient"),
+      "staff must lose rendered records if the approved-data marker is withdrawn");
+    const cacheAfterReadinessWithdrawal = await page.evaluate(
+      staffUid => localStorage.getItem("ram_care_v3_" + encodeURIComponent(staffUid) + "_contacts"),
+      uid
+    );
+    assert.equal(cacheAfterReadinessWithdrawal, null,
+      "withdrawing data readiness must remove the account's sensitive record cache");
     assert.deepEqual(pageErrors, [], "browser should not raise uncaught JavaScript errors");
 
-    console.log("Browser E2E passed: reception login, clinical-data concealment, live profile revocation, cache clearing, and sign-out.");
+    console.log("Browser E2E passed: reception login, clinical-data concealment, profile revocation, readiness-gate withdrawal, cache clearing, and sign-out.");
   } finally {
     try { await browser?.close(); } catch (error) {}
     try { await testEnv?.cleanup(); } catch (error) {}
