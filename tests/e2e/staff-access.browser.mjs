@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
-import { doc, setDoc, updateDoc } from "firebase/firestore";
+import { collection, doc, getDocs, setDoc, updateDoc } from "firebase/firestore";
 
 const PROJECT_ID = "demo-ram-care-security-roles-test";
 const AUTH_EMULATOR = "http://127.0.0.1:9099";
@@ -40,6 +40,43 @@ function buildEmulatorHtml() {
     html = html.replace(before, after);
   }
   return html;
+}
+
+async function findRecordByName(testEnv, collectionName, name) {
+  return testEnv.withSecurityRulesDisabled(async (context) => {
+    const snapshot = await getDocs(collection(context.firestore(), collectionName));
+    const found = snapshot.docs.find(item => item.data().name === name);
+    return found ? { id: found.id, data: found.data() } : null;
+  });
+}
+
+async function waitForRecordState(testEnv, collectionName, name, shouldExist = true, timeoutMs = 15000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const found = await findRecordByName(testEnv, collectionName, name);
+    if (Boolean(found) === shouldExist) return found;
+    await new Promise(resolve => setTimeout(resolve, 200));
+  }
+  throw new Error("Timed out waiting for " + collectionName + " record " + name + " to "
+    + (shouldExist ? "exist" : "be deleted"));
+}
+
+async function waitForEmptyPendingQueue(page, uid, timeoutMs = 15000) {
+  await page.waitForFunction(
+    staffUid => {
+      const raw = localStorage.getItem("ram_care_v3_" + encodeURIComponent(staffUid) + "_pending_operations");
+      if (!raw) return true;
+      try {
+        const parsed = JSON.parse(raw);
+        return parsed && parsed.ownerUid === staffUid && Array.isArray(parsed.operations)
+          && parsed.operations.length === 0;
+      } catch {
+        return false;
+      }
+    },
+    uid,
+    { timeout: timeoutMs }
+  );
 }
 
 function startTestServer(html) {
@@ -196,6 +233,83 @@ async function run() {
       { timeout: 10000 }
     );
 
+    // Offline contact create must be visible immediately, remain UID-scoped,
+    // then sync to Firestore after reconnection.
+    const offlineContactName = "E2E Offline Contact";
+    await context.setOffline(true);
+    await page.locator("#patName").fill(offlineContactName);
+    await page.locator("#patPhone").fill("01000000991");
+    await page.locator("#patientForm button[type='submit']").click();
+    await page.waitForFunction(
+      name => document.querySelector("#patientsList")?.textContent?.includes(name),
+      offlineContactName,
+      { timeout: 10000 }
+    );
+    const offlineQueue = await page.evaluate(staffUid => {
+      const raw = localStorage.getItem("ram_care_v3_" + encodeURIComponent(staffUid) + "_pending_operations");
+      const contactsRaw = localStorage.getItem("ram_care_v3_" + encodeURIComponent(staffUid) + "_contacts");
+      return {
+        queue: raw ? JSON.parse(raw) : null,
+        contacts: contactsRaw ? JSON.parse(contactsRaw) : [],
+        online: navigator.onLine,
+      };
+    }, uid);
+    assert.equal(offlineQueue.online, false, "browser should be offline during the local-save phase");
+    assert.equal(offlineQueue.queue?.ownerUid, uid, "offline queue must remain bound to the staff UID");
+    assert.ok(offlineQueue.queue?.operations?.some(operation =>
+      operation.type === "contacts" && operation.item?.name === offlineContactName
+    ), "offline create must stay in the pending queue");
+    assert.ok(offlineQueue.contacts.some(item => item.name === offlineContactName),
+      "offline contact must be preserved in the account-scoped cache");
+
+    await context.setOffline(false);
+    const syncedContact = await waitForRecordState(testEnv, "ram_care_patient_contacts", offlineContactName, true);
+    assert.ok(syncedContact?.id, "offline-created contact must reach the Firestore emulator after reconnect");
+    await waitForEmptyPendingQueue(page, uid);
+    await page.waitForFunction(
+      name => document.querySelector("#syncStatus")?.textContent?.includes("تمت مزامنة التعديلات")
+        || document.querySelector("#syncStatus")?.textContent?.includes("تم تحميل السجلات"),
+      offlineContactName,
+      { timeout: 10000 }
+    ).catch(() => {});
+
+    // Create a synthetic booking, queue its deletion while offline, then verify
+    // both local disappearance and server deletion after reconnect.
+    await page.locator("#openDrawerBtn").click();
+    await page.locator('.drawer-item[data-tab="tabBookings"]').click();
+    const bookingName = "E2E Offline Delete Booking";
+    await page.locator("#bkName").fill(bookingName);
+    await page.locator("#bkPhone").fill("01000000992");
+    await page.locator("#bkDate").fill("2099-02-10");
+    await page.locator("#bkTime").selectOption({ label: "07:00 م" });
+    await page.locator("#bookingForm button[type='submit']").click();
+    await waitForRecordState(testEnv, "ram_care_bookings", bookingName, true);
+    const createdBooking = await findRecordByName(testEnv, "ram_care_bookings", bookingName);
+    assert.ok(createdBooking?.id, "synthetic booking should first sync online");
+
+    await context.setOffline(true);
+    page.once("dialog", dialog => dialog.accept());
+    await page.locator('[data-del-bk="' + createdBooking.id + '"]').click();
+    await page.waitForFunction(
+      name => !document.querySelector("#bookingsList")?.textContent?.includes(name),
+      bookingName,
+      { timeout: 10000 }
+    );
+    const deleteQueue = await page.evaluate(staffUid => {
+      const raw = localStorage.getItem("ram_care_v3_" + encodeURIComponent(staffUid) + "_pending_operations");
+      return raw ? JSON.parse(raw) : null;
+    }, uid);
+    assert.equal(deleteQueue?.ownerUid, uid, "delete operation must remain bound to the staff UID");
+    assert.ok(deleteQueue?.operations?.some(operation =>
+      operation.op === "delete" && operation.type === "bookings" && operation.id === createdBooking.id
+    ), "offline booking delete must be queued");
+    assert.ok(await findRecordByName(testEnv, "ram_care_bookings", bookingName),
+      "server record must not be deleted before reconnection");
+
+    await context.setOffline(false);
+    await waitForRecordState(testEnv, "ram_care_bookings", bookingName, false);
+    await waitForEmptyPendingQueue(page, uid);
+
     await testEnv.withSecurityRulesDisabled(async (contextWithoutRules) => {
       await updateDoc(
         doc(contextWithoutRules.firestore(), "ram_care_users", uid),
@@ -261,7 +375,7 @@ async function run() {
       "withdrawing data readiness must remove the account's sensitive record cache");
     assert.deepEqual(pageErrors, [], "browser should not raise uncaught JavaScript errors");
 
-    console.log("Browser E2E passed: reception login, clinical-data concealment, profile revocation, readiness-gate withdrawal, cache clearing, and sign-out.");
+    console.log("Browser E2E passed: reception login, clinical-data concealment, offline contact create/reconnect, offline booking delete/reconnect, profile revocation, readiness-gate withdrawal, cache clearing, and sign-out.");
   } finally {
     try { await browser?.close(); } catch (error) {}
     try { await testEnv?.cleanup(); } catch (error) {}
