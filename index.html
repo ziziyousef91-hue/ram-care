@@ -2625,10 +2625,14 @@
           for (const split of splitPatients) {
             for (const [group, payload] of Object.entries(split.documents)) {
               patientBatch.set(doc(db, adminPatientCollections[group], split.id), payload, { merge: true });
-              adminPatientParts[group].set(split.id, payload);
             }
           }
           await patientBatch.commit();
+          for (const split of splitPatients) {
+            for (const [group, payload] of Object.entries(split.documents)) {
+              adminPatientParts[group].set(split.id, payload);
+            }
+          }
           const patientIds = new Set();
           for (const records of Object.values(adminPatientParts)) {
             for (const id of records.keys()) patientIds.add(id);
