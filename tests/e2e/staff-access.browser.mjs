@@ -276,7 +276,13 @@ async function run() {
     await adminPage.locator("#ramLoginEmail").fill(backupAdminEmail);
     await adminPage.locator("#ramLoginPassword").fill(backupAdminPassword);
     await adminPage.locator("#ramLoginSubmit").click();
-    await adminPage.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
+    try {
+      await adminPage.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
+    } catch (error) {
+      const loginMessage = await adminPage.locator("#ramLoginMessage").textContent().catch(() => "login message unavailable");
+      throw new Error("Admin import test login did not complete. Message: " + loginMessage
+        + "; page errors: " + JSON.stringify(adminPageErrors) + "; original: " + error.message);
+    }
     const invalidBackupCases = [
       {
         name: "unknown collection",
