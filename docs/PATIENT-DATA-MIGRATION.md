@@ -69,3 +69,11 @@ The added `tests/migration-emulator.test.mjs` runs a synthetic legacy backup thr
 ## Latest isolated role-query regression — 2026-12-09
 
 Commit `caa138672a2f2f7ef73f837626418c80e5447ff9` adds coverage that the legacy combined `ram_care_patients` collection remains admin-only for both direct document reads and collection queries, including staff and inactive/malformed/unapproved role profiles. GitHub Actions run [48356249295](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48356249295) completed successfully: Firestore rules tests in the local emulator and staff browser end-to-end checks against local emulators both passed. This is not the separate Firebase project rehearsal and does not authorize production rules publication, migration, or deployment.
+
+## Rules Playground observations — 2026-12-09
+
+- In the Firebase Console Rules Playground for the separate `ram-care-security-test` project, the user reported a simulated unauthenticated document-read operation returning `DENIED`.
+- The user then reported a simulated unauthenticated `create` operation on the same probe path returning `DENIED`.
+- These are user-reported Rules Playground simulation results only. They are not live Firestore requests, do not verify the deployed rules independently, and do not count as the separate test-project synthetic-data migration/rehearsal.
+- The current rules text observed by the user is a deny-all baseline (`allow read, write: if false;`). No Publish action or rules edit was performed as part of these checks.
+- Production project `ram-care-clinic-7496f`, production deployments, live patient records and payment history remain out of scope and unchanged.
