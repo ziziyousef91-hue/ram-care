@@ -41,11 +41,11 @@ Unmapped fields such as address, age, job, specialty/type, assigned doctor, stag
 4. Review duplicate patient/booking IDs, invalid IDs, unknown fields, missing contacts, invalid amounts, malformed bookings, repeated phone candidates, free-text notes, and all manual-review outputs. Repeated phones are never merged automatically.
 5. In a separate Firebase test project, migrate only synthetic records and reconcile IDs/counts/field sets for every target collection.
 6. Verify direct document reads and collection queries using active, inactive, malformed and wrong-role accounts. Legacy combined records must remain admin-only.
-7. Test role-specific app behavior and offline/reconnect/delete/logout/cross-tab scenarios in a real browser.
+7. Run role-specific real-browser tests. The current isolated Chromium suite covers reception login, clinical-data concealment, offline contact creation/reconnect, offline booking deletion/reconnect, staff-profile revocation, readiness-gate withdrawal, cache clearing, and sign-out. Add tampered-queue, import, cross-tab, account-switching, and broader role-specific scenarios before rollout.
 8. Obtain an approved migration and rollback plan before any production migration or rules deployment.
 
 ## Outstanding blockers
 
-- The review branch contains role-specific paths for contacts, bookings, medical records and treatment, but these paths have not been validated with a migrated test dataset or real-browser end-to-end tests.
+- The review branch's role-specific paths for contacts, bookings, medical records and treatment have passed local-emulator rules tests and the current isolated Chromium journeys. They have not yet been validated against a migrated synthetic dataset in the separate Firebase test project.
 - The admin workflow still uses combined legacy patient records.
 - Operational notes and finance have no staff-enabled path. Do not broaden roles or publish proposed rules before those decisions, tests and migration rehearsal are complete.
