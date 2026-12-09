@@ -46,7 +46,9 @@ Unmapped fields such as address, age, job, specialty/type, assigned doctor, stag
 
 ## Latest verification update — 2026-12-09
 
-The latest head `5d397d317dc8f12d7463b061809e230229bbfcd6` passed GitHub Actions run [48258508087](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48258508087), including Firestore emulator rules tests and Chromium browser E2E checks for encrypted synthetic backup import, legacy backup import, staff journeys, offline queue isolation, and hostile document-ID handling. This remains local-emulator verification; the separate Firebase test-project migration rehearsal is still outstanding.
+The latest tested code head `d51a83fa105d0dc56b0403f5888d9b8fb13274fd` passed both GitHub Actions push run [48268062538](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48268062538) and pull-request run [48268072476](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48268072476). Both completed successfully, including the Firestore emulator/Node test step and the full Chromium staff browser end-to-end suite.
+
+The added `tests/migration-emulator.test.mjs` runs a synthetic legacy backup through the local splitter; reconciles input/accepted counts, IDs and field allowlists; seeds only synthetic split payloads into a dedicated local Firestore Emulator test project; and verifies reception, doctor, nursing and intern access boundaries against the proposed rules. This is local-emulator verification and does not replace the separate `ram-care-security-test` Firebase project rehearsal.
 
 ## Outstanding blockers
 
