@@ -12,7 +12,7 @@ const PATIENT_ID = "e2e-patient-1";
 const email = "reception-smoke@example.test";
 const password = "E2e-Test-Password-123!";
 
-function buildEmulatorHtml() {
+function buildEmulatorHtml(adminUid = "1Z9LchbFtFhu26Xh452rG0419Ox1") {
   let html = readFileSync(new URL("../../index.html", import.meta.url), "utf8");
   const replacements = [
     ['apiKey: "AIzaSyDRxpc9fLbB0NfZ7xrOpyjCdcHbFSbWIrU"', 'apiKey: "demo-key"'],
@@ -39,6 +39,9 @@ function buildEmulatorHtml() {
     if (!html.includes(before)) throw new Error("Test-only emulator injection point was not found: " + before);
     html = html.replace(before, after);
   }
+  const adminUidLine = 'const ADMIN_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1"; // حساب المدير المؤقت المصرّح به';
+  if (!html.includes(adminUidLine)) throw new Error("Test-only admin UID injection point was not found.");
+  html = html.replace(adminUidLine, 'const ADMIN_UID = "' + adminUid + '"; // isolated test admin UID');
   return html;
 }
 
@@ -111,10 +114,11 @@ async function waitForEmptyPendingQueue(page, uid, timeoutMs = 15000) {
   );
 }
 
-function startTestServer(html) {
+function startTestServer(html, adminImportHtml = html) {
   const assets = {
     "/": { type: "text/html; charset=utf-8", body: html },
     "/index.html": { type: "text/html; charset=utf-8", body: html },
+    "/admin-import.html": { type: "text/html; charset=utf-8", body: adminImportHtml },
     "/offline-queue-security.js": {
       type: "text/javascript; charset=utf-8",
       body: readFileSync(new URL("../../offline-queue-security.js", import.meta.url), "utf8"),
@@ -163,6 +167,7 @@ async function run() {
   let browser;
   let server;
   let secondPage;
+  let adminContext;
   try {
     testEnv = await initializeTestEnvironment({
       projectId: PROJECT_ID,
@@ -173,6 +178,9 @@ async function run() {
     await testEnv.clearFirestore();
 
     const uid = await createAuthUser();
+    const backupAdminEmail = "backup-import-admin@example.test";
+    const backupAdminPassword = "E2e-Import-Admin-Password-123!";
+    const backupAdminUid = await createAuthUser(backupAdminEmail, backupAdminPassword);
     await testEnv.withSecurityRulesDisabled(async (context) => {
       const firestore = context.firestore();
       await setDoc(doc(firestore, "ram_care_users", uid), { role: "reception", active: true });
@@ -208,7 +216,7 @@ async function run() {
       });
     });
 
-    server = startTestServer(buildEmulatorHtml());
+    server = startTestServer(buildEmulatorHtml(), buildEmulatorHtml(backupAdminUid));
     await new Promise((resolve, reject) => {
       server.once("error", reject);
       server.listen(0, "127.0.0.1", resolve);
@@ -217,6 +225,64 @@ async function run() {
     assert.ok(address && typeof address === "object" && address.port);
 
     browser = await chromium.launch({ headless: true });
+
+    // Run import UI preflight in a separate browser context so its synthetic admin
+    // session cannot switch or log out the staff sessions used by the E2E suite.
+    adminContext = await browser.newContext({ serviceWorkers: "block" });
+    const adminPage = await adminContext.newPage();
+    const adminPageErrors = [];
+    adminPage.on("pageerror", error => adminPageErrors.push(error.message));
+    await adminPage.goto("http://127.0.0.1:" + address.port + "/admin-import.html", { waitUntil: "domcontentloaded" });
+    await adminPage.locator("#ramLoginEmail").fill(backupAdminEmail);
+    await adminPage.locator("#ramLoginPassword").fill(backupAdminPassword);
+    await adminPage.locator("#ramLoginSubmit").click();
+    await adminPage.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
+    const invalidBackupCases = [
+      {
+        name: "unknown collection",
+        backup: { patients: [], surpriseCollection: [] },
+      },
+      {
+        name: "duplicate IDs",
+        backup: { patients: [
+          { id: "import-duplicate-1", name: "Synthetic A", phone: "01000000001", branch: "Main", type: "Exam", examFee: 0, stage: "new", medsCost: 0, updatedAt: "2026-12-09T00:00:00.000Z" },
+          { id: "import-duplicate-1", name: "Synthetic B", phone: "01000000002", branch: "Main", type: "Exam", examFee: 0, stage: "new", medsCost: 0, updatedAt: "2026-12-09T00:00:00.000Z" },
+        ] },
+      },
+      {
+        name: "unsupported patient field",
+        backup: { patients: [
+          { id: "import-unknown-field", name: "Synthetic", phone: "01000000003", branch: "Main", type: "Exam", examFee: 0, stage: "new", medsCost: 0, updatedAt: "2026-12-09T00:00:00.000Z", privateUnknownField: "must not be dropped" },
+        ] },
+      },
+    ];
+    for (const invalidCase of invalidBackupCases) {
+      const importDialog = new Promise(resolve => {
+        adminPage.once("dialog", async dialog => {
+          const details = { type: dialog.type(), message: dialog.message() };
+          await dialog.dismiss();
+          resolve(details);
+        });
+      });
+      await adminPage.locator("#importJsonInput").setInputFiles({
+        name: "synthetic-invalid-backup.json",
+        mimeType: "application/json",
+        buffer: Buffer.from(JSON.stringify(invalidCase.backup)),
+      });
+      const dialogDetails = await importDialog;
+      assert.equal(dialogDetails.type, "alert", "invalid backup should be rejected with a visible alert: " + invalidCase.name);
+      assert.ok(dialogDetails.message.includes("لم يتم اعتماد النسخة الاحتياطية"),
+        "invalid backup should explain that it was not accepted: " + invalidCase.name);
+      const queueAfterReject = await adminPage.evaluate(testUid =>
+        localStorage.getItem("ram_care_v3_" + encodeURIComponent(testUid) + "_pending_operations"),
+        backupAdminUid
+      );
+      assert.equal(queueAfterReject, null, "rejected backup must not enqueue any operation: " + invalidCase.name);
+    }
+    assert.deepEqual(adminPageErrors, [], "import preflight UI should not raise uncaught browser errors");
+    await adminContext.close();
+    adminContext = null;
+
     const context = await browser.newContext({ serviceWorkers: "block" });
     const page = await context.newPage();
     const pageErrors = [];
@@ -617,9 +683,10 @@ async function run() {
       "withdrawing data readiness must remove the account's sensitive record cache");
     assert.deepEqual(pageErrors, [], "browser should not raise uncaught JavaScript errors");
 
-    console.log("Browser E2E passed: reception login, clinical-data concealment, offline contact create/reconnect, offline booking delete/reconnect, profile revocation, readiness-gate withdrawal, cache clearing, cross-tab sign-out, account-switch queue isolation, and tampered-queue rejection.");
+    console.log("Browser E2E passed: strict backup-import rejection, reception login, clinical-data concealment, offline contact create/reconnect, offline booking delete/reconnect, profile revocation, readiness-gate withdrawal, cache clearing, cross-tab sign-out, account-switch queue isolation, and tampered-queue rejection.");
   } finally {
     try { await secondPage?.close(); } catch (error) {}
+    try { await adminContext?.close(); } catch (error) {}
     try { await browser?.close(); } catch (error) {}
     try { await testEnv?.cleanup(); } catch (error) {}
     if (server?.listening) {
