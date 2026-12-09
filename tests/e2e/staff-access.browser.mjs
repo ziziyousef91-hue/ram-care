@@ -60,35 +60,6 @@ function decodeFirestoreFields(fields = {}) {
   return Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, decodeFirestoreValue(value)]));
 }
 
-async function listEmulatorRecords(collectionName) {
-  const url = "http://127.0.0.1:8080/v1/projects/" + PROJECT_ID
-    + "/databases/(default)/documents/" + encodeURIComponent(collectionName) + "?pageSize=1000";
-  const response = await fetch(url, { headers: { authorization: "Bearer owner" } });
-  const body = await response.text();
-  if (!response.ok) throw new Error("Firestore emulator list failed (" + response.status + "): " + body.slice(0, 1000));
-  const parsed = body ? JSON.parse(body) : {};
-  return (parsed.documents || []).map(document => ({
-    id: document.name?.split("/").pop() || null,
-    data: decodeFirestoreFields(document.fields || {}),
-  }));
-}
-
-async function findRecordByName(_testEnv, collectionName, name) {
-  const records = await listEmulatorRecords(collectionName);
-  return records.find(item => item.data.name === name) || null;
-}
-
-async function waitForRecordState(testEnv, collectionName, name, shouldExist = true, timeoutMs = 15000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    const found = await findRecordByName(testEnv, collectionName, name);
-    if (Boolean(found) === shouldExist) return found;
-    await new Promise(resolve => setTimeout(resolve, 200));
-  }
-  throw new Error("Timed out waiting for " + collectionName + " record " + name
-    + " to " + (shouldExist ? "exist" : "be deleted") + " according to the Firestore emulator REST API");
-}
-
 async function fetchEmulatorDocument(collectionName, documentId) {
   const url = "http://127.0.0.1:8080/v1/projects/" + PROJECT_ID
     + "/databases/(default)/documents/" + encodeURIComponent(collectionName)
@@ -385,30 +356,44 @@ async function run() {
     await page.locator("#bkDate").fill("2099-02-10");
     await page.locator("#bkTime").selectOption({ label: "07:00 م" });
     await page.locator("#bookingForm button[type='submit']").click();
+    await page.waitForFunction(
+      ({ staffUid, name }) => {
+        try {
+          const raw = localStorage.getItem("ram_care_v3_" + encodeURIComponent(staffUid) + "_bookings");
+          return raw && JSON.parse(raw).some(item => item.name === name && item.id);
+        } catch { return false; }
+      },
+      { staffUid: uid, name: bookingName },
+      { timeout: 10000 }
+    );
+    const createdBooking = await page.evaluate(({ staffUid, name }) => {
+      const raw = localStorage.getItem("ram_care_v3_" + encodeURIComponent(staffUid) + "_bookings");
+      return JSON.parse(raw || "[]").find(item => item.name === name) || null;
+    }, { staffUid: uid, name: bookingName });
+    assert.ok(createdBooking?.id, "synthetic booking should have a stable document ID in the account cache");
     try {
-      await waitForRecordState(testEnv, "ram_care_bookings", bookingName, true);
+      await waitForDocumentState(testEnv, "ram_care_bookings", createdBooking.id, true);
     } catch (error) {
-      const diagnostics = await page.evaluate(() => ({
+      const diagnostics = await page.evaluate(staffUid => ({
         status: document.querySelector("#syncStatus")?.textContent || "",
         bookingList: document.querySelector("#bookingsList")?.innerText || "",
         formValid: document.querySelector("#bookingForm")?.checkValidity(),
         values: Object.fromEntries(["bkName", "bkPhone", "bkBranch", "bkVisitType", "bkDate", "bkTime"]
           .map(id => [id, document.getElementById(id)?.value || ""])),
-        queue: localStorage.getItem("ram_care_v3_" + encodeURIComponent(window.__testUid || "") + "_pending_operations"),
-      }));
+      }), uid);
       const queued = await page.evaluate(staffUid => {
         const key = "ram_care_v3_" + encodeURIComponent(staffUid) + "_pending_operations";
         const raw = localStorage.getItem(key);
         return raw ? JSON.parse(raw) : null;
       }, uid);
+      const rest = await fetchEmulatorDocument("ram_care_bookings", createdBooking.id);
       throw new Error("Synthetic booking did not reach Firestore. DOM="
         + JSON.stringify(diagnostics) + " queue=" + JSON.stringify(queued)
+        + " emulatorRest=" + JSON.stringify(rest)
         + " dialogs=" + JSON.stringify(browserDialogs)
         + " browserConsole=" + JSON.stringify(browserConsole)
         + " pageErrors=" + JSON.stringify(pageErrors) + " cause=" + error.message);
     }
-    const createdBooking = await findRecordByName(testEnv, "ram_care_bookings", bookingName);
-    assert.ok(createdBooking?.id, "synthetic booking should first sync online");
 
     await context.setOffline(true);
     await page.locator('[data-del-bk="' + createdBooking.id + '"]').click();
