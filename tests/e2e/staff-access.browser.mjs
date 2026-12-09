@@ -130,6 +130,10 @@ function startTestServer(html, adminImportHtml = html) {
       type: "text/javascript; charset=utf-8",
       body: readFileSync(new URL("../../backup-crypto.js", import.meta.url), "utf8"),
     },
+    "/patient-data-model.js": {
+      type: "text/javascript; charset=utf-8",
+      body: readFileSync(new URL("../../patient-data-model.js", import.meta.url), "utf8"),
+    },
     "/manifest.json": {
       type: "application/manifest+json; charset=utf-8",
       body: readFileSync(new URL("../../manifest.json", import.meta.url), "utf8"),
