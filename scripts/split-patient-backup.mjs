@@ -51,7 +51,7 @@ function copyKnownFields(source, fieldNames) {
 }
 
 /**
- * Split a RAM Care JSON backup into proposed collection payloads.
+ * Split a RAM Clinics JSON backup into proposed collection payloads.
  * This function is pure: it does not connect to Firebase or write any data.
  * Documents are returned as { id, data } so the document ID is not copied into
  * the Firestore document body (important for strict field allowlists).
