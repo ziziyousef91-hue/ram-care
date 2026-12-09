@@ -42,7 +42,8 @@ test("Firestore transaction records concurrent retries of one payment exactly on
       const saved = await getDoc(financeRef);
       assert.equal(saved.data().payments.length, 1);
       assert.equal(saved.data().payments[0].id, payment.id);
-      assert.equal(saved.data().balance, 94.5);
+      assert.equal(saved.data().balance, 120,
+        "new ledger entries must preserve the legacy balance until its meaning is explicitly migrated");
 
       await assert.rejects(
         recordPatientPayment(db, patientId, { ...payment, amount: 99 }),
@@ -53,6 +54,8 @@ test("Firestore transaction records concurrent retries of one payment exactly on
       assert.equal(afterConflict.data().payments.length, 1,
         "a conflicting retry must not change the ledger");
       assert.equal(afterConflict.data().payments[0].amount, 25.5);
+      assert.equal(afterConflict.data().balance, 120,
+        "conflicting retries must not change the legacy balance");
 
       const orphanPatientId = patientId + "-missing-contact";
       await assert.rejects(
