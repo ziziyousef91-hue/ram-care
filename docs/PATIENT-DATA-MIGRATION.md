@@ -148,3 +148,10 @@ As of 2026-12-09, the automated test run [48362483076](https://github.com/ziziyo
 - [ ] Capture the project ID, candidate rules hash, fixture counts and results. Do not mark this rehearsal complete until the cloud requests and cleanup have been observed.
 
 **Current decision:** blocked pending explicit approval for the test-project-only rules change. This does not request or authorize any production action. The production Firebase project, production deployments, and live patient/payment data remain out of scope.
+
+
+## Admin identity design review — 2026-12-09
+
+The proposed rules no longer bind admin access to a hard-coded UID. They require the Firebase Authentication custom claim `admin: true`, which must be assigned only by a trusted server using the Firebase Admin SDK after verifying the operator. A user's editable `ram_care_users/{uid}` profile, including `role: "doctor"`, must never grant admin capability by itself. This supports the clinic owner also working as a doctor without granting every doctor admin access.
+
+The emulator suite models this trusted claim only in its synthetic admin context. It does **not** assign a claim to any real Firebase account, prove the test project's account has that claim, or authorize a cloud rules publish. Before any test-project cloud rehearsal, review and run a separately controlled claim-assignment procedure in `ram-care-security-test`, then verify doctor-manager access and reception denials using real requests with synthetic data. No production account, rules, or data were changed by this repository update.
