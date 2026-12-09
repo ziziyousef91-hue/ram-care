@@ -482,7 +482,7 @@ async function run() {
       if (dialog.type() === "confirm") await dialog.accept();
       else await dialog.dismiss();
     });
-    await secondPage.goto("http://127.0.0.1:" + address.port + "/", { waitUntil: "networkidle" });
+    await secondPage.goto("http://127.0.0.1:" + address.port + "/", { waitUntil: "domcontentloaded" });
     await secondPage.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
     await secondPage.waitForFunction(
       () => document.querySelector("#patientsList")?.textContent?.includes("E2E Reception Patient"),
