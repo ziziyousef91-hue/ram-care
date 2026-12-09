@@ -46,3 +46,17 @@ The added `tests/migration-emulator.test.mjs` runs a synthetic legacy backup thr
 ## Safety rule
 
 Do not merge, deploy, publish proposed rules, enable production staff access, or migrate production data until the remaining items above pass review. Keep the PR in draft state until then.
+
+
+## Admin identity alignment finding — 2026-12-09
+
+The review of `index.html` and `firestore.roles-proposed.rules` found two different admin authorization mechanisms:
+
+- The browser currently recognizes the admin by comparing the signed-in Firebase UID with a fixed UID constant.
+- The proposed Firestore rules authorize admin operations only when the verified Firebase Auth token contains the server-issued `admin: true` custom claim.
+
+The project owner reports that the fixed UID in the browser file belongs to their account. This is user-reported and has not been independently verified through Firebase Admin SDK or token inspection. Project ownership in the Firebase Console alone does not prove that a user's ID token contains the custom claim.
+
+**Release blocker:** do not assume the account can pass both mechanisms. Before any rollout, choose one consistent authorization design and test it in the isolated test project with synthetic accounts. If using the custom claim, issue it only through a trusted Admin SDK/server-side process after verifying the intended account, then verify the claim without sharing ID tokens or credentials. Do not grant admin based solely on a client-editable Firestore profile or the doctor/reception role.
+
+No UID or custom claim was changed by this review. No Firebase rules were published, no cloud data was changed, and no production deployment or merge was performed.
