@@ -36,6 +36,8 @@ test("public deployment output mirrors the secured primary app and all local mod
   const deploymentFiles = [
     "index.html",
     "sw.js",
+    "manifest.json",
+    "icon.svg",
     "offline-queue-security.js",
     "backup-crypto.js",
     "patient-data-model.js",
