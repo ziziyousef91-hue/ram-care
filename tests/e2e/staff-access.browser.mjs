@@ -670,22 +670,23 @@ async function run() {
         { contactsReady: false }
       );
     });
-    await page.locator("#ramLoginGate").waitFor({ state: "visible", timeout: 15000 });
-    await page.waitForFunction(
+    await secondPage.locator("#ramLoginGate").waitFor({ state: "visible", timeout: 15000 });
+    await secondPage.waitForFunction(
       () => document.querySelector("#ramLoginMessage")?.textContent?.includes("اعتماد مراجعة بيانات"),
       undefined,
       { timeout: 10000 }
     );
-    const afterReadinessWithdrawal = await page.locator("body").innerText();
-    assert.ok(!afterReadinessWithdrawal.includes("E2E Reception Patient"),
-      "staff must lose rendered records if the approved-data marker is withdrawn");
-    const cacheAfterReadinessWithdrawal = await page.evaluate(
+    const afterReadinessWithdrawal = await secondPage.locator("body").innerText();
+    assert.ok(!afterReadinessWithdrawal.includes("E2E Second Account Patient"),
+      "the currently signed-in staff tab must lose rendered records if approved-data readiness is withdrawn");
+    const cacheAfterReadinessWithdrawal = await secondPage.evaluate(
       staffUid => localStorage.getItem("ram_care_v3_" + encodeURIComponent(staffUid) + "_contacts"),
       secondUid
     );
     assert.equal(cacheAfterReadinessWithdrawal, null,
-      "withdrawing data readiness must remove the account's sensitive record cache");
-    assert.deepEqual(pageErrors, [], "browser should not raise uncaught JavaScript errors");
+      "withdrawing data readiness must remove the active account's sensitive record cache");
+    assert.deepEqual(pageErrors, [], "first browser tab should not raise uncaught JavaScript errors");
+    assert.deepEqual(secondPageErrors, [], "second browser tab should not raise uncaught JavaScript errors");
 
     console.log("Browser E2E passed: strict backup-import rejection, reception login, clinical-data concealment, offline contact create/reconnect, offline booking delete/reconnect, profile revocation, readiness-gate withdrawal, cache clearing, cross-tab sign-out, account-switch queue isolation, and tampered-queue rejection.");
   } finally {
