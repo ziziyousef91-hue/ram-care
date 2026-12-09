@@ -18,8 +18,9 @@ This is a review-only branch. Nothing in this PR has been merged or deployed to 
 4. Added a local-only patient and booking backup splitter. It has no Firebase connection or database write path; it strips document IDs from payloads, blocks duplicate/invalid IDs and malformed bookings, and reports repeated phone candidates for manual review.
 5. Hardened UID-bound offline queue envelopes, scoped record caches, payload allowlists, date/time and calculated-amount checks, queue revalidation before replay, and import batch validation.
 6. Added review-branch staff profile handling and separate read/write paths while keeping production unchanged.
-7. Added warnings before sensitive exports, safer queue handling on logout, PWA cache versioning, automated tests, and the **RAM Clinics** display-name update.
-8. Updated the app title/header, PWA manifest, privacy page, README, and security documentation to use the new product name.
+7. Required doctor writes to clinical and treatment records to identify the authenticated writer in `updatedBy`; tests reject omitted or spoofed audit identities.
+8. Added warnings before sensitive exports, safer queue handling on logout, PWA cache versioning, automated tests, and the **RAM Clinics** display-name update.
+9. Updated the app title/header, PWA manifest, privacy page, README, and security documentation to use the new product name.
 
 ## Remaining work before any production rollout
 
@@ -30,7 +31,7 @@ This is a review-only branch. Nothing in this PR has been merged or deployed to 
 
 ## Verification
 
-Commit `2340e65650c0669d47d5b5ff7a479c56b50e149e` passed the previous automated workflow with **30/30 tests** before the branding changes. The workflow must pass again for the new branding commit. Automated checks do not replace real-browser end-to-end testing.
+Commit `caccd643df701b4f84ee286ba567f15f3e1ca053` passed GitHub Actions run [48193202160](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48193202160) with **31/31 tests passing** after adding audit-actor enforcement to the proposed rules. Regression coverage was then extended to assert the browser save path and both clinical rule guards; the resulting branch head must pass CI again. Automated checks do not replace real-browser end-to-end testing.
 
 ## Safety rule
 
