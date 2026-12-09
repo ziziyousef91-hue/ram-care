@@ -41,11 +41,11 @@ Unmapped fields such as address, age, job, specialty/type, assigned doctor, stag
 4. Review duplicate patient/booking IDs, invalid IDs, unknown fields, missing contacts, invalid amounts, malformed bookings, repeated phone candidates, free-text notes, and all manual-review outputs. Repeated phones are never merged automatically.
 5. In a separate Firebase test project, migrate only synthetic records and reconcile IDs/counts/field sets for every target collection.
 6. Verify direct document reads and collection queries using active, inactive, malformed and wrong-role accounts. Legacy combined records must remain admin-only.
-7. Run role-specific real-browser tests. The current isolated Chromium suite covers reception login, clinical-data concealment, offline contact creation/reconnect, offline booking deletion/reconnect, staff-profile revocation, readiness-gate withdrawal, cache clearing, and sign-out. Add tampered-queue, import, cross-tab, account-switching, and broader role-specific scenarios before rollout.
+7. Run role-specific real-browser tests. The extended isolated Chromium suite passed in GitHub Actions run [48247040790](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48247040790), covering reception login, clinical-data concealment, offline contact creation/reconnect, offline booking deletion/reconnect, profile/readiness revocation, cache clearing/sign-out, cross-tab sign-out, account-switch queue isolation, tampered-queue rejection, and invalid backup-import rejection. Before rollout, add a browser-driven successful valid-import flow and broader role-specific journeys.
 8. Obtain an approved migration and rollback plan before any production migration or rules deployment.
 
 ## Outstanding blockers
 
-- The review branch's role-specific paths for contacts, bookings, medical records and treatment have passed local-emulator rules tests and the current isolated Chromium journeys. They have not yet been validated against a migrated synthetic dataset in the separate Firebase test project.
+- The review branch's role-specific paths for contacts, bookings, medical records and treatment have passed the current local-emulator rules and extended Chromium tests. They have not yet been validated against a migrated synthetic dataset in the separate `ram-care-security-test` Firebase project; this remains a release blocker.
 - The admin workflow still uses combined legacy patient records.
 - Operational notes and finance have no staff-enabled path. Do not broaden roles or publish proposed rules before those decisions, tests and migration rehearsal are complete.
