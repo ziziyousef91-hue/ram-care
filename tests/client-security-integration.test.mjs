@@ -57,7 +57,7 @@ test("staff role handling validates profiles and uses the separated data model",
   assert.match(module, /enqueueOperationsBatch\(queued\)/);
   assert.match(module, /const mergedById = new Map\(state\[key\]/);
   assert.match(module, /!pendingOperations\.length && !queueRestoreBlocked/);
-  assert.match(module, /النسخة الاحتياطية تحتوي على بيانات مرضى طبية وشخصية ومالية/);
+  assert.match(module, /ستُشفّر النسخة الاحتياطية بكلمة مرور/);
 });
 
 
