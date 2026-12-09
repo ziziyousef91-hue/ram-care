@@ -14,14 +14,15 @@ This is a review-only branch. Nothing in this PR has been merged or deployed to 
 
 1. Preserved an admin-only Firestore rules baseline.
 2. Added proposed role rules with strict employee-profile schemas, active-profile checks, record field/type/length validation, and denial of staff reads from malformed or combined legacy records.
-3. Added Firestore emulator tests for role boundaries, inactive/contaminated profiles, client-forged roles, malformed/nested records, queries, and deletion guards.
+3. Added Firestore emulator tests for role boundaries, inactive/contaminated profiles, client-forged roles, malformed/nested records, queries, deletion guards, and the migration-readiness gate required before staff collection lists are enabled.
 4. Added a local-only patient and booking backup splitter. It has no Firebase connection or database write path; it strips document IDs from payloads, blocks duplicate/invalid IDs and malformed bookings, and reports repeated phone candidates for manual review.
 5. Hardened UID-bound offline queue envelopes, scoped record caches, payload allowlists, date/time and calculated-amount checks, queue revalidation before replay, and import batch validation.
 6. Added review-branch staff profile handling and separate read/write paths while keeping production unchanged.
 7. Required doctor writes to clinical and treatment records to identify the authenticated writer in `updatedBy`; tests reject omitted or spoofed audit identities.
 8. Added a live listener for each staff member's own authorization profile. If the profile is deleted, deactivated, malformed, or changed to another role—or the profile read is denied—the app clears visible/cached records and signs the user out while preserving their pending offline queue for recovery.
-9. Added warnings before sensitive exports, safer queue handling on logout, PWA cache versioning, automated tests, and the **RAM Clinics** display-name update.
-10. Updated the app title/header, PWA manifest, privacy page, README, and security documentation to use the new product name.
+9. Added a locked-down `ram_care_security_config/staffCollectionsV1` readiness marker. Staff collection list queries stay blocked until an admin has audited the separated data; managed staff collections are excluded from the generic admin fallback so even admin writes must pass their schema checks.
+10. Added warnings before sensitive exports, safer queue handling on logout, PWA cache versioning, automated tests, and the **RAM Clinics** display-name update.
+11. Updated the app title/header, PWA manifest, privacy page, README, and security documentation to use the new product name.
 
 ## Remaining work before any production rollout
 
@@ -32,7 +33,7 @@ This is a review-only branch. Nothing in this PR has been merged or deployed to 
 
 ## Verification
 
-Commit `b17a2f4edbb792c2957cf7e9203945ad7342ae44` passed GitHub Actions runs [48193555066](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48193555066) and [48193559523](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48193559523), with **32/32 unit/emulator and source checks passing** at that stage. The new Playwright browser suite and profile-revocation changes require a successful run on the current branch head before they can be marked verified. Automated tests do not replace a separate Firebase test-project migration rehearsal.
+Commit `b17a2f4edbb792c2957cf7e9203945ad7342ae44` passed GitHub Actions runs [48193555066](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48193555066) and [48193559523](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48193559523), with **32/32 unit/emulator and source checks passing** at that stage. The first Playwright attempt correctly exposed that collection-level schema checks deny Firestore list queries instead of filtering results. The proposed rules now use a strict admin-controlled readiness marker to block staff lists until the separated data has been audited, while validating every new write and blocking malformed direct reads. The updated browser suite is being rerun against isolated emulators. Automated tests do not replace a separate Firebase test-project migration rehearsal.
 
 ## Safety rule
 
