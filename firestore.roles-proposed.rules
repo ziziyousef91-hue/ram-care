@@ -170,7 +170,7 @@ service cloud.firestore {
     // Booking records contain scheduling/contact fields only. Clinical fields
     // are explicitly disallowed so reception-accessible bookings cannot leak them.
     match /ram_care_bookings/{bookingId} {
-      allow get: if isAdmin() || (hasActiveRole(["reception", "doctor", "nursing"]) && safeBookingRecord(resource.data));
+      allow get: if isAdmin() || (hasActiveRole(["reception", "doctor", "nursing"]) && staffCollectionApproved("bookings") && safeBookingRecord(resource.data));
       allow list: if isAdmin() || (hasActiveRole(["reception", "doctor", "nursing"]) && staffCollectionApproved("bookings"));
       allow create, update: if (isAdmin() || hasActiveRole(["reception"]))
         && validBookingRecord();
@@ -180,7 +180,7 @@ service cloud.firestore {
     // New separated contact/admin data. The field allowlist prevents clinical
     // fields from being smuggled into a collection readable by reception.
     match /ram_care_patient_contacts/{patientId} {
-      allow get: if isAdmin() || (hasActiveRole(["reception", "doctor", "nursing"]) && safeContactRecord(resource.data));
+      allow get: if isAdmin() || (hasActiveRole(["reception", "doctor", "nursing"]) && staffCollectionApproved("contacts") && safeContactRecord(resource.data));
       allow list: if isAdmin() || (hasActiveRole(["reception", "doctor", "nursing"]) && staffCollectionApproved("contacts"));
       allow create, update: if (isAdmin() || hasActiveRole(["reception"]))
         && validContactRecord();
@@ -189,7 +189,7 @@ service cloud.firestore {
 
     // Diagnosis and history are doctor-only; nursing receives only the separate plan.
     match /ram_care_patient_medical/{patientId} {
-      allow get: if isAdmin() || (hasActiveRole(["doctor"]) && safeMedicalRecord(resource.data));
+      allow get: if isAdmin() || (hasActiveRole(["doctor"]) && staffCollectionApproved("medical") && safeMedicalRecord(resource.data));
       allow list: if isAdmin() || (hasActiveRole(["doctor"]) && staffCollectionApproved("medical"));
       allow create, update: if (isAdmin() || hasActiveRole(["doctor"]))
         && validMedicalRecord();
@@ -199,7 +199,7 @@ service cloud.firestore {
     // Treatment and medication plans are separate so nursing does not need
     // read access to diagnosis/history. Only doctors can edit the plan.
     match /ram_care_patient_treatment/{patientId} {
-      allow get: if isAdmin() || (hasActiveRole(["doctor", "nursing"]) && safeTreatmentRecord(resource.data));
+      allow get: if isAdmin() || (hasActiveRole(["doctor", "nursing"]) && staffCollectionApproved("treatment") && safeTreatmentRecord(resource.data));
       allow list: if isAdmin() || (hasActiveRole(["doctor", "nursing"]) && staffCollectionApproved("treatment"));
       allow create, update: if (isAdmin() || hasActiveRole(["doctor"]))
         && validTreatmentRecord();
