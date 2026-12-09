@@ -78,6 +78,17 @@ async function findRecordByName(_testEnv, collectionName, name) {
   return records.find(item => item.data.name === name) || null;
 }
 
+async function waitForRecordState(testEnv, collectionName, name, shouldExist = true, timeoutMs = 15000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const found = await findRecordByName(testEnv, collectionName, name);
+    if (Boolean(found) === shouldExist) return found;
+    await new Promise(resolve => setTimeout(resolve, 200));
+  }
+  throw new Error("Timed out waiting for " + collectionName + " record " + name
+    + " to " + (shouldExist ? "exist" : "be deleted") + " according to the Firestore emulator REST API");
+}
+
 async function fetchEmulatorDocument(collectionName, documentId) {
   const url = "http://127.0.0.1:8080/v1/projects/" + PROJECT_ID
     + "/databases/(default)/documents/" + encodeURIComponent(collectionName)
