@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - 'ram-care-security-*'
+      - 'ram-care-primary-*'
   pull_request:
     branches:
       - main
