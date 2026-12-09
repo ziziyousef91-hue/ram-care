@@ -188,6 +188,38 @@ test("synthetic split payloads reconcile in the Firestore emulator and retain ro
   const malformedProfileDb = testEnv.authenticatedContext(STAFF.malformedProfile).firestore();
   const wrongRoleDb = testEnv.authenticatedContext(STAFF.wrongRole).firestore();
 
+  // Write-path checks: valid least-privilege writes succeed; role escalation and
+  // clinical-field smuggling into reception-readable contacts are denied.
+  await assertSucceeds(setDoc(doc(receptionDb, "ram_care_patient_contacts", "synthetic-contact-create"), {
+    name: "Synthetic Contact Create",
+    phone: "01000000111",
+  }));
+  await assertFails(setDoc(doc(receptionDb, "ram_care_patient_contacts", "synthetic-contact-leak"), {
+    name: "Synthetic Contact Leak",
+    phone: "01000000112",
+    diagnosis: "must be rejected",
+  }));
+  await assertFails(setDoc(doc(doctorDb, "ram_care_patient_contacts", "synthetic-doctor-contact-write"), {
+    name: "Synthetic Doctor Contact",
+    phone: "01000000113",
+  }));
+  await assertSucceeds(setDoc(doc(doctorDb, "ram_care_patient_medical", "synthetic-doctor-medical-write"), {
+    diagnosis: "Synthetic doctor-authored diagnosis",
+    updatedBy: STAFF.doctor,
+  }));
+  await assertFails(setDoc(doc(doctorDb, "ram_care_patient_medical", "synthetic-doctor-forged-author"), {
+    diagnosis: "Synthetic forged author",
+    updatedBy: STAFF.nursing,
+  }));
+  await assertSucceeds(setDoc(doc(doctorDb, "ram_care_patient_treatment", "synthetic-doctor-treatment-write"), {
+    treatmentPlan: "Synthetic treatment plan",
+    updatedBy: STAFF.doctor,
+  }));
+  await assertFails(setDoc(doc(nursingDb, "ram_care_patient_treatment", "synthetic-nursing-treatment-write"), {
+    treatmentPlan: "Nursing must not author this plan",
+    updatedBy: STAFF.nursing,
+  }));
+
   // Reception can read only the contact and booking payloads.
   await assertSucceeds(getDoc(doc(receptionDb, "ram_care_patient_contacts", "synthetic-patient-a")));
   await assertSucceeds(getDoc(doc(receptionDb, "ram_care_bookings", "synthetic-booking-a")));
