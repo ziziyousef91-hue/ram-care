@@ -1070,6 +1070,7 @@
       isAdminAuthenticated = false;
       isUserAuthenticated = false;
       staffData = { contacts: [], medical: [], treatment: [] };
+      for (const records of Object.values(adminPatientParts)) records.clear();
       stopFirestoreListeners();
       Object.keys(cols).forEach(type => {
         state[type] = [];
@@ -1777,6 +1778,7 @@
       stopFirestoreListeners();
       Object.keys(cols).forEach(type => { state[type] = []; });
       staffData = { contacts: [], medical: [], treatment: [] };
+      for (const records of Object.values(adminPatientParts)) records.clear();
       removeUserCaches(uid, removeQueue);
       pendingOperations = [];
       activeUserUid = null;
