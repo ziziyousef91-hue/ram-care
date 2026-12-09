@@ -8,8 +8,8 @@ import { join } from "node:path";
 test("the visible app and installed PWA metadata use the RAM Clinics brand", () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const manifest = JSON.parse(readFileSync(new URL("../manifest.json", import.meta.url), "utf8"));
-  assert.match(html, /<title>RAM Clinics \\| إدارة العيادات<\\/title>/);
-  assert.match(html, /<h1>RAM Clinics<\\/h1>/);
+  assert.match(html, /<title>RAM Clinics \| إدارة العيادات<\/title>/);
+  assert.match(html, /<h1>RAM Clinics<\/h1>/);
   assert.match(html, /تسجيل الدخول إلى RAM Clinics/);
   assert.doesNotMatch(html, /RAM Care|رام كير/);
   assert.equal(manifest.name, "RAM Clinics | إدارة العيادات");
