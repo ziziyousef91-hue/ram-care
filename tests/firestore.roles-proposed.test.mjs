@@ -287,3 +287,15 @@ test("admin retains access to legacy data and controls staff profiles", async ()
     role: "reception", active: true, unexpected: "not allowed",
   }));
 });
+
+
+test("deactivating a staff profile blocks subsequent contact reads and writes", async () => {
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID).firestore();
+  const staffDb = testEnv.authenticatedContext(TEST_UIDS.reception).firestore();
+  await assertSucceeds(getDoc(doc(staffDb, "ram_care_patient_contacts", "patient-1")));
+  await assertSucceeds(updateDoc(doc(adminDb, "ram_care_users", TEST_UIDS.reception), { active: false }));
+  await assertFails(getDoc(doc(staffDb, "ram_care_patient_contacts", "patient-1")));
+  await assertFails(setDoc(doc(staffDb, "ram_care_patient_contacts", "revoked-write"), {
+    name: "Blocked Synthetic Patient", phone: "01000000999",
+  }));
+});
