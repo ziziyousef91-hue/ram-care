@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
-import { collection, doc, getDoc, getDocs, setDoc, updateDoc } from "firebase/firestore";
+import { collection, doc, getDocFromServer, getDocs, setDoc, updateDoc } from "firebase/firestore";
 
 const PROJECT_ID = "demo-ram-care-security-roles-test";
 const AUTH_EMULATOR = "http://127.0.0.1:9099";
@@ -65,7 +65,7 @@ async function waitForDocumentState(testEnv, collectionName, documentId, shouldE
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const found = await testEnv.withSecurityRulesDisabled(async context => {
-      const snapshot = await getDoc(doc(context.firestore(), collectionName, documentId));
+      const snapshot = await getDocFromServer(doc(context.firestore(), collectionName, documentId));
       return snapshot.exists() ? { id: snapshot.id, data: snapshot.data() } : null;
     });
     if (Boolean(found) === shouldExist) return found;
@@ -281,11 +281,17 @@ async function run() {
     await page.waitForFunction(() => navigator.onLine, undefined, { timeout: 10000 });
     await page.evaluate(() => window.dispatchEvent(new Event("online")));
     const cachedOfflineContact = offlineQueue.contacts.find(item => item.name === offlineContactName);
+    const queuedContactCreate = offlineQueue.queue?.operations?.find(operation =>
+      operation.op === "upsert" && operation.type === "contacts" && operation.item?.name === offlineContactName
+    );
     assert.ok(cachedOfflineContact?.id, "locally saved contact should have a stable document ID");
+    assert.ok(queuedContactCreate?.id, "offline create must preserve its target document ID");
+    assert.equal(queuedContactCreate.id, cachedOfflineContact.id,
+      "offline queue target ID must match the cached contact ID");
     let syncedContact;
     try {
       syncedContact = await waitForDocumentState(
-        testEnv, "ram_care_patient_contacts", cachedOfflineContact.id, true
+        testEnv, "ram_care_patient_contacts", queuedContactCreate.id, true
       );
     } catch (error) {
       const diagnostics = await page.evaluate(staffUid => {
@@ -299,8 +305,8 @@ async function run() {
         };
       }, uid);
       throw new Error("Offline contact failed to sync after reconnect. Diagnostics="
-        + JSON.stringify(diagnostics) + " browserConsole=" + JSON.stringify(browserConsole)
-        + " cause=" + error.message);
+        + JSON.stringify(diagnostics) + " queuedCreate=" + JSON.stringify(queuedContactCreate)
+        + " browserConsole=" + JSON.stringify(browserConsole) + " cause=" + error.message);
     }
     assert.equal(syncedContact?.data?.name, offlineContactName,
       "offline-created contact must reach the expected Firestore document after reconnect");
