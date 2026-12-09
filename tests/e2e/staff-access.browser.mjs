@@ -155,6 +155,14 @@ function startTestServer(html, adminImportHtml = html) {
       type: "text/javascript; charset=utf-8",
       body: readFileSync(new URL("../../patient-data-model.js", import.meta.url), "utf8"),
     },
+    "/patient-payment-ledger.js": {
+      type: "text/javascript; charset=utf-8",
+      body: readFileSync(new URL("../../patient-payment-ledger.js", import.meta.url), "utf8"),
+    },
+    "/patient-payment-browser.js": {
+      type: "text/javascript; charset=utf-8",
+      body: readFileSync(new URL("../../patient-payment-browser.js", import.meta.url), "utf8"),
+    },
     "/manifest.json": {
       type: "application/manifest+json; charset=utf-8",
       body: readFileSync(new URL("../../manifest.json", import.meta.url), "utf8"),
