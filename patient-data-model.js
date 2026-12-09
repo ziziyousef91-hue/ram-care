@@ -176,3 +176,60 @@ export function validatePatientPart(group, record) {
 
   return true;
 }
+
+/**
+ * Calculate a read-only finance reconciliation summary.
+ * This deliberately does not write a balance or mutate payment history.
+ */
+export function summarizePatientFinance(record) {
+  validatePatientPart("finance", record);
+  const examFee = record.examFee ?? 0;
+  const medsCost = record.medsCost ?? 0;
+  const payments = record.payments ?? [];
+  const seenIds = new Set();
+  let totalPaid = 0;
+
+  for (let index = 0; index < payments.length; index += 1) {
+    const payment = payments[index];
+    assertObject(payment, "Patient finance payment at index " + index);
+    const allowedPaymentFields = new Set([
+      "id", "amount", "date", "method", "reference", "note", "createdAt", "createdBy"
+    ]);
+    validateKnownFields(payment, allowedPaymentFields, "Patient finance payment at index " + index);
+    if (typeof payment.amount !== "number" || !Number.isFinite(payment.amount) || payment.amount < 0) {
+      throw new TypeError("Patient finance payment amount must be a finite non-negative number.");
+    }
+    if (typeof payment.date !== "string" || !payment.date.trim() || payment.date.length > 30) {
+      throw new TypeError("Patient finance payment date must be a non-empty string up to 30 characters.");
+    }
+    if (typeof payment.method !== "string" || !payment.method.trim() || payment.method.length > 50) {
+      throw new TypeError("Patient finance payment method must be a non-empty string up to 50 characters.");
+    }
+    if (Object.hasOwn(payment, "id")) {
+      if (typeof payment.id !== "string" || !payment.id.trim() || payment.id.length > 160) {
+        throw new TypeError("Patient finance payment ID must be a non-empty string up to 160 characters.");
+      }
+      if (seenIds.has(payment.id)) {
+        throw new TypeError("Patient finance contains duplicate payment ID: " + payment.id);
+      }
+      seenIds.add(payment.id);
+    }
+    totalPaid += payment.amount;
+  }
+
+  const roundMoney = value => Math.round((value + Number.EPSILON) * 100) / 100;
+  const totalCharges = roundMoney(examFee + medsCost);
+  totalPaid = roundMoney(totalPaid);
+  const expectedBalance = roundMoney(totalCharges - totalPaid);
+  const recordedBalance = Object.hasOwn(record, "balance") ? roundMoney(record.balance) : null;
+
+  return Object.freeze({
+    examFee: roundMoney(examFee),
+    medsCost: roundMoney(medsCost),
+    totalCharges,
+    totalPaid,
+    expectedBalance,
+    recordedBalance,
+    balanceMatches: recordedBalance === null ? null : Math.abs(recordedBalance - expectedBalance) < 0.01
+  });
+}
