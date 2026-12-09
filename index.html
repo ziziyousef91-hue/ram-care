@@ -848,7 +848,7 @@
     import { encryptBackup, decryptBackup, isEncryptedBackup } from "./backup-crypto.js";
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import {
-      getFirestore, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot, writeBatch, waitForPendingWrites
+      getFirestore, collection, doc, getDoc, getDocFromServer, setDoc, deleteDoc, onSnapshot, writeBatch, waitForPendingWrites
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
     import {
       getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut,
@@ -1433,9 +1433,16 @@
             return;
           }
           if (op.op === "delete") {
-            await deleteDoc(doc(queueCols[op.type], op.id));
+            const target = doc(queueCols[op.type], op.id);
+            await deleteDoc(target);
             // Keep the durable queue entry until Firestore confirms the write.
             await waitForPendingWrites(db);
+            // A resolved local write promise is not enough to discard a destructive
+            // operation: confirm the document is absent from the server first.
+            const serverCheck = await getDocFromServer(target);
+            if (serverCheck.exists()) {
+              throw new Error("Firestore server still contains " + op.type + "/" + op.id + " after delete acknowledgement.");
+            }
           } else if (op.op === "upsert" && op.item) {
             const payload = { ...op.item };
             if (["contacts", "medical", "treatment", "bookings"].includes(op.type)) delete payload.id;
