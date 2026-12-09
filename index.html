@@ -2807,11 +2807,13 @@
       }).length;
       document.getElementById("statActiveSubs").textContent = activeSubs;
 
-      const examRev = state.patients.reduce((a, p) => a + Number(p.examFee || 0), 0);
-      const medsRev = state.patients.reduce((a, p) => a + Number(p.medsCost || 0), 0);
-      const sesRev = state.sessions.reduce((a, s) => a + Number(s.price || 0), 0);
-      const subRev = state.subs.reduce((a, s) => a + Number(s.paid || 0), 0);
-      document.getElementById("statTotalRevenue").textContent = examRev + medsRev + sesRev + subRev;
+      // These are recorded values, not proof that cash was received.
+      const recordedExamFees = state.patients.reduce((a, p) => a + Number(p.examFee || 0), 0);
+      const recordedMedicationCosts = state.patients.reduce((a, p) => a + Number(p.medsCost || 0), 0);
+      const recordedSessionValues = state.sessions.reduce((a, s) => a + Number(s.price || 0), 0);
+      const recordedSubscriptionPayments = state.subs.reduce((a, s) => a + Number(s.paid || 0), 0);
+      document.getElementById("statTotalRevenue").textContent =
+        recordedExamFees + recordedMedicationCosts + recordedSessionValues + recordedSubscriptionPayments;
     }
 
     function renderAll() {
