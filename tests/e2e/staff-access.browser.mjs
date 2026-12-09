@@ -656,12 +656,21 @@ async function run() {
     }
 
     await context.setOffline(true);
-    await page.locator('[data-del-bk="' + createdBooking.id + '"]').click();
+    const offlineDeleteButton = page.locator('[data-del-bk="' + createdBooking.id + '"]');
+    await offlineDeleteButton.click();
     await page.waitForFunction(
       name => !document.querySelector("#bookingsList")?.textContent?.includes(name),
       bookingName,
       { timeout: 10000 }
-    );
+    ).catch(async error => {
+      const state = await page.evaluate(staffUid => {
+        const raw = localStorage.getItem("ram_care_v3_" + encodeURIComponent(staffUid) + "_pending_operations");
+        return { role: document.querySelector("#roleSelect")?.value, status: document.querySelector("#syncStatus")?.textContent,
+          queue: raw ? JSON.parse(raw) : null, online: navigator.onLine,
+          list: document.querySelector("#bookingsList")?.innerText || "" };
+      }, uid);
+      throw new Error("Offline delete did not update UI: " + JSON.stringify(state) + "; " + error.message);
+    });
     const deleteQueue = await page.evaluate(staffUid => {
       const raw = localStorage.getItem("ram_care_v3_" + encodeURIComponent(staffUid) + "_pending_operations");
       return raw ? JSON.parse(raw) : null;
