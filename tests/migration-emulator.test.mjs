@@ -187,7 +187,7 @@ test("synthetic split payloads reconcile in the Firestore emulator and retain ro
   const doctorDb = testEnv.authenticatedContext(STAFF.doctor).firestore();
   const nursingDb = testEnv.authenticatedContext(STAFF.nursing).firestore();
   const internDb = testEnv.authenticatedContext(STAFF.intern).firestore();
-  const adminDb = testEnv.authenticatedContext(ADMIN_UID).firestore();
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
   const inactiveReceptionDb = testEnv.authenticatedContext(STAFF.inactiveReception).firestore();
   const malformedProfileDb = testEnv.authenticatedContext(STAFF.malformedProfile).firestore();
   const wrongRoleDb = testEnv.authenticatedContext(STAFF.wrongRole).firestore();
