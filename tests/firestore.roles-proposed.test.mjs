@@ -19,6 +19,17 @@ const TEST_UIDS = {
 };
 let testEnv;
 
+async function approveStaffCollections(flags = {}) {
+  const db = testEnv.authenticatedContext(ADMIN_UID).firestore();
+  await setDoc(doc(db, "ram_care_security_config", "staffCollectionsV1"), {
+    contactsReady: true,
+    bookingsReady: true,
+    medicalReady: true,
+    treatmentReady: true,
+    ...flags,
+  });
+}
+
 before(async () => {
   testEnv = await initializeTestEnvironment({
     projectId: PROJECT_ID,
@@ -112,6 +123,7 @@ beforeEach(async () => {
 });
 
 test("reception can work with contact data but not clinical or legacy combined records", async () => {
+  await approveStaffCollections();
   const db = testEnv.authenticatedContext(TEST_UIDS.reception).firestore();
   await assertSucceeds(getDoc(doc(db, "ram_care_patient_contacts", "patient-1")));
   await assertFails(getDoc(doc(db, "ram_care_patient_reception_notes", "patient-1")));
@@ -137,6 +149,7 @@ test("reception can work with contact data but not clinical or legacy combined r
 });
 
 test("doctor can read contacts and manage clinical data, but cannot edit contacts or read legacy combined records", async () => {
+  await approveStaffCollections();
   const db = testEnv.authenticatedContext(TEST_UIDS.doctor).firestore();
   await assertSucceeds(getDoc(doc(db, "ram_care_patient_contacts", "patient-1")));
   await assertSucceeds(getDoc(doc(db, "ram_care_patient_medical", "patient-1")));
@@ -163,6 +176,7 @@ test("doctor can read contacts and manage clinical data, but cannot edit contact
 });
 
 test("nursing can read the treatment plan but not diagnosis/history, and cannot edit clinical data", async () => {
+  await approveStaffCollections();
   const db = testEnv.authenticatedContext(TEST_UIDS.nursing).firestore();
   await assertSucceeds(getDoc(doc(db, "ram_care_patient_contacts", "patient-1")));
   await assertFails(getDoc(doc(db, "ram_care_patient_medical", "patient-1")));
@@ -198,6 +212,7 @@ test("interns, inactive staff, and staff with contaminated profiles have no acce
 
 
 test("reception can manage booking-only records but cannot smuggle medical or financial fields", async () => {
+  await approveStaffCollections();
   const db = testEnv.authenticatedContext(TEST_UIDS.reception).firestore();
   await assertSucceeds(getDoc(doc(db, "ram_care_bookings", "booking-1")));
   await assertSucceeds(setDoc(doc(db, "ram_care_bookings", "booking-2"), {
@@ -265,6 +280,8 @@ test("staff cannot read existing contact, booking, medical, treatment, or note d
   // Rules do not filter lists: one contaminated document must make the whole query fail.
   await assertFails(getDocs(collection(receptionDb, "ram_care_patient_contacts")));
   await assertFails(getDocs(collection(receptionDb, "ram_care_bookings")));
+  // Once lists are enabled, direct gets must still reject malformed documents.
+  await approveStaffCollections();
   await assertFails(getDoc(doc(receptionDb, "ram_care_bookings", "contaminated-booking")));
   await assertFails(getDoc(doc(receptionDb, "ram_care_bookings", "malformed-booking")));
   await assertFails(deleteDoc(doc(receptionDb, "ram_care_bookings", "malformed-booking")));
@@ -337,14 +354,14 @@ test("staff list queries require an approved schema-audit marker and work for cl
     contactsReady: false,
   }));
   await assertFails(getDocs(collection(receptionDb, "ram_care_patient_contacts")));
-  // A safe single-document read still works at the rules layer, but app sessions
-  // subscribe to the marker and sign out when their required domains are disabled.
-  await assertSucceeds(getDoc(doc(receptionDb, "ram_care_patient_contacts", "patient-1")));
+  // The readiness gate must protect direct document reads as well as list queries.
+  await assertFails(getDoc(doc(receptionDb, "ram_care_patient_contacts", "patient-1")));
 });
 
 test("deactivating a staff profile blocks subsequent contact reads and writes", async () => {
   const adminDb = testEnv.authenticatedContext(ADMIN_UID).firestore();
   const staffDb = testEnv.authenticatedContext(TEST_UIDS.reception).firestore();
+  await approveStaffCollections();
   await assertSucceeds(getDoc(doc(staffDb, "ram_care_patient_contacts", "patient-1")));
   await assertSucceeds(updateDoc(doc(adminDb, "ram_care_users", TEST_UIDS.reception), { active: false }));
   await assertFails(getDoc(doc(staffDb, "ram_care_patient_contacts", "patient-1")));
