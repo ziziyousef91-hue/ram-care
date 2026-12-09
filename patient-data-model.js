@@ -95,6 +95,8 @@ export function splitPatientRecord(patient) {
         payload[targetKey] = patient[sourceKey];
       }
     }
+    // Firestore requires a notes field for each reception-notes document.
+    if (group === "receptionNotes" && !Object.hasOwn(payload, "notes")) payload.notes = "";
     // Keep each payload aligned with the Firestore allowlist for that group.
     // Contact documents are intentionally limited to name/phone; created metadata
     // belongs only to the admin and reception-notes documents.
