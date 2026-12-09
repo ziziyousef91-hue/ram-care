@@ -1,0 +1,2849 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RAM Clinics | إدارة العيادات</title>
+  <meta name="theme-color" content="#0d9488" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #0b1324;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: rgba(148, 163, 184, 0.18);
+      --primary: #0d9488;
+      --primary-hover: #0f766e;
+      --accent: #38bdf8;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+    }
+
+    [data-theme="light"] {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --card-2: #f8fafc;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: rgba(15, 23, 42, 0.12);
+      --primary: #0d9488;
+      --primary-hover: #0f766e;
+      --accent: #0284c7;
+      --success: #059669;
+      --warning: #d97706;
+      --danger: #dc2626;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      transition: background 0.25s ease, color 0.25s ease;
+    }
+
+    .container { max-width: 1200px; margin: 0 auto; padding: 16px; }
+
+    header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 12px; background: var(--card); border: 1px solid var(--border);
+      border-radius: 18px; padding: 14px 18px; margin-bottom: 14px;
+    }
+
+    .brand-row { display: flex; align-items: center; gap: 12px; }
+    .hamburger-btn {
+      font-size: 1.35rem; line-height: 1; padding: 10px 14px;
+      border-radius: 10px; background: var(--primary); color: #fff;
+      border: 1px solid var(--border); cursor: pointer; touch-action: manipulation;
+    }
+
+    .brand h1 { margin: 0; font-size: 1.25rem; color: var(--primary); }
+    .brand p { margin: 2px 0 0; font-size: 0.84rem; color: var(--muted); }
+
+    .header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .sync-badge {
+      font-size: 0.78rem; padding: 6px 12px; border-radius: 999px;
+      background: rgba(13, 148, 136, 0.14); color: var(--text); border: 1px solid var(--border);
+    }
+
+    /* القائمة الجانبية (Drawer) */
+    .drawer-backdrop {
+      display: none; position: fixed; inset: 0;
+      background: rgba(2, 6, 23, 0.65); z-index: 990;
+    }
+    .drawer-backdrop.open { display: block; }
+
+    .side-drawer {
+      position: fixed; top: 0; right: -310px; width: 285px; max-width: 82vw;
+      height: 100vh; background: var(--card); border-left: 1px solid var(--border);
+      z-index: 1000; padding: 18px 14px; display: flex; flex-direction: column; gap: 8px;
+      overflow-y: auto; transition: right 0.25s ease; box-shadow: -8px 0 24px rgba(0,0,0,0.4);
+    }
+    .side-drawer.open { right: 0; }
+
+    .drawer-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding-bottom: 10px; margin-bottom: 6px; border-bottom: 1px solid var(--border);
+    }
+    .drawer-header strong { color: var(--primary); font-size: 1rem; }
+
+    .drawer-item {
+      width: 100%; text-align: right; padding: 11px 13px; border-radius: 12px;
+      background: var(--card-2); color: var(--text); border: 1px solid var(--border);
+      font-weight: 600; font-size: 0.9rem; cursor: pointer;
+    }
+    .drawer-item.active {
+      background: var(--primary); color: #fff; border-color: var(--primary);
+    }
+
+    button, select, input, textarea { font-family: inherit; font-size: 0.9rem; }
+    button {
+      cursor: pointer; border: none; border-radius: 10px; padding: 8px 14px;
+      background: var(--primary); color: #fff; font-weight: 600; transition: 0.2s;
+    }
+    button:hover { background: var(--primary-hover); }
+    button.secondary { background: var(--card-2); color: var(--text); border: 1px solid var(--border); }
+    button.danger { background: var(--danger); }
+    button.success { background: var(--success); }
+    button.warning { background: var(--warning); color: #0f172a; }
+    button.sm { padding: 5px 10px; font-size: 0.8rem; }
+
+    .grid-stats {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px; margin-bottom: 16px;
+    }
+    .stat-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 14px;
+    }
+    .stat-card .label { font-size: 0.82rem; color: var(--muted); }
+    .stat-card .value { font-size: 1.4rem; font-weight: 700; margin-top: 4px; color: var(--accent); }
+
+    .panel {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 18px; padding: 18px; margin-bottom: 16px;
+    }
+    .panel h2 { margin: 0 0 12px; font-size: 1.08rem; color: var(--primary); }
+    .panel h3 { margin: 14px 0 8px; font-size: 0.98rem; }
+
+    .form-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 12px;
+    }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 0.82rem; color: var(--muted); }
+
+    input, select, textarea {
+      background: var(--card-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 10px; padding: 8px 11px; width: 100%;
+    }
+    input:disabled, select:disabled, textarea:disabled { opacity: 0.6; cursor: not-allowed; }
+    textarea { min-height: 68px; resize: vertical; }
+
+    .toolbar {
+      display: flex; flex-wrap: wrap; justify-content: space-between;
+      align-items: center; gap: 10px; margin-bottom: 14px;
+    }
+
+    .cards-list {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(305px, 1fr)); gap: 14px;
+    }
+    .item-card {
+      background: var(--card-2); border: 1px solid var(--border);
+      border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 7px;
+    }
+    .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .card-title { font-weight: 700; font-size: 1.02rem; margin: 0; }
+
+    .tag {
+      font-size: 0.76rem; padding: 3px 9px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.15); color: var(--accent); white-space: nowrap;
+    }
+    .tag.warn { background: rgba(245, 158, 11, 0.18); color: var(--warning); }
+    .tag.danger { background: rgba(239, 68, 68, 0.18); color: var(--danger); }
+    .tag.ok { background: rgba(16, 185, 129, 0.18); color: var(--success); }
+
+    .meta { font-size: 0.84rem; color: var(--muted); }
+    .box-detail {
+      background: var(--card); border: 1px dashed var(--border);
+      border-radius: 10px; padding: 8px 10px; font-size: 0.85rem; white-space: pre-line;
+    }
+
+    .card-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+
+    .sessions-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+      gap: 6px; margin-top: 6px;
+    }
+    .session-slot {
+      border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px;
+      font-size: 0.78rem; background: var(--card);
+    }
+    .session-slot.done { border-color: var(--success); background: rgba(16, 185, 129, 0.12); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; margin-top: 8px; }
+    th, td { border: 1px solid var(--border); padding: 8px; text-align: right; }
+    th { background: var(--card-2); color: var(--accent); }
+
+    .tab-section { display: none; }
+    .tab-section.active { display: block; }
+
+    .footer-note { text-align: center; font-size: 0.84rem; color: var(--muted); padding: 14px 0 24px; }
+    .footer-note a { color: var(--accent); text-decoration: none; }
+
+    @media print {
+      header, .side-drawer, .drawer-backdrop, button, .no-print { display: none !important; }
+      body { background: #fff; color: #000; }
+      .panel, .item-card { border: 1px solid #ccc; background: #fff; }
+    }
+  
+    /* بوابة تسجيل الدخول: لا تظهر لوحة العيادة قبل التحقق من حساب المدير */
+    #ramLoginGate { position: fixed; inset: 0; z-index: 99999; display: flex; align-items: center; justify-content: center; padding: 20px; background: var(--bg, #10131a); }
+    #ramLoginGate .login-card { width: min(100%, 440px); padding: 24px; border-radius: 18px; background: var(--panel, #1b202b); border: 1px solid #414958; box-shadow: 0 18px 50px #0007; }
+    #ramLoginGate h2 { margin-top: 0; }
+    #ramLoginGate label { display:block; margin: 14px 0 6px; }
+    #ramLoginGate input { width:100%; box-sizing:border-box; padding:12px; border-radius:10px; border:1px solid #697386; background:var(--input-bg, #11151d); color:inherit; font:inherit; }
+    #ramLoginGate button { width:100%; margin-top:16px; padding:12px; border-radius:10px; font:inherit; cursor:pointer; }
+    #ramLoginMessage { margin-top:12px; line-height:1.6; overflow-wrap:anywhere; }
+    #roleSelect { display:none !important; }
+    #ramLogoutBtn[hidden] { display:none !important; }
+
+  </style>
+</head>
+<body>
+
+  <section id="ramLoginGate" role="dialog" aria-modal="true" aria-labelledby="ramLoginTitle">
+    <div class="login-card">
+      <h2 id="ramLoginTitle">تسجيل الدخول إلى RAM Clinics</h2>
+      <p>سجّلي الدخول بحساب المدير أو الموظف المفعّل للوصول إلى الأقسام المسموح بها.</p>
+      <form id="ramLoginForm" autocomplete="on">
+        <label for="ramLoginEmail">البريد الإلكتروني</label>
+        <input id="ramLoginEmail" type="email" autocomplete="username" required />
+        <label for="ramLoginPassword">كلمة المرور</label>
+        <input id="ramLoginPassword" type="password" autocomplete="current-password" required />
+        <button id="ramLoginSubmit" type="submit">تسجيل الدخول</button>
+      </form>
+      <p id="ramLoginMessage" role="status" aria-live="polite">يلزم الاتصال بالإنترنت لأول تسجيل دخول.</p>
+    </div>
+  </section>
+
+  <div id="drawerBackdrop" class="drawer-backdrop"></div>
+
+  <!-- القائمة الجانبية المنسدلة عند الضغط على الـ 3 شرط -->
+  <aside id="sideDrawer" class="side-drawer" aria-label="قائمة الأقسام">
+    <div class="drawer-header">
+      <strong>أقسام RAM Clinics</strong>
+      <button type="button" id="closeDrawerBtn" class="secondary sm">✕</button>
+    </div>
+    <button type="button" class="drawer-item active" data-tab="tabPatients">1. المرضى والكشوفات</button>
+    <button type="button" class="drawer-item" data-tab="tabBookings">2. الحجز أونلاين والمواعيد</button>
+    <button type="button" class="drawer-item" data-tab="tabSessions">3. الجلسات</button>
+    <button type="button" class="drawer-item" data-tab="tabSubscriptions">4. الاشتراكات</button>
+    <button type="button" class="drawer-item" data-tab="tabInventory">5. الصيدلية والأجهزة والتسعير</button>
+    <button type="button" class="drawer-item" data-tab="tabReports">6. التقارير والإحصائيات</button>
+  </aside>
+
+  <div class="container">
+    <header>
+      <div class="brand-row">
+        <button type="button" id="openDrawerBtn" class="hamburger-btn" aria-label="فتح القائمة">☰</button>
+        <div class="brand">
+          <h1>RAM Clinics</h1>
+          <p id="currentSectionLabel">السكشن الحالي: 1. المرضى والكشوفات</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <span id="syncStatus" class="sync-badge">جاري الاتصال بـ Firebase...</span>
+        <select id="roleSelect" aria-label="الصلاحية">
+          <option value="admin">مدير / إدارة (صلاحيات كاملة)</option>
+          <option value="doctor">طبيب بالمركز (التشخيص والعلاج)</option>
+          <option value="reception">الريسبشن (حجز ومتابعة وملاحظات)</option>
+          <option value="nursing">التمريض (صرف العلاج والجلسات)</option>
+          <option value="intern">طبيب امتياز (استعراض فقط)</option>
+          <option value="patient">بوابة المريض (حجز وكارت المتابعة)</option>
+        </select>
+        <button id="themeBtn" class="secondary" type="button">الوضع النهاري</button>
+        <button id="ramLogoutBtn" class="danger" type="button" hidden>تسجيل الخروج</button>
+      </div>
+    </header>
+
+    <!-- إحصائيات عامة -->
+    <section class="grid-stats">
+      <div class="stat-card">
+        <div class="label">إجمالي المرضى</div>
+        <div id="statTotalPatients" class="value">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">حجوزات أونلاين معلقة</div>
+        <div id="statPendingBookings" class="value">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">جلسات منفذة / إجمالي</div>
+        <div id="statSessionsCount" class="value">0 / 0</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">اشتراكات نشطة</div>
+        <div id="statActiveSubs" class="value">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">إجمالي القيم المالية المسجلة (ج.م)</div>
+        <div id="statTotalRevenue" class="value">0</div>
+      </div>
+    </section>
+
+    <!-- ==================== 1. سكشن المرضى والكشوفات ==================== -->
+    <div id="tabPatients" class="tab-section active">
+      <section id="patientFormPanel" class="panel no-print">
+        <h2>تسجيل بيانات المريض والكشف الطبي (مسار: ريسبشن ← طبيب ← تمريض/ريسبشن)</h2>
+        <form id="patientForm">
+          <input type="hidden" id="patId" />
+          <h3>بيانات المريض الأساسية (الريسبشن / الإدارة)</h3>
+          <div class="form-grid">
+            <div class="field">
+              <label>اسم المريض *</label>
+              <input id="patName" type="text" required placeholder="الاسم ثلاثي" />
+            </div>
+            <div class="field">
+              <label>رقم التليفون / واتساب *</label>
+              <input id="patPhone" type="tel" required placeholder="01xxxxxxxxx" />
+            </div>
+            <div class="field">
+              <label>العنوان</label>
+              <input id="patAddress" type="text" placeholder="المدينة / المنطقة" />
+            </div>
+            <div class="field">
+              <label>العمر</label>
+              <input id="patAge" type="number" min="1" max="120" placeholder="مثال: 32" />
+            </div>
+            <div class="field">
+              <label>الوظيفة</label>
+              <input id="patJob" type="text" placeholder="المهنة" />
+            </div>
+            <div class="field">
+              <label>الفرع الذي يتوجه إليه المريض</label>
+              <select id="patBranch">
+                <option value="الفرع الرئيسي">الفرع الرئيسي</option>
+                <option value="فرع التغذية العلاجية">فرع التغذية العلاجية</option>
+                <option value="فرع العلاج الطبيعي">فرع العلاج الطبيعي</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>نوع الحالة / التخصص</label>
+              <select id="patType">
+                <option value="تغذية علاجية">تغذية علاجية (تخسيس / نحافة)</option>
+                <option value="علاج طبيعي">علاج طبيعي</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>اسم الطبيب المختص بالكشف</label>
+              <input id="patDoctor" type="text" value="د. رامز يسري" />
+            </div>
+            <div class="field">
+              <label>قيمة الكشف المدفوعة (ج.م)</label>
+              <input id="patExamFee" type="number" min="0" value="0" />
+            </div>
+            <div class="field">
+              <label>مرحلة الملف الحالية</label>
+              <select id="patStage">
+                <option value="موجّه للطبيب للكشف">موجّه للطبيب للكشف</option>
+                <option value="تم الكشف — موجّه للريسبشن/التمريض">تم الكشف — موجّه للريسبشن/التمريض</option>
+                <option value="تم صرف العلاج وجدولة الجلسات">تم صرف العلاج وجدولة الجلسات</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field" style="margin-top:10px;">
+            <label>التاريخ المرضي</label>
+            <textarea id="patHistory" placeholder="أمراض مزمنة، عمليات سابقة، حساسية أدوية..."></textarea>
+          </div>
+
+          <h3>بيانات الطبيب (التشخيص والبرنامج العلاجي والأدوية والجلسات)</h3>
+          <div class="form-grid">
+            <div class="field">
+              <label>التشخيص الطبي</label>
+              <input id="patDiagnosis" type="text" placeholder="التشخيص" />
+            </div>
+            <div class="field">
+              <label>الأدوية وقيمتها (ج.م)</label>
+              <input id="patMedsCost" type="number" min="0" value="0" />
+            </div>
+            <div class="field">
+              <label>نوع الجلسات المقررة وقيمتها</label>
+              <input id="patSessionsPlan" type="text" placeholder="مثال: 6 جلسات ليزر + تأهيل (1200 ج)" />
+            </div>
+          </div>
+
+          <div class="form-grid" style="margin-top:10px;">
+            <div class="field">
+              <label>البرنامج العلاجي / الغذائي وتفاصيل الأدوية</label>
+              <textarea id="patTreatment" placeholder="يكتبه الطبيب: الروشتة والنظام الغذائي/العلاجي..."></textarea>
+            </div>
+            <div class="field">
+              <label>ملاحظات الريسبشن / التمريض (متاحة للريسبشن بدون تعديل العلاج)</label>
+              <textarea id="patReceptionNotes" placeholder="ملاحظات المتابعة، مواعيد الحضور، استلام العلاج..."></textarea>
+            </div>
+          </div>
+
+          <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:12px;">
+            <button type="submit">Submit — حفظ وتوجيه الملف</button>
+            <button type="button" id="cancelPatEdit" class="secondary" style="display:none;">إلغاء التعديل</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel" id="patientPaymentPanel" style="display:none;">
+        <h2>سجل المدفوعات</h2>
+        <p class="meta">تسجيل دفعة جديدة لمريض موجود. تُحفظ الدفعة بمعرّف ثابت لمنع تكرارها عند إعادة المحاولة.</p>
+        <form id="patientPaymentForm">
+          <div class="form-grid">
+            <div class="field">
+              <label for="paymentPatientId">المريض *</label>
+              <select id="paymentPatientId" required>
+                <option value="">اختاري المريض</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="paymentAmount">قيمة الدفعة (ج.م) *</label>
+              <input id="paymentAmount" type="number" min="0.01" step="0.01" required />
+            </div>
+            <div class="field">
+              <label for="paymentDate">تاريخ الدفعة *</label>
+              <input id="paymentDate" type="date" required />
+            </div>
+            <div class="field">
+              <label for="paymentMethod">طريقة الدفع *</label>
+              <select id="paymentMethod" required>
+                <option value="نقدي">نقدي</option>
+                <option value="بطاقة">بطاقة</option>
+                <option value="تحويل بنكي">تحويل بنكي</option>
+                <option value="محفظة إلكترونية">محفظة إلكترونية</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="paymentReference">رقم مرجعي (اختياري)</label>
+              <input id="paymentReference" type="text" maxlength="160" />
+            </div>
+            <div class="field">
+              <label for="paymentNote">ملاحظة (اختياري)</label>
+              <input id="paymentNote" type="text" maxlength="500" />
+            </div>
+          </div>
+          <button type="submit">حفظ الدفعة</button>
+        </form>
+      </section>
+
+      <section class="panel">
+        <div class="toolbar">
+          
+
+      <h2 style="margin:0;">كروت وسجلات المرضى</h2>
+          <div style="display:flex; flex-wrap:wrap; gap:8px;">
+            <input id="patSearch" type="search" placeholder="بحث بالاسم أو الهاتف أو الفرع..." style="width:230px;" />
+            <button type="button" class="secondary no-print" onclick="window.print()">طباعة السجل</button>
+          </div>
+        </div>
+        <div id="patientsList" class="cards-list"></div>
+      </section>
+    </div>
+
+    <!-- ==================== 2. سكشن الحجز أونلاين والمواعيد ==================== -->
+    <div id="tabBookings" class="tab-section">
+      <section class="panel no-print">
+        <h2>حجز موعد أونلاين أو تسجيل موعد مسبق</h2>
+        <p class="meta">يختار المريض الفرع والموعد المتاح، ويؤكده الريسبشن لتجنب تداخل المواعيد، مع إمكانية إرسال تذكير واتساب قبل الموعد بيوم على الأقل.</p>
+        <form id="bookingForm">
+          <div class="form-grid">
+            <div class="field">
+              <label>اسم المريض *</label>
+              <input id="bkName" type="text" required placeholder="اسم المريض" />
+            </div>
+            <div class="field">
+              <label>رقم الهاتف / واتساب *</label>
+              <input id="bkPhone" type="tel" required placeholder="01xxxxxxxxx" />
+            </div>
+            <div class="field">
+              <label>الفرع *</label>
+              <select id="bkBranch">
+                <option value="الفرع الرئيسي">الفرع الرئيسي</option>
+                <option value="فرع التغذية العلاجية">فرع التغذية العلاجية</option>
+                <option value="فرع العلاج الطبيعي">فرع العلاج الطبيعي</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>نوع الزيارة</label>
+              <select id="bkVisitType">
+                <option value="كشف جديد">كشف جديد</option>
+                <option value="متابعة">متابعة</option>
+                <option value="جلسة علاج طبيعي">جلسة علاج طبيعي</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>التاريخ المفضل *</label>
+              <input id="bkDate" type="date" required />
+            </div>
+            <div class="field">
+              <label>الموعد المتاح *</label>
+              <select id="bkTime">
+                <option value="16:00">04:00 م</option>
+                <option value="16:30">04:30 م</option>
+                <option value="17:00">05:00 م</option>
+                <option value="17:30">05:30 م</option>
+                <option value="18:00">06:00 م</option>
+                <option value="18:30">06:30 م</option>
+                <option value="19:00">07:00 م</option>
+                <option value="19:30">07:30 م</option>
+                <option value="20:00">08:00 م</option>
+                <option value="20:30">08:30 م</option>
+                <option value="21:00">09:00 م</option>
+              </select>
+            </div>
+          </div>
+          <div style="margin-top:12px;">
+            <button type="submit">تأكيد طلب الحجز</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel">
+        <div class="toolbar">
+          <h2 style="margin:0;">جدول الحجوزات والمواعيد</h2>
+        </div>
+        <div id="bookingsList" class="cards-list"></div>
+      </section>
+    </div>
+
+    <!-- ==================== 3. سكشن الجلسات ==================== -->
+    <div id="tabSessions" class="tab-section">
+      <section id="sessionFormPanel" class="panel no-print">
+        <h2>تسجيل جلسة فردية للمريض ونسبة الدكتور</h2>
+        <form id="sessionForm">
+          <div class="form-grid">
+            <div class="field">
+              <label>اسم المريض *</label>
+              <input id="sesPatientName" type="text" required list="patientsDatalist" placeholder="اختر أو اكتب اسم المريض" />
+              <datalist id="patientsDatalist"></datalist>
+            </div>
+            <div class="field">
+              <label>نوع الجلسة / الجهاز *</label>
+              <input id="sesType" type="text" required placeholder="مثال: علاج طبيعي / موجات صوتية" />
+            </div>
+            <div class="field">
+              <label>قيمة الجلسة (ج.م) *</label>
+              <input id="sesPrice" type="number" min="0" value="200" required />
+            </div>
+            <div class="field">
+              <label>الدكتور / الممرض المنفذ *</label>
+              <input id="sesDoctor" type="text" value="د. رامز يسري" required />
+            </div>
+            <div class="field">
+              <label>نسبة الدكتور (%)</label>
+              <input id="sesDocPercent" type="number" min="0" max="100" value="50" />
+            </div>
+            <div class="field">
+              <label>تاريخ الجلسة</label>
+              <input id="sesDate" type="date" />
+            </div>
+            <div class="field">
+              <label>حالة الجلسة</label>
+              <select id="sesStatus">
+                <option value="لم تتم بعد">لم تتم بعد</option>
+                <option value="تمت">تمت</option>
+              </select>
+            </div>
+          </div>
+          <div style="margin-top:12px;">
+            <button type="submit">حفظ الجلسة</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel">
+        <h2>سجل الجلسات</h2>
+        <div id="sessionsList" class="cards-list"></div>
+      </section>
+    </div>
+
+    <!-- ==================== 4. سكشن الاشتراكات ==================== -->
+    <div id="tabSubscriptions" class="tab-section">
+      <section id="subFormPanel" class="panel no-print">
+        <h2>تسجيل اشتراك باقة جلسات</h2>
+        <form id="subForm">
+          <div class="form-grid">
+            <div class="field">
+              <label>اسم المريض *</label>
+              <input id="subPatientName" type="text" required list="patientsDatalist" placeholder="اسم المريض" />
+            </div>
+            <div class="field">
+              <label>نوع الجلسات ونوع الأجهزة *</label>
+              <input id="subType" type="text" required placeholder="مثال: باقة تخسيس كافيتيشن + ليزر" />
+            </div>
+            <div class="field">
+              <label>عدد جلسات الاشتراك *</label>
+              <input id="subCount" type="number" min="1" max="60" value="8" required />
+            </div>
+            <div class="field">
+              <label>قيمة الاشتراك الإجمالية (ج.م) *</label>
+              <input id="subTotal" type="number" min="0" value="1500" required />
+            </div>
+            <div class="field">
+              <label>المبلغ المدفوع (ج.م) *</label>
+              <input id="subPaid" type="number" min="0" value="1000" required />
+            </div>
+            <div class="field">
+              <label>الدكتور / الممرض المسؤول</label>
+              <input id="subStaff" type="text" value="د. رامز يسري" />
+            </div>
+            <div class="field">
+              <label>نسبة الدكتور / الممرض (%)</label>
+              <input id="subStaffPercent" type="number" min="0" max="100" value="40" />
+            </div>
+          </div>
+          <div style="margin-top:12px;">
+            <button type="submit">إنشاء الاشتراك وجدول الجلسات</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel">
+        <h2>الاشتراكات النشطة وجداول الجلسات والتنبيهات</h2>
+        <div id="subsList" class="cards-list"></div>
+      </section>
+    </div>
+
+    <!-- ==================== 5. سكشن الصيدلية والأجهزة والتسعير ==================== -->
+    <div id="tabInventory" class="tab-section">
+      <section id="invFormPanel" class="panel no-print">
+        <h2>إضافة دواء / مستهلكات / جهاز جلسات وتحديد القيمة السعرية</h2>
+        <form id="invForm">
+          <div class="form-grid">
+            <div class="field">
+              <label>النوع *</label>
+              <select id="invCategory">
+                <option value="دواء / مكمل">دواء / مكمل غذائي (صيدلية)</option>
+                <option value="مستهلكات طبية">مستهلكات طبية</option>
+                <option value="جهاز جلسات">جهاز جلسات علاج طبيعي / تغذية</option>
+                <option value="تسعير كشف / باقة">تسعير كشف / باقة</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>اسم الصنف أو الجهاز *</label>
+              <input id="invName" type="text" required placeholder="مثال: جهاز كافيتيشن / فيتامين د" />
+            </div>
+            <div class="field">
+              <label>القيمة السعرية (ج.م) *</label>
+              <input id="invPrice" type="number" min="0" required placeholder="السعر" />
+            </div>
+            <div class="field">
+              <label>الكمية المتاحة (للأدوية والمستهلكات)</label>
+              <input id="invQty" type="number" min="0" value="10" />
+            </div>
+          </div>
+          <div style="margin-top:12px;">
+            <button type="submit">إضافة للقائمة والتسعير</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel">
+        <div class="toolbar">
+          <h2 style="margin:0;">قائمة الأدوية والمستهلكات والأجهزة والتسعير</h2>
+          <button type="button" class="secondary no-print" onclick="window.print()">طباعة قائمة الأسعار</button>
+        </div>
+        <div id="inventoryList" class="cards-list"></div>
+      </section>
+    </div>
+
+    <!-- ==================== 6. سكشن التقارير والإحصائيات والنسخ الاحتياطي ==================== -->
+    <div id="tabReports" class="tab-section">
+      <section class="panel">
+        <h2>تقارير المرضى والأطباء والمدفوعات</h2>
+        <div class="form-grid no-print">
+          <div class="field">
+            <label>الفترة الزمنية للتقرير</label>
+            <select id="repPeriod">
+              <option value="all">كل الفترات</option>
+              <option value="daily">تقرير يومي (اليوم)</option>
+              <option value="weekly">تقرير أسبوعي (آخر 7 أيام)</option>
+              <option value="monthly">تقرير شهري (آخر 30 يوم)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>تصفية حسب الطبيب</label>
+            <input id="repDoctorFilter" type="text" placeholder="اكتب اسم الدكتور أو اتركه فارغاً للكل" />
+          </div>
+          <div class="field">
+            <label>تقرير مريض محدد</label>
+            <input id="repPatientFilter" type="text" placeholder="اسم المريض لعرض تقريره" />
+          </div>
+        </div>
+
+        <div id="reportSummaryBox" class="box-detail" style="margin-top:14px;"></div>
+
+        <h3>تقرير نسب وحالات الأطباء</h3>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>اسم الدكتور / الممرض</th>
+                <th>عدد الجلسات/الحالات</th>
+                <th>إجمالي قيمة الجلسات (ج.م)</th>
+                <th>صافي نسبة الدكتور (ج.م)</th>
+              </tr>
+            </thead>
+            <tbody id="doctorsReportBody"></tbody>
+          </table>
+        </div>
+
+        <div class="toolbar no-print" style="margin-top:18px; border-top:1px solid var(--border); padding-top:14px;">
+          <div style="display:flex; flex-wrap:wrap; gap:8px;">
+            <button type="button" id="exportExcelBtn" class="success">تصدير Excel (CSV)</button>
+            <button type="button" id="backupJsonBtn" class="secondary">تحميل نسخة احتياطية مشفّرة</button>
+            <label class="drawer-item" style="cursor:pointer; width:auto; padding:8px 14px;">
+              استيراد نسخة بيانات
+              <input id="importJsonInput" type="file" accept=".json,.rambackup" style="display:none;" />
+            </label>
+            <button type="button" class="secondary" onclick="window.print()">طباعة التقرير</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="footer-note">
+      RAM Clinics — يعمل أونلاين وأوفلاين — <a href="./privacy.html">سياسة الخصوصية</a>
+    </div>
+  </div>
+
+  <!-- سكربت مستقل لضمان عمل زر القائمة الجانبية (☰) والوضع الليلي/النهاري فوراً -->
+  <script>
+    (function () {
+      const sideDrawer = document.getElementById("sideDrawer");
+      const drawerBackdrop = document.getElementById("drawerBackdrop");
+      const openBtn = document.getElementById("openDrawerBtn");
+      const closeBtn = document.getElementById("closeDrawerBtn");
+      const sectionLabel = document.getElementById("currentSectionLabel");
+
+      function openMenu() {
+        if (!sideDrawer || !drawerBackdrop) return;
+        sideDrawer.style.right = "0px";
+        sideDrawer.classList.add("open");
+        drawerBackdrop.style.display = "block";
+        drawerBackdrop.classList.add("open");
+      }
+
+      function closeMenu() {
+        if (!sideDrawer || !drawerBackdrop) return;
+        sideDrawer.style.right = "-310px";
+        sideDrawer.classList.remove("open");
+        drawerBackdrop.style.display = "none";
+        drawerBackdrop.classList.remove("open");
+      }
+
+      if (openBtn) {
+        openBtn.addEventListener("click", function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          openMenu();
+        });
+      }
+
+      if (closeBtn) {
+        closeBtn.addEventListener("click", function (e) {
+          e.preventDefault();
+          closeMenu();
+        });
+      }
+
+      if (drawerBackdrop) {
+        drawerBackdrop.addEventListener("click", closeMenu);
+      }
+
+      document.querySelectorAll(".drawer-item[data-tab]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          const targetId = btn.getAttribute("data-tab");
+          document.querySelectorAll(".drawer-item[data-tab]").forEach(function (b) {
+            b.classList.remove("active");
+          });
+          document.querySelectorAll(".tab-section").forEach(function (sec) {
+            sec.classList.remove("active");
+            sec.style.display = "none";
+          });
+
+          btn.classList.add("active");
+          const targetSec = document.getElementById(targetId);
+          if (targetSec) {
+            targetSec.classList.add("active");
+            targetSec.style.display = "block";
+          }
+
+          if (sectionLabel) {
+            sectionLabel.textContent = "السكشن الحالي: " + btn.textContent.trim();
+          }
+
+          if (targetId === "tabReports" && typeof window.renderReports === "function") {
+            window.renderReports();
+          }
+
+          closeMenu();
+        });
+      });
+
+      document.querySelectorAll(".tab-section").forEach(function (sec, index) {
+        if (index === 0 || sec.classList.contains("active")) {
+          sec.style.display = "block";
+        } else {
+          sec.style.display = "none";
+        }
+      });
+
+      // تبديل الوضع الليلي والنهاري بشكل مستقل وفوري
+      const themeBtn = document.getElementById("themeBtn");
+      function applyThemeMode(mode) {
+        const nextMode = mode === "light" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", nextMode);
+        document.body.setAttribute("data-theme", nextMode);
+        try {
+          localStorage.setItem("ram_care_theme_v1", nextMode);
+        } catch (e) {}
+        if (themeBtn) {
+          themeBtn.textContent = nextMode === "dark" ? "الوضع النهاري" : "الوضع الليلي";
+        }
+      }
+
+      let savedTheme = "dark";
+      try {
+        savedTheme = localStorage.getItem("ram_care_theme_v1") || "dark";
+      } catch (e) {}
+      applyThemeMode(savedTheme);
+
+      if (themeBtn) {
+        themeBtn.addEventListener("click", function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          const current = document.documentElement.getAttribute("data-theme") || "dark";
+          applyThemeMode(current === "dark" ? "light" : "dark");
+        });
+      }
+    })();
+  </script>
+
+  <script>
+    // تسجيل التخزين المؤقت للتطبيق بعد أول زيارة على الإنترنت.
+    if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js", { scope: "./" })
+          .catch(err => console.warn("تعذر تسجيل Service Worker:", err));
+      });
+    }
+  </script>
+
+  <script type="module">
+    import { getUserStorageKey, createQueueOperation, isValidQueueOperation, parsePendingQueue, serializePendingQueue, prepareBackupImport } from "./offline-queue-security.js";
+    import { splitPatientRecord, composePatientRecord } from "./patient-data-model.js";
+    import { recordPatientPaymentInBrowser } from "./patient-payment-browser.js";
+    import { encryptBackup, decryptBackup, isEncryptedBackup } from "./backup-crypto.js";
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getFirestore, collection, doc, getDoc, getDocFromServer, setDoc, deleteDoc, onSnapshot, writeBatch, waitForPendingWrites
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import {
+      getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut,
+      setPersistence, browserLocalPersistence, getIdTokenResult
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDRxpc9fLbB0NfZ7xrOpyjCdcHbFSbWIrU",
+      authDomain: "ram-care-clinic-7496f.firebaseapp.com",
+      projectId: "ram-care-clinic-7496f",
+      storageBucket: "ram-care-clinic-7496f.firebasestorage.app",
+      messagingSenderId: "71896035577",
+      appId: "1:71896035577:web:ce973624720d1e46efb228",
+      measurementId: "G-ZZL5LKJS93"
+    };
+
+    // Safety boundary: branch previews and alternate hosts must never connect to production Firebase.
+    // Only the explicitly approved production hostname may initialize the live project.
+    const approvedProductionHosts = new Set(["ram-clinics-ui.pages.dev"]);
+    if (!approvedProductionHosts.has(location.hostname)) {
+      const notice = "نسخة معاينة غير متصلة ببيانات العيادة الحقيقية. لا تستخدمي بيانات دخول حقيقية هنا.";
+      const message = document.getElementById("ramLoginMessage");
+      if (message) message.textContent = notice;
+      const submit = document.getElementById("ramLoginSubmit");
+      if (submit) submit.disabled = true;
+      throw new Error("Blocked Firebase production initialization on unapproved hostname: " + location.hostname);
+    }
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const auth = getAuth(app);
+    const ADMIN_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1"; // Approved production manager UID; never use the isolated test-project UID.
+
+    const cols = {
+      bookings: collection(db, "ram_care_bookings"),
+      sessions: collection(db, "ram_care_sessions"),
+      subs: collection(db, "ram_care_subscriptions"),
+      inventory: collection(db, "ram_care_inventory")
+    };
+    const staffCols = {
+      contacts: collection(db, "ram_care_patient_contacts"),
+      medical: collection(db, "ram_care_patient_medical"),
+      treatment: collection(db, "ram_care_patient_treatment")
+    };
+    const adminPatientCollections = {
+      contacts: "ram_care_patient_contacts",
+      admin: "ram_care_patient_admin",
+      medical: "ram_care_patient_medical",
+      treatment: "ram_care_patient_treatment",
+      finance: "ram_care_patient_finance",
+      receptionNotes: "ram_care_patient_reception_notes"
+    };
+    const adminPatientParts = Object.fromEntries(Object.keys(adminPatientCollections).map(key => [key, new Map()]));
+    const queueCols = { ...cols, ...staffCols };
+
+    // These v2 keys are legacy-only and are never read for a non-admin account.
+    const LEGACY_STORE_KEYS = {
+      patients: "ram_v2_patients",
+      bookings: "ram_v2_bookings",
+      sessions: "ram_v2_sessions",
+      subs: "ram_v2_subs",
+      inventory: "ram_v2_inventory",
+      theme: "ram_care_theme_v1",
+      pending: "ram_v2_pending_operations"
+    };
+
+    // قراءة محلية آمنة: لا نوقف التطبيق لو كانت بيانات التخزين تالفة.
+    function readArray(key) {
+      try {
+        const value = JSON.parse(localStorage.getItem(key) || "[]");
+        return Array.isArray(value) ? value : [];
+      } catch (e) {
+        console.error("تعذر قراءة التخزين المحلي:", key, e);
+        return [];
+      }
+    }
+    function storeArray(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+        return true;
+      } catch (e) {
+        console.error("تعذر حفظ التخزين المحلي:", key, e);
+        if (syncStatusEl) syncStatusEl.textContent = "مساحة التخزين المحلي ممتلئة أو غير متاحة";
+        return false;
+      }
+    }
+
+    function readUserCacheArray(type, uid) {
+      const key = getUserStorageKey(uid, type);
+      try {
+        const scopedRaw = localStorage.getItem(key);
+        if (scopedRaw !== null) return readArray(key);
+      } catch (e) {
+        setStatus("تعذر قراءة الكاش المرتبط بالحساب الحالي.");
+        return [];
+      }
+      const legacyKey = LEGACY_STORE_KEYS[type];
+      if (uid !== ADMIN_UID || !legacyKey) return [];
+      try {
+        const legacyRaw = localStorage.getItem(legacyKey);
+        if (legacyRaw === null) return [];
+        const legacyValue = JSON.parse(legacyRaw);
+        if (!Array.isArray(legacyValue)) {
+          setStatus("الكاش القديم غير سليم؛ تم تجاهله ولم يُستخدم.");
+          return [];
+        }
+        if (storeArray(key, legacyValue)) {
+          localStorage.removeItem(legacyKey);
+          return legacyValue;
+        }
+        setStatus("تعذر نقل الكاش القديم إلى مساحة مرتبطة بالحساب.");
+        return [];
+      } catch (e) {
+        console.error("Legacy cache migration failed:", e);
+        setStatus("تعذر ترقية الكاش القديم؛ لم تُحمّل هذه البيانات.");
+        return [];
+      }
+    }
+
+    function storeUserCacheArray(type, value) {
+      if (!activeUserUid) {
+        setStatus("لم يُحفظ التغيير: لم يتم تأكيد هوية الحساب.");
+        return false;
+      }
+      return storeArray(getUserStorageKey(activeUserUid, type), value);
+    }
+
+    function removeLegacyDataCaches() {
+      for (const type of ["patients", "bookings", "sessions", "subs", "inventory"]) {
+        try { localStorage.removeItem(LEGACY_STORE_KEYS[type]); } catch (e) {}
+      }
+    }
+
+    // A page reload may begin with no active UID, so clear all account-scoped record caches
+    // when logged out, while intentionally retaining each account's pending queue for recovery.
+    function clearAllScopedDataCaches() {
+      const dataKeySuffix = /_(patients|bookings|sessions|subs|inventory|contacts|medical|treatment)$/;
+      try {
+        for (let i = localStorage.length - 1; i >= 0; i--) {
+          const key = localStorage.key(i);
+          if (key && key.startsWith("ram_care_v3_") && dataKeySuffix.test(key)) {
+            localStorage.removeItem(key);
+          }
+        }
+      } catch (e) {
+        console.warn("تعذر مسح كاش السجلات المرتبط بالحسابات:", e);
+      }
+    }
+
+    function removeUserCaches(uid, removeQueue = false) {
+      if (uid) {
+        for (const type of ["patients", "bookings", "sessions", "subs", "inventory", "contacts", "medical", "treatment"]) {
+          try { localStorage.removeItem(getUserStorageKey(uid, type)); } catch (e) {}
+        }
+        if (removeQueue) {
+          try { localStorage.removeItem(getUserStorageKey(uid, "pending_operations")); } catch (e) {}
+        }
+      }
+      removeLegacyDataCaches();
+      if (removeQueue) {
+        try { localStorage.removeItem(LEGACY_STORE_KEYS.pending); } catch (e) {}
+      }
+    }
+
+    // لا نقرأ بيانات المرضى من التخزين المحلي قبل تأكيد صلاحية المدير.
+    // تُستعاد البيانات فقط داخل onAuthStateChanged بعد التأكد من ADMIN_UID.
+    let state = {
+      patients: [],
+      bookings: [],
+      sessions: [],
+      subs: [],
+      inventory: []
+    };
+    let pendingOperations = [];
+    let activeUserUid = null;
+    let queueRestoreBlocked = false;
+    let isSyncingQueue = false;
+    let isUserAuthenticated = false;
+    let authStateGeneration = 0;
+    let staffData = { contacts: [], medical: [], treatment: [] };
+    const firstServerSnapshotReceived = new Set();
+    let currentRole = "admin";
+    let isAdminAuthenticated = false;
+    let firestoreUnsubscribers = [];
+    let staffProfileUnsubscribe = null;
+    let staffReadinessUnsubscribe = null;
+    let pendingAuthNotice = "";
+    let listenersStarted = false;
+    const syncStatusEl = document.getElementById("syncStatus");
+    const loginGate = document.getElementById("ramLoginGate");
+    const loginForm = document.getElementById("ramLoginForm");
+    const loginEmail = document.getElementById("ramLoginEmail");
+    const loginPassword = document.getElementById("ramLoginPassword");
+    const loginMessage = document.getElementById("ramLoginMessage");
+    const loginSubmit = document.getElementById("ramLoginSubmit");
+    const logoutBtn = document.getElementById("ramLogoutBtn");
+
+    function setStatus(message) {
+      if (syncStatusEl) syncStatusEl.textContent = message;
+    }
+
+    // Cache and queue restoration is permitted only after Firebase confirms the admin UID.
+    function restoreLocalDataForAdmin(uid = ADMIN_UID) {
+      activeUserUid = uid;
+      staffData = { contacts: [], medical: [], treatment: [] };
+      queueRestoreBlocked = false;
+      state = {
+        // Patient records are hydrated only from the separated primary collections.
+        // Never restore the retired combined patient cache into the active UI.
+        patients: [],
+        bookings: readUserCacheArray("bookings", uid),
+        sessions: readUserCacheArray("sessions", uid),
+        subs: readUserCacheArray("subs", uid),
+        inventory: readUserCacheArray("inventory", uid)
+      };
+
+      const scopedQueueKey = getUserStorageKey(uid, "pending_operations");
+      let rawQueue = null;
+      let queueCameFromLegacyKey = false;
+      try {
+        rawQueue = localStorage.getItem(scopedQueueKey);
+        if (rawQueue === null && uid === ADMIN_UID) {
+          rawQueue = localStorage.getItem(LEGACY_STORE_KEYS.pending);
+          queueCameFromLegacyKey = rawQueue !== null;
+        }
+      } catch (e) {
+        queueRestoreBlocked = true;
+        setStatus("تعذر قراءة قائمة التعديلات؛ تم إيقاف المزامنة للحفاظ على البيانات.");
+      }
+
+      if (!queueRestoreBlocked) {
+        const parsedQueue = parsePendingQueue(rawQueue, uid, {
+          allowLegacy: uid === ADMIN_UID && queueCameFromLegacyKey
+        });
+        if (!parsedQueue.ok) {
+          pendingOperations = [];
+          queueRestoreBlocked = true;
+          setStatus("قائمة التعديلات المحلية غير سليمة أو تخص حسابًا آخر. أوقفت المزامنة ولم أحذف القائمة.");
+        } else {
+          pendingOperations = parsedQueue.operations;
+          if (parsedQueue.kind === "legacy") {
+            try {
+              localStorage.setItem(scopedQueueKey, serializePendingQueue(uid, pendingOperations));
+              localStorage.removeItem(LEGACY_STORE_KEYS.pending);
+            } catch (e) {
+              queueRestoreBlocked = true;
+              setStatus("تعذر ترقية قائمة التعديلات القديمة؛ احتفظت بالنسخة القديمة وأوقفت المزامنة.");
+            }
+          }
+        }
+      } else {
+        pendingOperations = [];
+      }
+
+      if (!queueRestoreBlocked) {
+        for (const op of pendingOperations) {
+          if (!op || op.uid !== uid || op.type === "patients" || !Array.isArray(state[op.type]) || !op.id) continue;
+          if (op.op === "delete") {
+            state[op.type] = state[op.type].filter(item => item && item.id !== op.id);
+          } else if (op.op === "upsert" && op.item) {
+            const idx = state[op.type].findIndex(item => item && item.id === op.id);
+            if (idx >= 0) state[op.type][idx] = op.item;
+            else state[op.type].unshift(op.item);
+          }
+        }
+      }
+      renderAll();
+    }
+
+    // Clear caches on sign-out, but preserve pending queues so edits remain recoverable
+    // under their original account and cannot replay under another UID.
+    function clearLocalStateWhileLoggedOut() {
+      stopStaffProfileListener();
+      const previousUid = activeUserUid;
+      isAdminAuthenticated = false;
+      isUserAuthenticated = false;
+      staffData = { contacts: [], medical: [], treatment: [] };
+      for (const records of Object.values(adminPatientParts)) records.clear();
+      stopFirestoreListeners();
+      Object.keys(cols).forEach(type => {
+        state[type] = [];
+        try {
+          if (previousUid) localStorage.removeItem(getUserStorageKey(previousUid, type));
+          localStorage.removeItem(LEGACY_STORE_KEYS[type]);
+        } catch (e) {
+          console.warn("تعذر مسح كاش التخزين المحلي:", type, e);
+        }
+      });
+      clearAllScopedDataCaches();
+      activeUserUid = null;
+      pendingOperations = [];
+      queueRestoreBlocked = false;
+      firstServerSnapshotReceived.clear();
+      renderAll();
+    }
+
+    function restoreLocalDataForStaff(uid, role) {
+      activeUserUid = uid;
+      queueRestoreBlocked = false;
+      state = { patients: [], bookings: [], sessions: [], subs: [], inventory: [] };
+      staffData = {
+        contacts: ["reception", "doctor", "nursing"].includes(role) ? readUserCacheArray("contacts", uid) : [],
+        medical: role === "doctor" ? readUserCacheArray("medical", uid) : [],
+        treatment: ["doctor", "nursing"].includes(role) ? readUserCacheArray("treatment", uid) : []
+      };
+      state.bookings = ["reception", "doctor", "nursing"].includes(role) ? readUserCacheArray("bookings", uid) : [];
+
+      const readable = new Set([
+        ...(["reception", "doctor", "nursing"].includes(role) ? ["contacts"] : []),
+        ...(role === "doctor" ? ["medical"] : []),
+        ...(["doctor", "nursing"].includes(role) ? ["treatment"] : []),
+        ...(["reception", "doctor", "nursing"].includes(role) ? ["bookings"] : [])
+      ]);
+      for (const type of ["contacts", "medical", "treatment", "bookings", "patients", "sessions", "subs", "inventory"]) {
+        if (readable.has(type)) continue;
+        try { localStorage.removeItem(getUserStorageKey(uid, type)); } catch (e) {}
+      }
+
+      const scopedQueueKey = getUserStorageKey(uid, "pending_operations");
+      let rawQueue = null;
+      try { rawQueue = localStorage.getItem(scopedQueueKey); }
+      catch (e) {
+        queueRestoreBlocked = true;
+        setStatus("تعذر قراءة قائمة التعديلات؛ تم إيقاف المزامنة للحفاظ على البيانات.");
+      }
+      if (!queueRestoreBlocked) {
+        const parsedQueue = parsePendingQueue(rawQueue, uid, { allowLegacy: false });
+        if (!parsedQueue.ok) {
+          pendingOperations = [];
+          queueRestoreBlocked = true;
+          setStatus("قائمة الأوفلاين غير سليمة؛ تم إيقاف مزامنتها ولم تُحذف.");
+        } else {
+          pendingOperations = parsedQueue.operations;
+          if (pendingOperations.some(op => !roleAllowsQueueOperation(role, op.op, op.type))) {
+            queueRestoreBlocked = true;
+            setStatus("قائمة الأوفلاين تحتوي عمليات خارج صلاحيات هذا الحساب. احتفظت بها وأوقفت المزامنة.");
+          }
+        }
+      } else {
+        pendingOperations = [];
+      }
+      if (!queueRestoreBlocked) {
+        for (const op of pendingOperations) {
+          const target = op.type === "bookings" ? state.bookings : staffData[op.type];
+          if (!Array.isArray(target)) {
+            queueRestoreBlocked = true;
+            setStatus("قائمة الأوفلاين تشير إلى مجموعة غير مسموحة؛ تم إيقاف المزامنة.");
+            break;
+          }
+          if (op.op === "delete") {
+            const next = target.filter(item => item && item.id !== op.id);
+            if (op.type === "bookings") state.bookings = next;
+            else staffData[op.type] = next;
+          } else if (op.op === "upsert" && op.item) {
+            const next = upsertById(target, op.item);
+            if (op.type === "bookings") state.bookings = next;
+            else staffData[op.type] = next;
+          }
+        }
+      }
+      mergeStaffPatients();
+      renderAll();
+    }
+
+    function saveQueue() {
+      if (!activeUserUid || !isUserAuthenticated || queueRestoreBlocked) return false;
+      try {
+        localStorage.setItem(
+          getUserStorageKey(activeUserUid, "pending_operations"),
+          serializePendingQueue(activeUserUid, pendingOperations)
+        );
+        return true;
+      } catch (e) {
+        console.error("تعذر حفظ قائمة التعديلات المقيّدة بالحساب:", e);
+        setStatus("تعذر حفظ قائمة التعديلات محليًا؛ لا تغلقي الصفحة قبل مراجعة حالة الحفظ.");
+        return false;
+      }
+    }
+
+    function roleAllowsQueueOperation(role, op, type) {
+      if (role === "admin") return true;
+      if (role === "reception") {
+        return (type === "contacts" && op === "upsert")
+          || (type === "bookings" && (op === "upsert" || op === "delete"));
+      }
+      if (role === "doctor") return (type === "medical" || type === "treatment") && op === "upsert";
+      return false;
+    }
+
+    function validStaffProfile(profile) {
+      if (!profile || typeof profile !== "object" || Array.isArray(profile)) return false;
+      const keys = Object.keys(profile).sort();
+      return keys.length === 2 && keys[0] === "active" && keys[1] === "role"
+        && typeof profile.active === "boolean"
+        && ["reception", "doctor", "nursing", "intern"].includes(profile.role);
+    }
+
+    function validStaffReadiness(data) {
+      if (!data || typeof data !== "object" || Array.isArray(data)) return false;
+      const keys = Object.keys(data).sort();
+      return keys.length === 4
+        && keys[0] === "bookingsReady"
+        && keys[1] === "contactsReady"
+        && keys[2] === "medicalReady"
+        && keys[3] === "treatmentReady"
+        && keys.every(key => typeof data[key] === "boolean");
+    }
+
+    function staffRoleHasReadyCollections(role, readiness) {
+      const required = {
+        reception: ["contactsReady", "bookingsReady"],
+        doctor: ["contactsReady", "bookingsReady", "medicalReady", "treatmentReady"],
+        nursing: ["contactsReady", "bookingsReady", "treatmentReady"],
+        intern: []
+      }[role];
+      return Array.isArray(required) && required.every(key => readiness[key] === true);
+    }
+
+    function upsertById(records, item) {
+      const next = Array.isArray(records) ? records.slice() : [];
+      const index = next.findIndex(record => record && record.id === item.id);
+      if (index >= 0) next[index] = item;
+      else next.unshift(item);
+      return next;
+    }
+
+    function mergeStaffPatients() {
+      const byId = new Map();
+      for (const contact of staffData.contacts) {
+        if (!contact || !contact.id) continue;
+        byId.set(contact.id, { id: contact.id, name: contact.name || "", phone: contact.phone || "" });
+      }
+      for (const medical of staffData.medical) {
+        if (!medical || !medical.id || !byId.has(medical.id)) continue;
+        const patient = byId.get(medical.id);
+        for (const key of ["history", "diagnosis", "clinicalNotes", "updatedAt", "updatedBy"]) {
+          if (Object.hasOwn(medical, key)) patient[key] = medical[key];
+        }
+      }
+      for (const treatment of staffData.treatment) {
+        if (!treatment || !treatment.id || !byId.has(treatment.id)) continue;
+        const patient = byId.get(treatment.id);
+        for (const key of ["medicationPlan", "treatmentPlan", "sessionsPlan", "updatedAt", "updatedBy"]) {
+          if (Object.hasOwn(treatment, key)) {
+            const viewKey = key === "treatmentPlan" ? "treatment" : key;
+            patient[viewKey] = treatment[key];
+          }
+        }
+      }
+      state.patients = Array.from(byId.values());
+    }
+
+    // Batch writes are persisted atomically and checked against the verified server role.
+    function enqueueOperationsBatch(requests) {
+      if (!isUserAuthenticated || !activeUserUid || queueRestoreBlocked) {
+        setStatus("تم إيقاف التعديل لأن هوية الحساب أو قائمة الأوفلاين لم تُعتمد.");
+        throw new Error("Offline queue is not authorized for the active session.");
+      }
+      if (!Array.isArray(requests)) throw new TypeError("Queue batch must be an array.");
+      const previous = pendingOperations.slice();
+      let next = previous.slice();
+      for (const request of requests) {
+        if (!request || typeof request !== "object") throw new TypeError("Invalid queued request.");
+        if (!roleAllowsQueueOperation(currentRole, request.op, request.type)) {
+          setStatus("الدور الحالي لا يسمح بهذه العملية. لم تتم إضافتها لقائمة المزامنة.");
+          throw new Error("Operation not permitted for this staff role.");
+        }
+        let operation;
+        try {
+          operation = createQueueOperation(
+            activeUserUid, request.op, request.type, request.id,
+            request.item ?? null, new Date().toISOString()
+          );
+        } catch (error) {
+          setStatus("تم رفض السجل: يحتوي على حقول غير مسموح بها أو قيم غير صالحة. لم تتم إضافته لقائمة المزامنة.");
+          throw error;
+        }
+        next = next.filter(x => !(x.type === operation.type && x.id === operation.id));
+        next.push(operation);
+      }
+      pendingOperations = next;
+      if (!saveQueue()) {
+        pendingOperations = previous;
+        throw new Error("Offline queue could not be persisted.");
+      }
+    }
+
+    function enqueueOperation(op, type, id, item = null) {
+      enqueueOperationsBatch([{ op, type, id, item }]);
+    }
+    function pendingFor(type) {
+      return pendingOperations.filter(x => x.type === type);
+    }
+    function errorMessage(e) {
+      const code = e && e.code ? String(e.code) : "unknown";
+      if (code.includes("permission-denied")) return "Firebase رفض الوصول (permission-denied) — راجعي تسجيل الدخول وقواعد Firestore";
+      if (code.includes("unauthenticated")) return "Firebase يحتاج تسجيل دخول (unauthenticated)";
+      if (!navigator.onLine || code.includes("unavailable") || code.includes("network")) return "لا يوجد اتصال بالخادم؛ البيانات المحفوظة محليًا تنتظر المزامنة";
+      return "تعذر الاتصال بـ Firebase (" + code + ")";
+    }
+
+    // UI visibility follows a server-validated profile; Firestore rules enforce real access.
+    const roleSelect = document.getElementById("roleSelect");
+    function applyPermissions() {
+      if (!isUserAuthenticated) currentRole = roleSelect.value || "admin";
+      const isAdmin = currentRole === "admin";
+      const canSeePatientForm = isAdmin || currentRole === "reception" || currentRole === "doctor";
+      document.getElementById("patientFormPanel").style.display = canSeePatientForm ? "block" : "none";
+      const paymentPanel = document.getElementById("patientPaymentPanel");
+      if (paymentPanel) paymentPanel.style.display = isAdmin && isAdminAuthenticated ? "block" : "none";
+      document.getElementById("sessionFormPanel").style.display = isAdmin ? "block" : "none";
+      document.getElementById("subFormPanel").style.display = isAdmin ? "block" : "none";
+      document.getElementById("invFormPanel").style.display = isAdmin ? "block" : "none";
+      const bookingForm = document.getElementById("bookingForm");
+      if (bookingForm && bookingForm.closest(".panel")) {
+        bookingForm.closest(".panel").style.display = (isAdmin || currentRole === "reception") ? "block" : "none";
+      }
+      const hideField = (id, hidden) => {
+        const element = document.getElementById(id);
+        if (!element) return;
+        const wrapper = element.closest(".field");
+        if (wrapper) wrapper.style.display = hidden ? "none" : "";
+        element.disabled = hidden;
+      };
+      const nonContactFields = ["patAddress", "patAge", "patJob", "patBranch", "patType", "patDoctor",
+        "patExamFee", "patStage", "patHistory", "patDiagnosis", "patMedsCost", "patSessionsPlan", "patTreatment", "patReceptionNotes"];
+      const doctorFields = ["patHistory", "patDiagnosis", "patSessionsPlan", "patTreatment"];
+      for (const id of nonContactFields) {
+        const hideForReception = currentRole === "reception";
+        const hideForDoctor = currentRole === "doctor" && !doctorFields.includes(id);
+        const hideForOtherStaff = ["nursing", "intern"].includes(currentRole);
+        hideField(id, !isAdmin && (hideForReception || hideForDoctor || hideForOtherStaff));
+      }
+      for (const id of ["patName", "patPhone"]) {
+        const element = document.getElementById(id);
+        if (element) element.disabled = currentRole === "doctor";
+      }
+      const exportButton = document.getElementById("exportExcelBtn");
+      const backupButton = document.getElementById("backupJsonBtn");
+      const importInput = document.getElementById("importJsonInput");
+      if (exportButton) exportButton.hidden = !isAdmin;
+      if (backupButton) backupButton.hidden = !isAdmin;
+      if (importInput && importInput.closest("label")) importInput.closest("label").style.display = isAdmin ? "" : "none";
+      renderAll();
+    }
+    roleSelect.addEventListener("change", () => {
+      if (isUserAuthenticated) {
+        roleSelect.value = currentRole;
+        return;
+      }
+      applyPermissions();
+    });
+
+    // ========== حفظ محلي أولاً + قائمة مزامنة قابلة للاستئناف ==========
+    async function flushPendingOperations() {
+      if (!isUserAuthenticated || !activeUserUid) {
+        setStatus("يلزم تسجيل الدخول والتحقق من صلاحية الحساب قبل المزامنة.");
+        return;
+      }
+      if (queueRestoreBlocked) {
+        setStatus("المزامنة متوقفة لحماية قائمة تعديلات محلية غير معتمدة؛ لم يتم إرسال أي عملية.");
+        return;
+      }
+      if (isSyncingQueue) return;
+      if (!navigator.onLine) {
+        setStatus("أوفلاين — التعديلات محفوظة محليًا: " + pendingOperations.length);
+        return;
+      }
+      if (!pendingOperations.length) {
+        setStatus("متصل — لا توجد تعديلات معلقة");
+        return;
+      }
+      isSyncingQueue = true;
+      setStatus("جاري مزامنة " + pendingOperations.length + " تعديل...");
+      try {
+        while (pendingOperations.length && navigator.onLine) {
+          const op = pendingOperations[0];
+          if (!isValidQueueOperation(op, activeUserUid) || op.type === "patients" || !queueCols[op.type]
+              || !roleAllowsQueueOperation(currentRole, op.op, op.type)) {
+            queueRestoreBlocked = true;
+            setStatus("اكتشفت عملية أوفلاين غير صالحة أو خارج صلاحيات الحساب؛ توقفت المزامنة ولم أحذفها.");
+            return;
+          }
+          if (op.op === "delete") {
+            const target = doc(queueCols[op.type], op.id);
+            await deleteDoc(target);
+            // deleteDoc resolves only after the server acknowledges the delete once
+            // connectivity is restored. Keep the queue entry until pending writes
+            // settle; do not read the now-missing document, because Firestore rules
+            // may correctly deny a staff get on a nonexistent booking.
+            await waitForPendingWrites(db);
+          } else if (op.op === "upsert" && op.item) {
+            const payload = { ...op.item };
+            if (["contacts", "medical", "treatment", "bookings"].includes(op.type)) delete payload.id;
+            await setDoc(doc(queueCols[op.type], op.id), payload, { merge: true });
+            await waitForPendingWrites(db);
+          }
+          pendingOperations.shift();
+          if (!saveQueue()) {
+            setStatus("تم إرسال العملية إلى Firebase، لكن تعذر تحديث النسخة المحلية من قائمة المزامنة. سيُعاد التحقق عند فتح التطبيق.");
+            return;
+          }
+        }
+        setStatus(pendingOperations.length
+          ? "المزامنة معلقة — التعديلات المتبقية: " + pendingOperations.length
+          : "متصل — تمت مزامنة التعديلات المحفوظة");
+      } catch (e) {
+        console.error("Firebase sync failed:", e);
+        setStatus(errorMessage(e) + " | تعديلات معلقة: " + pendingOperations.length);
+      } finally {
+        isSyncingQueue = false;
+      }
+    }
+
+    function normalizeBookingTime(value) {
+      const input = String(value ?? "").trim();
+      if (/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(input)) return input;
+      const match = /^(\d{1,2}):([0-5]\d)\s*(ص|م|AM|PM)$/iu.exec(input);
+      if (!match) return input;
+      let hour = Number(match[1]);
+      if (hour < 1 || hour > 12) return input;
+      const suffix = match[3].toUpperCase();
+      if (suffix === "م" || suffix === "PM") {
+        if (hour < 12) hour += 12;
+      } else if (hour === 12) {
+        hour = 0;
+      }
+      return String(hour).padStart(2, "0") + ":" + match[2];
+    }
+
+    function formatBookingTime(value) {
+      const input = String(value ?? "").trim();
+      const normalized = normalizeBookingTime(input);
+      const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(normalized);
+      if (!match) return input;
+      const hour = Number(match[1]);
+      return String(hour % 12 || 12).padStart(2, "0") + ":" + match[2]
+        + " " + (hour < 12 ? "ص" : "م");
+    }
+
+    async function saveRecord(type, item) {
+      if (!isUserAuthenticated || !activeUserUid || queueRestoreBlocked) {
+        setStatus("لم يتم حفظ التعديل لأن جلسة الحساب أو قائمة الأوفلاين تحتاج مراجعة.");
+        throw new Error("Saving is blocked until the active queue is verified.");
+      }
+      if (type === "bookings" && item && typeof item === "object") {
+        item = { ...item, time: normalizeBookingTime(item.time) };
+      }
+
+      if (type === "patients" && currentRole === "admin") {
+        if (!navigator.onLine) {
+          setStatus("حفظ ملف المريض الجديد يحتاج اتصالًا بالخادم حتى يكتمل حفظ المجموعات الست بأمان.");
+          throw new Error("Patient writes are online-only until the split-model offline queue is verified.");
+        }
+        const split = splitPatientRecord(item);
+        const batch = writeBatch(db);
+        for (const [group, payload] of Object.entries(split.documents)) {
+          batch.set(doc(db, adminPatientCollections[group], item.id), payload, { merge: true });
+        }
+        await batch.commit();
+        for (const [group, payload] of Object.entries(split.documents)) adminPatientParts[group].set(item.id, payload);
+        const ids = new Set();
+        for (const records of Object.values(adminPatientParts)) for (const id of records.keys()) ids.add(id);
+        state.patients = Array.from(ids, id => composePatientRecord(id, Object.fromEntries(
+          Object.entries(adminPatientParts).map(([name, records]) => [name, records.get(id) || {}])
+        )));
+        storeUserCacheArray("patients", state.patients);
+        renderAll();
+        setStatus("تم حفظ ملف المريض في النموذج الجديد");
+        return;
+      }
+
+      if (currentRole !== "admin") {
+        if (type === "patients" && currentRole === "reception") {
+          const contact = { id: item.id, name: String(item.name || "").trim(), phone: String(item.phone || "").trim() };
+          enqueueOperation("upsert", "contacts", contact.id, contact);
+          staffData.contacts = upsertById(staffData.contacts, contact);
+          storeUserCacheArray("contacts", staffData.contacts);
+          mergeStaffPatients();
+        } else if (type === "patients" && currentRole === "doctor") {
+          if (!staffData.contacts.some(contact => contact.id === item.id)) {
+            setStatus("الطبيب يمكنه تعديل السجل الطبي لمريض موجود فقط؛ اختاري المريض من القائمة أولًا.");
+            throw new Error("Doctor cannot create or edit contact records.");
+          }
+          const updatedAt = item.updatedAt || new Date().toISOString();
+          const medical = { id: item.id, history: String(item.history || ""), diagnosis: String(item.diagnosis || ""), updatedAt, updatedBy: activeUserUid };
+          const treatment = { id: item.id, treatmentPlan: String(item.treatment || ""), sessionsPlan: String(item.sessionsPlan || ""), updatedAt, updatedBy: activeUserUid };
+          enqueueOperationsBatch([
+            { op: "upsert", type: "medical", id: item.id, item: medical },
+            { op: "upsert", type: "treatment", id: item.id, item: treatment }
+          ]);
+          staffData.medical = upsertById(staffData.medical, medical);
+          staffData.treatment = upsertById(staffData.treatment, treatment);
+          storeUserCacheArray("medical", staffData.medical);
+          storeUserCacheArray("treatment", staffData.treatment);
+          mergeStaffPatients();
+        } else if (type === "bookings" && currentRole === "reception") {
+          enqueueOperation("upsert", "bookings", item.id, item);
+          state.bookings = upsertById(state.bookings, item);
+          storeUserCacheArray("bookings", state.bookings);
+        } else {
+          setStatus("الدور الحالي لا يملك صلاحية حفظ هذا النوع من السجلات.");
+          throw new Error("This role cannot save this record type.");
+        }
+        renderAll();
+        if (!navigator.onLine) setStatus("محفوظ محليًا — ينتظر المزامنة (" + pendingOperations.length + ")");
+        else await flushPendingOperations();
+        return;
+      }
+
+      if (!cols[type]) throw new Error("Unknown record type: " + type);
+      enqueueOperation("upsert", type, item.id, item);
+      const idx = state[type].findIndex(x => x.id === item.id);
+      if (idx >= 0) state[type][idx] = item;
+      else state[type].unshift(item);
+      storeUserCacheArray(type, state[type]);
+      renderAll();
+      if (!navigator.onLine) setStatus("محفوظ محليًا — ينتظر المزامنة (" + pendingOperations.length + ")");
+      else await flushPendingOperations();
+    }
+
+    async function deleteRecord(type, id) {
+      if (!isUserAuthenticated || !activeUserUid || queueRestoreBlocked) {
+        setStatus("لم يتم حذف السجل لأن جلسة الحساب أو قائمة الأوفلاين تحتاج مراجعة.");
+        throw new Error("Deleting is blocked until the active queue is verified.");
+      }
+      if (currentRole !== "admin") {
+        if (currentRole !== "reception" || type !== "bookings") {
+          setStatus("الدور الحالي لا يملك صلاحية حذف هذا النوع من السجلات.");
+          throw new Error("This role cannot delete this record type.");
+        }
+        enqueueOperation("delete", "bookings", id);
+        state.bookings = state.bookings.filter(x => x.id !== id);
+        storeUserCacheArray("bookings", state.bookings);
+        renderAll();
+        await flushPendingOperations();
+        return;
+      }
+      if (type === "patients" && currentRole === "admin") {
+        if (!navigator.onLine) {
+          setStatus("حذف ملف المريض يحتاج اتصالًا بالخادم لحذف المجموعات المرتبطة معًا بأمان.");
+          throw new Error("Patient deletion is online-only until the split-model queue is verified.");
+        }
+        const batch = writeBatch(db);
+        for (const collectionName of Object.values(adminPatientCollections)) batch.delete(doc(db, collectionName, id));
+        await batch.commit();
+        for (const records of Object.values(adminPatientParts)) records.delete(id);
+        state.patients = state.patients.filter(patient => patient.id !== id);
+        storeUserCacheArray("patients", state.patients);
+        renderAll();
+        setStatus("تم حذف ملف المريض من مجموعات النموذج الجديد");
+        return;
+      }
+      if (!cols[type]) throw new Error("Unknown record type: " + type);
+      enqueueOperation("delete", type, id);
+      state[type] = state[type].filter(x => x.id !== id);
+      storeUserCacheArray(type, state[type]);
+      renderAll();
+      await flushPendingOperations();
+    }
+
+    // مزامنة اللقطة: الكاش مؤقت، ولقطة الخادم الأولى هي المرجع للسجلات المتزامنة.
+    // لا نعيد رفع كل سجل محلي غائب عن الخادم تلقائيًا؛ قد يكون محذوفًا من جهاز آخر.
+    // السجلات التي أُنشئت أو عُدلت دون اتصال يجب أن تكون محفوظة في قائمة العمليات المعلقة.
+    function reconcileSnapshot(type, cloudItems, isFromCache) {
+      const cloudById = new Map(cloudItems.map(x => [x.id, x]));
+      // أثناء انتظار لقطة الخادم، نحتفظ محليًا بما ليس في لقطة الكاش.
+      if (isFromCache) {
+        for (const localItem of state[type]) {
+          if (localItem && localItem.id && !cloudById.has(localItem.id)) cloudById.set(localItem.id, localItem);
+        }
+      }
+      if (!isFromCache) firstServerSnapshotReceived.add(type);
+      // السجلات التي تنتظر المزامنة لها الأولوية على نتيجة الخادم، بما فيها عمليات الحذف.
+      for (const op of pendingFor(type)) {
+        if (op.op === "delete") cloudById.delete(op.id);
+        else if (op.op === "upsert" && op.item) cloudById.set(op.id, op.item);
+      }
+      state[type] = Array.from(cloudById.values())
+        .sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
+      storeUserCacheArray(type, state[type]);
+      renderAll();
+    }
+
+    function stopStaffReadinessListener() {
+      if (staffReadinessUnsubscribe) {
+        try { staffReadinessUnsubscribe(); } catch (e) {}
+      }
+      staffReadinessUnsubscribe = null;
+    }
+
+    function stopStaffProfileListener() {
+      if (staffProfileUnsubscribe) {
+        try { staffProfileUnsubscribe(); } catch (e) {}
+      }
+      staffProfileUnsubscribe = null;
+      stopStaffReadinessListener();
+    }
+
+    async function revokeStaffSession(uid, reason) {
+      if (!uid || activeUserUid !== uid || isAdminAuthenticated || !isUserAuthenticated) return;
+      stopStaffProfileListener();
+      const notice = reason || "تم تعطيل الحساب أو تغيير صلاحياته أثناء الجلسة. تم إخفاء البيانات وتسجيل الخروج؛ تواصلي مع مسؤول النظام.";
+      pendingAuthNotice = notice;
+      clearSensitiveLocalData(uid, false);
+      loginGate.style.display = "flex";
+      logoutBtn.hidden = true;
+      try {
+        await signOut(auth);
+      } catch (error) {
+        console.error("Sign-out after staff access revocation failed:", error);
+      }
+      loginMessage.textContent = notice;
+      setStatus(notice);
+    }
+
+    function startStaffProfileListener(uid, role, generation) {
+      stopStaffProfileListener();
+      staffProfileUnsubscribe = onSnapshot(
+        doc(db, "ram_care_users", uid),
+        snapshot => {
+          if (generation !== authStateGeneration || !auth.currentUser
+              || auth.currentUser.uid !== uid || activeUserUid !== uid || isAdminAuthenticated) return;
+          const profile = snapshot.exists() ? snapshot.data() : null;
+          if (!validStaffProfile(profile) || profile.active !== true || profile.role !== role) {
+            void revokeStaffSession(uid);
+          }
+        },
+        error => {
+          if (generation !== authStateGeneration || !auth.currentUser
+              || auth.currentUser.uid !== uid || activeUserUid !== uid || isAdminAuthenticated) return;
+          if (error?.code === "permission-denied" || error?.code === "firestore/permission-denied") {
+            void revokeStaffSession(uid);
+          } else {
+            setStatus("تعذر التحقق من تحديث صلاحيات الموظف مؤقتًا؛ ستظل بيانات الأوفلاين محفوظة لحين عودة الاتصال.");
+          }
+        }
+      );
+    }
+
+    function startStaffReadinessListener(uid, role, generation) {
+      stopStaffReadinessListener();
+      if (!["reception", "doctor", "nursing"].includes(role)) return;
+      staffReadinessUnsubscribe = onSnapshot(
+        doc(db, "ram_care_security_config", "staffCollectionsV1"),
+        snapshot => {
+          if (generation !== authStateGeneration || !auth.currentUser
+              || auth.currentUser.uid !== uid || activeUserUid !== uid || isAdminAuthenticated) return;
+          const readiness = snapshot.exists() ? snapshot.data() : null;
+          if (!validStaffReadiness(readiness) || !staffRoleHasReadyCollections(role, readiness)) {
+            void revokeStaffSession(
+              uid,
+              "تم إيقاف وصول الموظفين لأن اعتماد مراجعة بيانات الأقسام المسموح بها غير مكتمل أو تم إلغاؤه. تم إخفاء البيانات وتسجيل الخروج."
+            );
+          }
+        },
+        error => {
+          if (generation !== authStateGeneration || !auth.currentUser
+              || auth.currentUser.uid !== uid || activeUserUid !== uid || isAdminAuthenticated) return;
+          if (error?.code === "permission-denied" || error?.code === "firestore/permission-denied") {
+            void revokeStaffSession(
+              uid,
+              "تعذر التحقق من اعتماد بيانات الموظفين. تم إخفاء البيانات وتسجيل الخروج لحماية السجلات."
+            );
+          } else {
+            setStatus("تعذر التحقق من اعتماد البيانات مؤقتًا؛ لا تجري تغييرات جديدة حتى يعود الاتصال.");
+          }
+        }
+      );
+    }
+
+    function stopFirestoreListeners() {
+      firestoreUnsubscribers.forEach(unsub => { try { unsub(); } catch (e) {} });
+      firestoreUnsubscribers = [];
+      listenersStarted = false;
+    }
+    function reconcileStaffSnapshot(type, cloudItems, isFromCache) {
+      const localItems = type === "bookings" ? state.bookings : staffData[type];
+      const cloudById = new Map(cloudItems.map(item => [item.id, item]));
+      if (isFromCache) {
+        for (const localItem of localItems || []) {
+          if (localItem && localItem.id && !cloudById.has(localItem.id)) cloudById.set(localItem.id, localItem);
+        }
+      }
+      if (!isFromCache) firstServerSnapshotReceived.add(type);
+      for (const op of pendingFor(type)) {
+        if (!roleAllowsQueueOperation(currentRole, op.op, op.type)) {
+          queueRestoreBlocked = true;
+          setStatus("المزامنة توقفت: قائمة الأوفلاين تحتوي عملية خارج صلاحيات الدور الحالي.");
+          return;
+        }
+        if (op.op === "delete") cloudById.delete(op.id);
+        else if (op.op === "upsert" && op.item) cloudById.set(op.id, op.item);
+      }
+      const records = Array.from(cloudById.values()).sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
+      if (type === "bookings") state.bookings = records;
+      else staffData[type] = records;
+      storeUserCacheArray(type, records);
+      mergeStaffPatients();
+      renderAll();
+    }
+
+    function startFirestoreListeners() {
+      if (listenersStarted || !isUserAuthenticated || !activeUserUid) return;
+      listenersStarted = true;
+      const uidAtStart = activeUserUid;
+      const roleAtStart = currentRole;
+      if (isAdminAuthenticated && currentRole === "admin") {
+        // The primary patient screen now composes only the separated collections.
+        // The retired ram_care_patients collection is intentionally not listened to.
+        for (const [group, collectionName] of Object.entries(adminPatientCollections)) {
+          const unsub = onSnapshot(collection(db, collectionName), { includeMetadataChanges: true }, snap => {
+            if (!isUserAuthenticated || !isAdminAuthenticated || activeUserUid !== uidAtStart) return;
+            adminPatientParts[group] = new Map(snap.docs.map(d => [d.id, { ...d.data() }]));
+            const ids = new Set();
+            for (const records of Object.values(adminPatientParts)) for (const id of records.keys()) ids.add(id);
+            state.patients = Array.from(ids, id => composePatientRecord(id, Object.fromEntries(
+              Object.entries(adminPatientParts).map(([name, records]) => [name, records.get(id) || {}])
+            ))).sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
+            storeUserCacheArray("patients", state.patients);
+            renderAll();
+            if (snap.metadata.fromCache) setStatus("ملفات المرضى من الكاش — جاري التحقق من الخادم");
+            else setStatus("تم تحميل مجموعة المرضى الجديدة: " + group);
+          }, e => {
+            console.error("Separated patient listener failed:", group, e);
+            setStatus(errorMessage(e) + " — تعذر تحميل مجموعة " + group);
+          });
+          firestoreUnsubscribers.push(unsub);
+        }
+        Object.keys(cols).forEach(type => {
+          const unsub = onSnapshot(cols[type], { includeMetadataChanges: true }, snap => {
+            if (!isUserAuthenticated || !isAdminAuthenticated || activeUserUid !== uidAtStart) return;
+            reconcileSnapshot(type, snap.docs.map(d => ({ ...d.data(), id: d.id })), snap.metadata.fromCache);
+            if (snap.metadata.fromCache) setStatus("بيانات من التخزين المحلي/الكاش — جاري التحقق من الخادم");
+            else {
+              void flushPendingOperations();
+              if (!pendingOperations.length && !queueRestoreBlocked) setStatus("متصل — تم تحميل بيانات Firestore");
+            }
+          }, e => {
+            console.error("Firestore listener failed:", type, e);
+            setStatus(errorMessage(e));
+          });
+          firestoreUnsubscribers.push(unsub);
+        });
+        return;
+      }
+
+      const readableTypes = {
+        contacts: ["reception", "doctor", "nursing"],
+        medical: ["doctor"],
+        treatment: ["doctor", "nursing"],
+        bookings: ["reception", "doctor", "nursing"]
+      };
+      for (const [type, roles] of Object.entries(readableTypes)) {
+        if (!roles.includes(roleAtStart)) continue;
+        const unsub = onSnapshot(queueCols[type], { includeMetadataChanges: true }, snap => {
+          if (!isUserAuthenticated || isAdminAuthenticated || activeUserUid !== uidAtStart || currentRole !== roleAtStart) return;
+          reconcileStaffSnapshot(type, snap.docs.map(d => ({ ...d.data(), id: d.id })), snap.metadata.fromCache);
+          if (snap.metadata.fromCache) setStatus("بيانات محلية للموظف — جاري التحقق من صلاحيات الخادم");
+          else {
+            void flushPendingOperations();
+            if (!pendingOperations.length && !queueRestoreBlocked) setStatus("تم تحميل السجلات المسموح بها لهذا الدور");
+          }
+        }, e => {
+          console.error("Staff Firestore listener failed:", type, e);
+          setStatus(errorMessage(e) + " — قد تحتاج السجلات القديمة لمراجعة قبل إظهارها للموظفين.");
+        });
+        firestoreUnsubscribers.push(unsub);
+      }
+    }
+    loginForm.addEventListener("submit", async e => {
+      e.preventDefault();
+      loginSubmit.disabled = true;
+      loginMessage.textContent = "جاري التحقق من بيانات الدخول...";
+      try {
+        await setPersistence(auth, browserLocalPersistence);
+        await signInWithEmailAndPassword(auth, loginEmail.value.trim(), loginPassword.value);
+        loginMessage.textContent = "تم التحقق من بيانات الدخول؛ جاري التحقق من الدور وصلاحيات قاعدة البيانات.";
+      } catch (e) {
+        console.error("Login failed:", e);
+        loginMessage.textContent = e.code === "auth/invalid-credential" || e.code === "auth/wrong-password" || e.code === "auth/user-not-found"
+          ? "البريد الإلكتروني أو كلمة المرور غير صحيحة."
+          : "تعذر تسجيل الدخول (" + (e.code || "خطأ غير معروف") + "). تأكدي من الاتصال والبيانات.";
+      } finally {
+        loginSubmit.disabled = false;
+      }
+    });
+    function clearSensitiveLocalData(uid = activeUserUid, removeQueue = true) {
+      stopStaffProfileListener();
+      isAdminAuthenticated = false;
+      isUserAuthenticated = false;
+      stopFirestoreListeners();
+      state.patients = [];
+      Object.keys(cols).forEach(type => { state[type] = []; });
+      staffData = { contacts: [], medical: [], treatment: [] };
+      for (const records of Object.values(adminPatientParts)) records.clear();
+      removeUserCaches(uid, removeQueue);
+      pendingOperations = [];
+      activeUserUid = null;
+      queueRestoreBlocked = false;
+      firstServerSnapshotReceived.clear();
+      renderAll();
+    }
+
+    logoutBtn.addEventListener("click", async () => {
+      const preserveQueueOnLogout = queueRestoreBlocked;
+      if (preserveQueueOnLogout) {
+        window.alert("قائمة تعديلات الأوفلاين غير سليمة أو غير مؤكدة الهوية؛ لن تتم مزامنتها، وستظل محفوظة للمراجعة بعد تسجيل الخروج.");
+      }
+      const uidToClear = activeUserUid || (auth.currentUser && auth.currentUser.uid === ADMIN_UID ? ADMIN_UID : null);
+      if (!window.confirm("تسجيل الخروج من RAM Clinics؟ سيتم مسح الكاش المرتبط بهذا الحساب، مع الاحتفاظ بأي قائمة أوفلاين غير معتمدة.")) return;
+
+      // Do not discard queued patient changes. Try to sync them before allowing logout.
+      if (pendingOperations.length && !preserveQueueOnLogout) {
+        if (!navigator.onLine) {
+          window.alert("لا يمكن تسجيل الخروج الآن: توجد تعديلات لم تتم مزامنتها. أعيدي الاتصال بالإنترنت ثم حاولي مرة أخرى.");
+          return;
+        }
+        await flushPendingOperations();
+        if (pendingOperations.length) {
+          window.alert("لم يتم تسجيل الخروج لأن بعض التعديلات لم تتم مزامنتها. راجعي رسالة حالة Firebase وحاولي مرة أخرى بعد حل المشكلة.");
+          return;
+        }
+      }
+
+      try {
+        // Broadcast an account-scoped sign-out so other same-origin tabs clear their
+        // rendered data even if Firebase Auth's cross-tab persistence event is delayed.
+        if (uidToClear) {
+          try {
+            localStorage.setItem("ram_care_v3_cross_tab_signout", JSON.stringify({
+              uid: uidToClear,
+              at: Date.now(),
+              nonce: Math.random().toString(36).slice(2)
+            }));
+          } catch (storageError) {
+            console.warn("تعذر إرسال إشارة تسجيل الخروج للتبويبات الأخرى:", storageError);
+          }
+        }
+        await signOut(auth);
+        clearSensitiveLocalData(uidToClear, !preserveQueueOnLogout);
+        loginMessage.textContent = "تم تسجيل الخروج. سجّلي الدخول للمتابعة.";
+        setStatus("تم تسجيل الخروج — تم مسح البيانات الحساسة المحلية");
+      } catch (e) {
+        console.error("Logout failed:", e);
+        if (auth.currentUser && isUserAuthenticated && activeUserUid === auth.currentUser.uid) startFirestoreListeners();
+        window.alert("تعذر تسجيل الخروج. حاولي مرة أخرى.");
+      }
+    });
+    onAuthStateChanged(auth, async user => {
+      const generation = ++authStateGeneration;
+      if (!user) {
+        const authNotice = pendingAuthNotice;
+        pendingAuthNotice = "";
+        clearLocalStateWhileLoggedOut();
+        roleSelect.disabled = false;
+        loginGate.style.display = "flex";
+        logoutBtn.hidden = true;
+        loginMessage.textContent = authNotice || "سجّلي الدخول للمتابعة.";
+        setStatus(authNotice || "يلزم تسجيل الدخول");
+        return;
+      }
+
+      // Prefer a trusted server-issued custom claim for admin capability.
+      // Keep the existing fixed UID as a legacy compatibility path; Firestore rules
+      // remain the final authority and must independently authorize every request.
+      let hasTrustedAdminClaim = false;
+      try {
+        const tokenResult = await getIdTokenResult(user, true);
+        hasTrustedAdminClaim = tokenResult?.claims?.admin === true;
+      } catch (claimError) {
+        console.error("Could not refresh trusted admin claim:", claimError);
+      }
+
+      if (user.uid === ADMIN_UID || hasTrustedAdminClaim) {
+        stopStaffProfileListener();
+        const needsLocalRestore = !isAdminAuthenticated || activeUserUid !== user.uid;
+        isUserAuthenticated = true;
+        isAdminAuthenticated = true;
+        currentRole = "admin";
+        roleSelect.value = "admin";
+        roleSelect.disabled = true;
+        if (needsLocalRestore) restoreLocalDataForAdmin(user.uid);
+        applyPermissions();
+        loginGate.style.display = "none";
+        logoutBtn.hidden = false;
+        loginMessage.textContent = "تم تسجيل الدخول بنجاح.";
+        setStatus(queueRestoreBlocked
+          ? "تم دخول المدير، لكن مزامنة قائمة أوفلاين غير معتمدة متوقفة للحماية."
+          : "تم التحقق من حساب المدير — جاري تحميل البيانات");
+        startFirestoreListeners();
+        void flushPendingOperations();
+        return;
+      }
+
+      isUserAuthenticated = false;
+      isAdminAuthenticated = false;
+      stopStaffProfileListener();
+      stopFirestoreListeners();
+      activeUserUid = null;
+      pendingOperations = [];
+      state = { patients: [], bookings: [], sessions: [], subs: [], inventory: [] };
+      staffData = { contacts: [], medical: [], treatment: [] };
+      renderAll();
+      roleSelect.disabled = true;
+      loginGate.style.display = "flex";
+      logoutBtn.hidden = true;
+      loginMessage.textContent = "جاري التحقق من صلاحيات الموظف...";
+      setStatus("جاري التحقق من ملف الموظف في قاعدة البيانات");
+
+      try {
+        const profileSnapshot = await getDoc(doc(db, "ram_care_users", user.uid));
+        if (generation !== authStateGeneration) return;
+        const profile = profileSnapshot.exists() ? profileSnapshot.data() : null;
+        if (!validStaffProfile(profile) || profile.active !== true) throw new Error("الحساب غير مفعّل أو ملف الصلاحيات غير صالح.");
+
+        currentRole = profile.role;
+        isUserAuthenticated = true;
+        isAdminAuthenticated = false;
+        roleSelect.value = currentRole;
+        roleSelect.disabled = true;
+        restoreLocalDataForStaff(user.uid, currentRole);
+        applyPermissions();
+        loginGate.style.display = "none";
+        logoutBtn.hidden = false;
+        loginMessage.textContent = "تم التحقق من صلاحيات الموظف بنجاح.";
+        setStatus(queueRestoreBlocked
+          ? "تم التحقق من الدور، لكن قائمة الأوفلاين تحتوي عمليات غير معتمدة وتم إيقافها."
+          : "تم التحقق من الدور — جاري تحميل البيانات المسموح بها");
+        startStaffProfileListener(user.uid, currentRole, generation);
+        startStaffReadinessListener(user.uid, currentRole, generation);
+        startFirestoreListeners();
+        void flushPendingOperations();
+      } catch (error) {
+        if (generation !== authStateGeneration) return;
+        console.error("Staff profile validation failed:", error);
+        loginMessage.textContent = "الحساب غير مفعّل أو لم يمكن التحقق من صلاحياته. تواصلي مع مسؤول النظام.";
+        try { await signOut(auth); } catch (signOutError) { console.error("Sign-out after invalid profile failed:", signOutError); }
+      }
+    });
+    // Firebase Auth usually synchronizes local persistence between tabs, but
+    // explicitly broadcast sign-out as a fail-closed fallback. A receiving tab clears
+    // visible state/caches and signs out only the same UID; the pending queue is kept.
+    window.addEventListener("storage", event => {
+      if (event.key !== "ram_care_v3_cross_tab_signout" || !event.newValue) return;
+      let signal;
+      try { signal = JSON.parse(event.newValue); } catch (error) { return; }
+      const signOutUid = signal && typeof signal.uid === "string" ? signal.uid : "";
+      if (!signOutUid || activeUserUid !== signOutUid
+          || !auth.currentUser || auth.currentUser.uid !== signOutUid) return;
+      const notice = "تم تسجيل خروج هذا الحساب من تبويب آخر. تم إخفاء بياناته المحلية مع الاحتفاظ بأي تعديلات أوفلاين للمراجعة.";
+      pendingAuthNotice = notice;
+      clearSensitiveLocalData(signOutUid, false);
+      loginGate.style.display = "flex";
+      logoutBtn.hidden = true;
+      loginMessage.textContent = notice;
+      setStatus(notice);
+      void signOut(auth).catch(error => {
+        console.error("Cross-tab sign-out failed:", error);
+      });
+    });
+
+    window.addEventListener("online", () => { setStatus("عاد الاتصال — جاري استئناف المزامنة"); void flushPendingOperations(); });
+    window.addEventListener("offline", () => setStatus("أوفلاين — التعديلات الجديدة ستُحفظ محليًا"));
+    if (!navigator.onLine) setStatus("أوفلاين — التعديلات الجديدة ستُحفظ محليًا");
+
+    function esc(s) {
+      return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function waUrl(phone, msg) {
+      const clean = String(phone || "").replace(/\D/g, "");
+      const intl = clean.startsWith("0") ? "20" + clean.slice(1) : clean;
+      return `https://wa.me/${intl}?text=${encodeURIComponent(msg)}`;
+    }
+
+    // ========== 1. إدارة المرضى والكشوفات ==========
+    const patientForm = document.getElementById("patientForm");
+    patientForm.addEventListener("submit", async e => {
+      e.preventDefault();
+      const editingId = document.getElementById("patId").value;
+      if (currentRole === "doctor" && !editingId) {
+        alert("الطبيب لا ينشئ ملف مريض جديدًا من هذه الشاشة. اختاري ملف مريض موجودًا لتحديث التشخيص والعلاج.");
+        return;
+      }
+      const id = editingId || ("pat_" + Date.now());
+      const existing = state.patients.find(p => p.id === id) || {};
+
+      let stage = document.getElementById("patStage").value;
+      if (currentRole === "reception" && !existing.id) stage = "موجّه للطبيب للكشف";
+      if (currentRole === "doctor") stage = "تم الكشف — موجّه للريسبشن/التمريض";
+
+      const item = {
+        id,
+        name: document.getElementById("patName").value.trim(),
+        phone: document.getElementById("patPhone").value.trim(),
+        address: document.getElementById("patAddress").value.trim(),
+        age: document.getElementById("patAge").value,
+        job: document.getElementById("patJob").value.trim(),
+        branch: document.getElementById("patBranch").value,
+        type: document.getElementById("patType").value,
+        doctor: document.getElementById("patDoctor").value.trim(),
+        examFee: Number(document.getElementById("patExamFee").value || 0),
+        stage,
+        history: document.getElementById("patHistory").value.trim(),
+        diagnosis: currentRole === "reception" ? (existing.diagnosis || "") : document.getElementById("patDiagnosis").value.trim(),
+        medsCost: currentRole === "reception" ? (existing.medsCost || 0) : Number(document.getElementById("patMedsCost").value || 0),
+        sessionsPlan: currentRole === "reception" ? (existing.sessionsPlan || "") : document.getElementById("patSessionsPlan").value.trim(),
+        treatment: currentRole === "reception" ? (existing.treatment || "") : document.getElementById("patTreatment").value.trim(),
+        receptionNotes: document.getElementById("patReceptionNotes").value.trim(),
+        updatedAt: new Date().toISOString()
+      };
+
+      try {
+        await saveRecord("patients", item);
+      } catch (error) {
+        console.error("Patient save rejected:", error);
+        alert("لم يتم حفظ الملف. راجعي رسالة حالة المزامنة أو صلاحيات الحساب ثم حاولي مرة أخرى.");
+        return;
+      }
+      patientForm.reset();
+      document.getElementById("patId").value = "";
+      document.getElementById("cancelPatEdit").style.display = "none";
+    });
+
+    document.getElementById("cancelPatEdit").onclick = () => {
+      patientForm.reset();
+      document.getElementById("patId").value = "";
+      document.getElementById("cancelPatEdit").style.display = "none";
+    };
+
+    const patientPaymentForm = document.getElementById("patientPaymentForm");
+    const paymentDateInput = document.getElementById("paymentDate");
+    if (paymentDateInput) paymentDateInput.value = new Date().toISOString().slice(0, 10);
+    patientPaymentForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin" || !activeUserUid) {
+        setStatus("تسجيل الدفعات متاح لحساب المدير الموثق فقط.");
+        return;
+      }
+      if (!navigator.onLine) {
+        setStatus("تسجيل الدفعات يحتاج اتصالًا بالخادم؛ لم تُحفظ أي دفعة.");
+        return;
+      }
+      const patientId = document.getElementById("paymentPatientId").value;
+      const amount = Number(document.getElementById("paymentAmount").value);
+      const date = document.getElementById("paymentDate").value;
+      const method = document.getElementById("paymentMethod").value;
+      if (!patientId || !state.patients.some(patient => patient.id === patientId)) {
+        alert("اختاري مريضًا موجودًا من القائمة.");
+        return;
+      }
+      if (!Number.isFinite(amount) || amount <= 0 || !date || !method) {
+        alert("راجعي قيمة الدفعة والتاريخ وطريقة الدفع.");
+        return;
+      }
+      const paymentId = typeof crypto.randomUUID === "function"
+        ? "pay_" + crypto.randomUUID()
+        : "pay_" + Date.now() + "_" + Math.random().toString(36).slice(2, 12);
+      const payment = {
+        id: paymentId,
+        amount: Math.round(amount * 100) / 100,
+        date,
+        method,
+        reference: document.getElementById("paymentReference").value.trim(),
+        note: document.getElementById("paymentNote").value.trim(),
+        createdAt: new Date().toISOString(),
+        createdBy: activeUserUid
+      };
+      try {
+        const result = await recordPatientPaymentInBrowser(db, patientId, payment);
+        patientPaymentForm.reset();
+        paymentDateInput.value = new Date().toISOString().slice(0, 10);
+        setStatus(result.duplicate
+          ? "الدفعة مسجلة بالفعل؛ لم يتم تكرارها."
+          : "تم حفظ الدفعة بنجاح. إجمالي الدفعات المسجلة لهذا المريض: " + result.totalPaid.toFixed(2) + " ج.م");
+      } catch (error) {
+        console.error("Patient payment save rejected:", error);
+        setStatus("لم تُحفظ الدفعة: " + (error?.message || "خطأ غير معروف"));
+        alert("لم يتم حفظ الدفعة. راجعي حالة الاتصال وصلاحيات الحساب ثم حاولي مرة أخرى.");
+      }
+    });
+
+    document.getElementById("patSearch").addEventListener("input", renderPatients);
+
+    function renderPatients() {
+      const term = (document.getElementById("patSearch").value || "").trim().toLowerCase();
+      const list = state.patients.filter(p =>
+        !term ||
+        (p.name || "").toLowerCase().includes(term) ||
+        (p.phone || "").includes(term) ||
+        (p.branch || "").toLowerCase().includes(term)
+      );
+
+      document.getElementById("patientsDatalist").innerHTML = state.patients
+        .map(p => `<option value="${esc(p.name)}">`).join("");
+
+      const paymentPatientSelect = document.getElementById("paymentPatientId");
+      if (paymentPatientSelect) {
+        const selectedPatientId = paymentPatientSelect.value;
+        paymentPatientSelect.innerHTML = '<option value="">اختاري المريض</option>' + state.patients
+          .map(p => '<option value="' + esc(p.id) + '">' + esc(p.name || "مريض بدون اسم") + ' — ' + esc(p.phone || "") + '</option>')
+          .join("");
+        if (state.patients.some(p => p.id === selectedPatientId)) paymentPatientSelect.value = selectedPatientId;
+      }
+
+      const container = document.getElementById("patientsList");
+      if (!list.length) {
+        container.innerHTML = `<p class="meta">لا توجد ملفات مرضى مسجلة بعد.</p>`;
+        return;
+      }
+
+      container.innerHTML = list.map(p => {
+        const patSessions = state.sessions.filter(s => s.patientName === p.name);
+        const patSubs = state.subs.filter(s => s.patientName === p.name);
+        const msg = `مرحباً ${p.name}، كارت متابعة عيادة RAM Clinics (${p.branch}):\nالتخصص: ${p.type}\nالطبيب: ${p.doctor}\nالتشخيص: ${p.diagnosis || "-"}\nالبرنامج العلاجي: ${p.treatment || "-"}`;
+
+        return `
+          <article class="item-card">
+            <div class="card-top">
+              <h3 class="card-title">${esc(p.name)} (${esc(p.age || "-")} سنة)</h3>
+              <span class="tag">${esc(p.type)}</span>
+            </div>
+            <div class="meta">الهاتف: ${esc(p.phone)} | الفرع: <strong>${esc(p.branch)}</strong></div>
+            <div class="meta">الطبيب: ${esc(p.doctor)} | العنوان: ${esc(p.address || "-")} | الوظيفة: ${esc(p.job || "-")}</div>
+            <div class="meta">الحالة: <span class="tag ok">${esc(p.stage)}</span></div>
+            <div class="meta">الكشف: ${Number(p.examFee || 0)} ج.م | الأدوية: ${Number(p.medsCost || 0)} ج.م</div>
+            ${currentRole === "admin" ? `<div class="meta">إجمالي الدفعات المسجلة: <strong>${(Array.isArray(p.payments) ? p.payments : []).reduce((sum, payment) => sum + Number(payment.amount || 0), 0).toFixed(2)} ج.م</strong></div>
+            ${Array.isArray(p.payments) && p.payments.length ? `<div class="box-detail"><strong>سجل الدفعات:</strong><ul>${p.payments.map(payment => `<li>${esc(payment.date)} — ${Number(payment.amount).toFixed(2)} ج.م — ${esc(payment.method)}${payment.reference ? " — مرجع: " + esc(payment.reference) : ""}${payment.note ? " — " + esc(payment.note) : ""}</li>`).join("")}</ul></div>` : ""}` : ""}
+            <div class="box-detail"><strong>التاريخ المرضي:</strong> ${esc(p.history || "لا يوجد")}
+<strong>التشخيص:</strong> ${esc(p.diagnosis || "في انتظار كشف الطبيب")}
+<strong>البرنامج العلاجي والأدوية:</strong> ${esc(p.treatment || "-")}
+<strong>الجلسات المقررة:</strong> ${esc(p.sessionsPlan || "-")}
+<strong>ملاحظات الريسبشن/التمريض:</strong> ${esc(p.receptionNotes || "-")}</div>
+            <div class="meta">ملخص النشاط: <strong>${patSessions.length}</strong> جلسات مسجلة | <strong>${patSubs.length}</strong> اشتراكات</div>
+            <div class="card-actions no-print">
+              <a href="${waUrl(p.phone, msg)}" target="_blank"><button type="button" class="success sm">واتساب</button></a>
+              ${(["admin", "reception", "doctor"].includes(currentRole)) ? `<button type="button" class="secondary sm" data-edit-pat="${esc(p.id)}">تعديل / استكمال</button>` : ""}
+              ${currentRole === "admin" ? `<button type="button" class="warning sm" data-dispense-pat="${esc(p.id)}">تم صرف العلاج</button>` : ""}
+              ${currentRole === "admin" ? `<button type="button" class="danger sm" data-del-pat="${esc(p.id)}">حذف</button>` : ""}
+            </div>
+          </article>
+        `;
+      }).join("");
+
+      container.querySelectorAll("[data-edit-pat]").forEach(btn => {
+        btn.onclick = () => {
+          const p = state.patients.find(x => x.id === btn.dataset.editPat);
+          if (!p) return;
+          document.getElementById("patId").value = p.id;
+          document.getElementById("patName").value = p.name || "";
+          document.getElementById("patPhone").value = p.phone || "";
+          document.getElementById("patAddress").value = p.address || "";
+          document.getElementById("patAge").value = p.age || "";
+          document.getElementById("patJob").value = p.job || "";
+          document.getElementById("patBranch").value = p.branch || "الفرع الرئيسي";
+          document.getElementById("patType").value = p.type || "تغذية علاجية";
+          document.getElementById("patDoctor").value = p.doctor || "";
+          document.getElementById("patExamFee").value = p.examFee || 0;
+          document.getElementById("patStage").value = p.stage || "موجّه للطبيب للكشف";
+          document.getElementById("patHistory").value = p.history || "";
+          document.getElementById("patDiagnosis").value = p.diagnosis || "";
+          document.getElementById("patMedsCost").value = p.medsCost || 0;
+          document.getElementById("patSessionsPlan").value = p.sessionsPlan || "";
+          document.getElementById("patTreatment").value = p.treatment || "";
+          document.getElementById("patReceptionNotes").value = p.receptionNotes || "";
+          document.getElementById("cancelPatEdit").style.display = "inline-block";
+          document.getElementById("patientFormPanel").scrollIntoView({ behavior: "smooth" });
+        };
+      });
+
+      container.querySelectorAll("[data-dispense-pat]").forEach(btn => {
+        btn.onclick = async () => {
+          const p = state.patients.find(x => x.id === btn.dataset.dispensePat);
+          if (!p) return;
+          p.stage = "تم صرف العلاج وجدولة الجلسات";
+          p.updatedAt = new Date().toISOString();
+          await saveRecord("patients", p);
+        };
+      });
+
+      container.querySelectorAll("[data-del-pat]").forEach(btn => {
+        btn.onclick = () => deleteRecord("patients", btn.dataset.delPat);
+      });
+    }
+
+    // ========== 2. الحجز أونلاين والمواعيد ==========
+    document.getElementById("bookingForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const date = document.getElementById("bkDate").value;
+      const time = document.getElementById("bkTime").value;
+      const branch = document.getElementById("bkBranch").value;
+
+      const conflict = state.bookings.find(b => b.date === date && normalizeBookingTime(b.time) === normalizeBookingTime(time) && b.branch === branch && b.status !== "ملغي");
+      if (conflict) {
+        alert("هذا الموعد محجوز مسبقاً في نفس الفرع، يرجى اختيار موعد آخر.");
+        return;
+      }
+
+      const item = {
+        id: "bk_" + Date.now(),
+        name: document.getElementById("bkName").value.trim(),
+        phone: document.getElementById("bkPhone").value.trim(),
+        branch,
+        visitType: document.getElementById("bkVisitType").value,
+        date,
+        time,
+        status: currentRole === "patient" ? "في انتظار تأكيد الريسبشن" : "مؤكد",
+        arrived: false,
+        updatedAt: new Date().toISOString()
+      };
+      try {
+        await saveRecord("bookings", item);
+      } catch (error) {
+        console.error("Booking save rejected:", error);
+        alert("لم يتم حفظ الحجز. راجعي رسالة حالة المزامنة أو صلاحيات الحساب ثم حاولي مرة أخرى.");
+        return;
+      }
+      e.target.reset();
+    });
+
+    function renderBookings() {
+      const container = document.getElementById("bookingsList");
+      if (!state.bookings.length) {
+        container.innerHTML = `<p class="meta">لا توجد حجوزات مسجلة حالياً.</p>`;
+        return;
+      }
+      container.innerHTML = state.bookings.map(b => {
+        const msg = `مرحباً ${b.name}، تذكير بموعدك في عيادة RAM Clinics (${b.branch}) يوم ${b.date} الساعة ${formatBookingTime(b.time)} (${b.visitType}). نرحب بكم دائماً.`;
+        return `
+          <article class="item-card">
+            <div class="card-top">
+              <h3 class="card-title">${esc(b.name)}</h3>
+              <span class="tag ${b.arrived ? "ok" : "warn"}">${b.arrived ? "حضر العيادة" : esc(b.status)}</span>
+            </div>
+            <div class="meta">الهاتف: ${esc(b.phone)} | الفرع: <strong>${esc(b.branch)}</strong></div>
+            <div class="meta">الموعد: <strong>${esc(b.date)} — ${esc(formatBookingTime(b.time))}</strong> (${esc(b.visitType)})</div>
+            <div class="card-actions no-print">
+              <a href="${waUrl(b.phone, msg)}" target="_blank"><button type="button" class="success sm">تذكير / ترحيب واتساب</button></a>
+              ${(["admin", "reception"].includes(currentRole)) ? `
+                <button type="button" class="secondary sm" data-confirm-bk="${esc(b.id)}">تأكيد الموعد</button>
+                <button type="button" class="warning sm" data-arrive-bk="${esc(b.id)}">تسجيل حضور (Finish)</button>
+                <button type="button" class="danger sm" data-del-bk="${esc(b.id)}">إلغاء</button>
+              ` : ""}
+            </div>
+          </article>
+        `;
+      }).join("");
+
+      container.querySelectorAll("[data-confirm-bk]").forEach(btn => {
+        btn.onclick = async () => {
+          const b = state.bookings.find(x => x.id === btn.dataset.confirmBk);
+          if (!b) return;
+          b.status = "مؤكد";
+          b.updatedAt = new Date().toISOString();
+          await saveRecord("bookings", b);
+        };
+      });
+
+      container.querySelectorAll("[data-arrive-bk]").forEach(btn => {
+        btn.onclick = async () => {
+          const b = state.bookings.find(x => x.id === btn.dataset.arriveBk);
+          if (!b) return;
+          b.arrived = true;
+          b.status = "تم الدخول للطبيب";
+          b.updatedAt = new Date().toISOString();
+          await saveRecord("bookings", b);
+        };
+      });
+
+      container.querySelectorAll("[data-del-bk]").forEach(btn => {
+        btn.onclick = () => deleteRecord("bookings", btn.dataset.delBk);
+      });
+    }
+
+    // ========== 3. الجلسات ونسبة الدكتور ==========
+    document.getElementById("sessionForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const price = Number(document.getElementById("sesPrice").value || 0);
+      const percent = Number(document.getElementById("sesDocPercent").value || 0);
+      const item = {
+        id: "ses_" + Date.now(),
+        patientName: document.getElementById("sesPatientName").value.trim(),
+        type: document.getElementById("sesType").value.trim(),
+        price,
+        doctor: document.getElementById("sesDoctor").value.trim(),
+        docPercent: percent,
+        docShare: Math.round((price * percent) / 100),
+        date: document.getElementById("sesDate").value || new Date().toISOString().slice(0, 10),
+        status: document.getElementById("sesStatus").value,
+        updatedAt: new Date().toISOString()
+      };
+      await saveRecord("sessions", item);
+      e.target.reset();
+    });
+
+    function renderSessions() {
+      const container = document.getElementById("sessionsList");
+      if (!state.sessions.length) {
+        container.innerHTML = `<p class="meta">لا توجد جلسات مسجلة بعد.</p>`;
+        return;
+      }
+      container.innerHTML = state.sessions.map(s => `
+        <article class="item-card">
+          <div class="card-top">
+            <h3 class="card-title">${esc(s.patientName)}</h3>
+            <span class="tag ${s.status === "تمت" ? "ok" : "warn"}">${esc(s.status)}</span>
+          </div>
+          <div class="meta">نوع الجلسة: <strong>${esc(s.type)}</strong> | التاريخ: ${esc(s.date)}</div>
+          <div class="meta">القيمة: <strong>${s.price} ج.م</strong> | الدكتور: ${esc(s.doctor)} (${s.docPercent}% = <strong>${s.docShare} ج.م</strong>)</div>
+          <div class="card-actions no-print">
+            ${(currentRole !== "patient" && currentRole !== "intern") ? `
+              <button type="button" class="success sm" data-toggle-ses="${esc(s.id)}">${s.status === "تمت" ? "إعادة لغير منفذة" : "تأكيد تنفيذ الجلسة"}</button>
+            ` : ""}
+            ${currentRole === "admin" ? `<button type="button" class="danger sm" data-del-ses="${esc(s.id)}">حذف</button>` : ""}
+          </div>
+        </article>
+      `).join("");
+
+      container.querySelectorAll("[data-toggle-ses]").forEach(btn => {
+        btn.onclick = async () => {
+          const s = state.sessions.find(x => x.id === btn.dataset.toggleSes);
+          if (!s) return;
+          s.status = s.status === "تمت" ? "لم تتم بعد" : "تمت";
+          s.updatedAt = new Date().toISOString();
+          await saveRecord("sessions", s);
+        };
+      });
+
+      container.querySelectorAll("[data-del-ses]").forEach(btn => {
+        btn.onclick = () => deleteRecord("sessions", btn.dataset.delSes);
+      });
+    }
+
+    // ========== 4. الاشتراكات ==========
+    document.getElementById("subForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const count = Math.max(1, Number(document.getElementById("subCount").value || 1));
+      const total = Number(document.getElementById("subTotal").value || 0);
+      const paid = Number(document.getElementById("subPaid").value || 0);
+      const staff = document.getElementById("subStaff").value.trim();
+      const staffPercent = Number(document.getElementById("subStaffPercent").value || 0);
+
+      const slots = Array.from({ length: count }, (_, i) => ({
+        index: i + 1,
+        done: false,
+        date: ""
+      }));
+
+      const item = {
+        id: "sub_" + Date.now(),
+        patientName: document.getElementById("subPatientName").value.trim(),
+        type: document.getElementById("subType").value.trim(),
+        count,
+        total,
+        paid,
+        remaining: Math.max(0, total - paid),
+        staff,
+        staffPercent,
+        staffShare: Math.round((total * staffPercent) / 100),
+        slots,
+        updatedAt: new Date().toISOString()
+      };
+
+      await saveRecord("subs", item);
+      e.target.reset();
+    });
+
+    function renderSubs() {
+      const container = document.getElementById("subsList");
+      if (!state.subs.length) {
+        container.innerHTML = `<p class="meta">لا توجد اشتراكات مسجلة بعد.</p>`;
+        return;
+      }
+
+      container.innerHTML = state.subs.map(sub => {
+        const doneCount = (sub.slots || []).filter(x => x.done).length;
+        const remainingSessions = sub.count - doneCount;
+        const slotsHtml = (sub.slots || []).map((slot, idx) => `
+          <div class="session-slot ${slot.done ? "done" : ""}">
+            <div><strong>جلسة ${slot.index}</strong></div>
+            <div>${slot.done ? `تمت (${esc(slot.date || "اليوم")})` : "لم تتم"}</div>
+            ${(currentRole !== "patient" && currentRole !== "intern") ? `
+              <button type="button" class="secondary sm" style="margin-top:4px; width:100%;" data-toggle-slot="${esc(sub.id)}|${idx}">
+                ${slot.done ? "إلغاء التنفيذ" : "تم تنفيذها"}
+              </button>
+            ` : ""}
+          </div>
+        `).join("");
+
+        return `
+          <article class="item-card">
+            <div class="card-top">
+              <h3 class="card-title">${esc(sub.patientName)} — ${esc(sub.type)}</h3>
+              <span class="tag ${remainingSessions <= 1 ? "danger" : "ok"}">متبقي ${remainingSessions} من ${sub.count}</span>
+            </div>
+            <div class="meta">الإجمالي: <strong>${sub.total} ج.م</strong> | المدفوع: <strong>${sub.paid} ج.م</strong> | المتبقي: <strong>${sub.remaining} ج.م</strong></div>
+            <div class="meta">المسؤول: ${esc(sub.staff || "-")} (${sub.staffPercent || 0}% = <strong>${sub.staffShare || 0} ج.م</strong>)</div>
+            ${sub.remaining > 0 ? `<div class="meta"><span class="tag warn">تنبيه: يوجد رصيد متبقي ${sub.remaining} ج.م</span></div>` : ""}
+            ${remainingSessions <= 1 ? `<div class="meta"><span class="tag danger">تنبيه: الاشتراك أوشك على الانتهاء أو انتهى</span></div>` : ""}
+            <div class="sessions-grid">${slotsHtml}</div>
+            <div class="card-actions no-print">
+              ${currentRole === "admin" ? `<button type="button" class="danger sm" data-del-sub="${esc(sub.id)}">حذف الاشتراك</button>` : ""}
+            </div>
+          </article>
+        `;
+      }).join("");
+
+      container.querySelectorAll("[data-toggle-slot]").forEach(btn => {
+        btn.onclick = async () => {
+          const [subId, idxStr] = btn.dataset.toggleSlot.split("|");
+          const sub = state.subs.find(x => x.id === subId);
+          const idx = Number(idxStr);
+          if (!sub || !sub.slots || !sub.slots[idx]) return;
+          const nextDone = !sub.slots[idx].done;
+          sub.slots[idx].done = nextDone;
+          sub.slots[idx].date = nextDone ? new Date().toISOString().slice(0, 10) : "";
+          sub.updatedAt = new Date().toISOString();
+          await saveRecord("subs", sub);
+        };
+      });
+
+      container.querySelectorAll("[data-del-sub]").forEach(btn => {
+        btn.onclick = () => deleteRecord("subs", btn.dataset.delSub);
+      });
+    }
+
+    // ========== 5. الصيدلية والأجهزة والتسعير ==========
+    document.getElementById("invForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      const item = {
+        id: "inv_" + Date.now(),
+        category: document.getElementById("invCategory").value,
+        name: document.getElementById("invName").value.trim(),
+        price: Number(document.getElementById("invPrice").value || 0),
+        qty: Number(document.getElementById("invQty").value || 0),
+        updatedAt: new Date().toISOString()
+      };
+      await saveRecord("inventory", item);
+      e.target.reset();
+    });
+
+    function renderInventory() {
+      const container = document.getElementById("inventoryList");
+      if (!state.inventory.length) {
+        container.innerHTML = `<p class="meta">لا توجد أصناف أو أجهزة مسجلة بعد.</p>`;
+        return;
+      }
+      container.innerHTML = state.inventory.map(item => `
+        <article class="item-card">
+          <div class="card-top">
+            <h3 class="card-title">${esc(item.name)}</h3>
+            <span class="tag">${esc(item.category)}</span>
+          </div>
+          <div class="meta">القيمة السعرية: <strong>${item.price} ج.م</strong> | الكمية: <strong>${item.qty}</strong></div>
+          <div class="card-actions no-print">
+            ${currentRole === "admin" ? `<button type="button" class="danger sm" data-del-inv="${esc(item.id)}">حذف</button>` : ""}
+          </div>
+        </article>
+      `).join("");
+
+      container.querySelectorAll("[data-del-inv]").forEach(btn => {
+        btn.onclick = () => deleteRecord("inventory", btn.dataset.delInv);
+      });
+    }
+
+    // ========== 6. التقارير والإحصائيات ==========
+    function inPeriod(dateStr, period) {
+      if (period === "all" || !dateStr) return true;
+      const d = new Date(dateStr);
+      if (isNaN(d.getTime())) return true;
+      const now = new Date();
+      const diffDays = (now - d) / (1000 * 60 * 60 * 24);
+      if (period === "daily") return d.toDateString() === now.toDateString();
+      if (period === "weekly") return diffDays <= 7;
+      if (period === "monthly") return diffDays <= 30;
+      return true;
+    }
+
+    window.renderReports = function renderReports() {
+      const period = document.getElementById("repPeriod").value;
+      const docFilter = (document.getElementById("repDoctorFilter").value || "").trim().toLowerCase();
+      const patFilter = (document.getElementById("repPatientFilter").value || "").trim().toLowerCase();
+
+      const filteredPatients = state.patients.filter(p =>
+        inPeriod(p.updatedAt, period) &&
+        (!docFilter || (p.doctor || "").toLowerCase().includes(docFilter)) &&
+        (!patFilter || (p.name || "").toLowerCase().includes(patFilter))
+      );
+
+      const filteredSessions = state.sessions.filter(s =>
+        inPeriod(s.date || s.updatedAt, period) &&
+        (!docFilter || (s.doctor || "").toLowerCase().includes(docFilter)) &&
+        (!patFilter || (s.patientName || "").toLowerCase().includes(patFilter))
+      );
+
+      const filteredSubs = state.subs.filter(s =>
+        inPeriod(s.updatedAt, period) &&
+        (!docFilter || (s.staff || "").toLowerCase().includes(docFilter)) &&
+        (!patFilter || (s.patientName || "").toLowerCase().includes(patFilter))
+      );
+
+      const examSum = filteredPatients.reduce((acc, p) => acc + Number(p.examFee || 0), 0);
+      const medsSum = filteredPatients.reduce((acc, p) => acc + Number(p.medsCost || 0), 0);
+      const sesSum = filteredSessions.reduce((acc, s) => acc + Number(s.price || 0), 0);
+      const subPaidSum = filteredSubs.reduce((acc, s) => acc + Number(s.paid || 0), 0);
+      // Legacy exam/medication/session values are recorded amounts, not proof of cash received.
+      const totalRecordedValues = examSum + medsSum + sesSum + subPaidSum;
+
+      document.getElementById("reportSummaryBox").innerHTML =
+        `عدد المرضى المطابقين: <strong>${filteredPatients.length}</strong> | عدد الجلسات: <strong>${filteredSessions.length}</strong> | عدد الاشتراكات: <strong>${filteredSubs.length}</strong>\n` +
+        `رسوم الكشف المسجلة: <strong>${examSum} ج.م</strong> | تكلفة الأدوية المسجلة: <strong>${medsSum} ج.م</strong> | قيمة الجلسات المسجلة: <strong>${sesSum} ج.م</strong> | مدفوعات الاشتراكات المسجلة: <strong>${subPaidSum} ج.م</strong>\n` +
+        `إجمالي القيم المسجلة (ليس إثباتًا للتحصيل النقدي): <strong>${totalRecordedValues} ج.م</strong><br><small>تنبيه: رسوم الكشف والأدوية والجلسات لا تؤكد وحدها استلام المبلغ. يلزم توثيق التحصيل قبل اعتماد إجمالي الإيرادات.</small>`;
+
+      const docMap = {};
+      filteredSessions.forEach(s => {
+        const key = s.doctor || "غير محدد";
+        if (!docMap[key]) docMap[key] = { count: 0, total: 0, share: 0 };
+        docMap[key].count += 1;
+        docMap[key].total += Number(s.price || 0);
+        docMap[key].share += Number(s.docShare || 0);
+      });
+
+      const tbody = document.getElementById("doctorsReportBody");
+      const entries = Object.entries(docMap);
+      tbody.innerHTML = entries.length
+        ? entries.map(([name, info]) => `
+            <tr>
+              <td>${esc(name)}</td>
+              <td>${info.count}</td>
+              <td>${info.total} ج.م</td>
+              <td><strong>${info.share} ج.م</strong></td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="4" class="meta">لا توجد بيانات جلسات للأطباء ضمن التصفية الحالية.</td></tr>`;
+    };
+
+    ["repPeriod", "repDoctorFilter", "repPatientFilter"].forEach(id => {
+      document.getElementById(id).addEventListener("input", window.renderReports);
+      document.getElementById(id).addEventListener("change", window.renderReports);
+    });
+
+    // تصدير CSV ونسخ احتياطي JSON
+    document.getElementById("exportExcelBtn").onclick = () => {
+      if (!isAdminAuthenticated || !activeUserUid) {
+        alert("يلزم تسجيل دخول المدير قبل تصدير البيانات.");
+        return;
+      }
+      if (!window.confirm("التقرير يحتوي على أسماء وأرقام هاتف وبيانات مالية/تشغيلية. احفظيه فقط في مكان موثوق. متابعة التصدير؟")) return;
+      const rows = [
+        ["النوع", "الاسم", "الهاتف/التفاصيل", "القيمة/الحالة", "التاريخ"],
+        ...state.patients.map(p => ["مريض", p.name, p.phone, p.stage, p.updatedAt || ""]),
+        ...state.sessions.map(s => ["جلسة", s.patientName, s.type, s.price, s.date || ""]),
+        ...state.subs.map(s => ["اشتراك", s.patientName, s.type, s.paid, s.updatedAt || ""])
+      ];
+      const csv = "\uFEFF" + rows.map(r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "ram-care-report.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    async function requestBackupPassword({ title, confirmPassword = false, minimumLength = 0 }) {
+      return new Promise(resolve => {
+        const dialog = document.createElement("dialog");
+        dialog.setAttribute("aria-label", title);
+        dialog.style.cssText = "max-width: min(92vw, 420px); width: 100%; border: 1px solid var(--muted); border-radius: 14px; padding: 20px; background: var(--card); color: var(--text);";
+        const heading = document.createElement("h3");
+        heading.textContent = title;
+        const form = document.createElement("form");
+        const passwordLabel = document.createElement("label");
+        passwordLabel.textContent = "كلمة مرور النسخة الاحتياطية";
+        passwordLabel.style.display = "block";
+        const passwordInput = document.createElement("input");
+        passwordInput.type = "password";
+        passwordInput.autocomplete = "new-password";
+        passwordInput.required = true;
+        passwordInput.minLength = minimumLength;
+        passwordInput.style.cssText = "display:block;width:100%;margin:8px 0 14px;padding:10px;";
+        passwordLabel.appendChild(passwordInput);
+        form.appendChild(passwordLabel);
+        let confirmInput = null;
+        if (confirmPassword) {
+          const confirmLabel = document.createElement("label");
+          confirmLabel.textContent = "تأكيد كلمة المرور";
+          confirmLabel.style.display = "block";
+          confirmInput = document.createElement("input");
+          confirmInput.type = "password";
+          confirmInput.autocomplete = "new-password";
+          confirmInput.required = true;
+          confirmInput.minLength = minimumLength;
+          confirmInput.style.cssText = "display:block;width:100%;margin:8px 0 14px;padding:10px;";
+          confirmLabel.appendChild(confirmInput);
+          form.appendChild(confirmLabel);
+        }
+        const error = document.createElement("p");
+        error.setAttribute("role", "alert");
+        error.style.color = "var(--danger)";
+        form.appendChild(error);
+        const actions = document.createElement("div");
+        actions.style.cssText = "display:flex;gap:8px;justify-content:flex-start;";
+        const submit = document.createElement("button");
+        submit.type = "submit";
+        submit.textContent = "متابعة";
+        const cancel = document.createElement("button");
+        cancel.type = "button";
+        cancel.textContent = "إلغاء";
+        cancel.addEventListener("click", () => dialog.close(""));
+        actions.append(submit, cancel);
+        form.appendChild(actions);
+        form.addEventListener("submit", event => {
+          event.preventDefault();
+          if (confirmInput && passwordInput.value !== confirmInput.value) {
+            error.textContent = "كلمتا المرور غير متطابقتين.";
+            confirmInput.focus();
+            return;
+          }
+          if (minimumLength && passwordInput.value.length < minimumLength) {
+            error.textContent = "استخدمي كلمة مرور من 12 حرفًا على الأقل.";
+            passwordInput.focus();
+            return;
+          }
+          dialog.close(passwordInput.value);
+        });
+        dialog.append(heading, form);
+        dialog.addEventListener("close", () => {
+          const result = dialog.returnValue || null;
+          dialog.remove();
+          resolve(result);
+        }, { once: true });
+        document.body.appendChild(dialog);
+        dialog.showModal();
+        passwordInput.focus();
+      });
+    }
+
+    document.getElementById("backupJsonBtn").onclick = async () => {
+      if (!isAdminAuthenticated || !activeUserUid) {
+        alert("يلزم تسجيل دخول المدير قبل تصدير البيانات.");
+        return;
+      }
+      if (!window.confirm("ستُشفّر النسخة الاحتياطية بكلمة مرور تختارينها. احتفظي بكلمة المرور منفصلة؛ لا يمكن استعادة الملف بدونها. متابعة؟")) return;
+      try {
+        const password = await requestBackupPassword({
+          title: "تشفير نسخة RAM Clinics",
+          confirmPassword: true,
+          minimumLength: 12
+        });
+        if (!password) return;
+        const encrypted = await encryptBackup(state, password);
+        const blob = new Blob([JSON.stringify(encrypted)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "ram-clinics-backup.rambackup";
+        a.click();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        console.error("Encrypted backup export failed:", err);
+        alert("تعذّر إنشاء النسخة المشفّرة. تأكدي من استخدام اتصال آمن ومتصفح يدعم التشفير ثم حاولي مجددًا.");
+      }
+    };
+
+    document.getElementById("importJsonInput").addEventListener("change", async e => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        if (queueRestoreBlocked || !isAdminAuthenticated || !activeUserUid) {
+          alert("تم إيقاف الاستيراد لأن جلسة الحساب أو قائمة الأوفلاين تحتاج مراجعة.");
+          e.target.value = "";
+          return;
+        }
+
+        const fileContents = JSON.parse(await file.text());
+        const encryptedFile = isEncryptedBackup(fileContents);
+        let parsed = fileContents;
+        if (encryptedFile) {
+          const password = await requestBackupPassword({ title: "فك تشفير نسخة RAM Clinics الاحتياطية" });
+          if (!password) {
+            alert("تم إلغاء استيراد النسخة الاحتياطية.");
+            e.target.value = "";
+            return;
+          }
+          parsed = await decryptBackup(fileContents, password);
+        }
+
+        // Strict preflight rejects unknown collections and malformed payloads before
+        // the queue, visible state, or account-scoped caches can be changed.
+        const prepared = prepareBackupImport(parsed, activeUserUid);
+        if (!encryptedFile && !window.confirm("تحذير: هذه نسخة احتياطية قديمة غير مشفّرة وقد تحتوي على بيانات طبية وشخصية. لا تكملي إلا إذا كنتِ تثقين في الملف ومكان حفظه. متابعة الاستيراد؟")) {
+          e.target.value = "";
+          return;
+        }
+        const keys = ["patients", "bookings", "sessions", "subs", "inventory"];
+        const imported = prepared.imported;
+        const patientItems = imported.patients || [];
+        if (patientItems.length && !navigator.onLine) {
+          throw new Error("Importing patient backups requires an online connection for the split patient model.");
+        }
+        // Six documents per patient fit in one atomic Firestore batch up to 80 patients.
+        // Reject larger imports before any mutation rather than risk a partial patient restore.
+        if (patientItems.length > 80) {
+          throw new Error("This backup has more than 80 patients; split-model restore batching must be completed before importing it.");
+        }
+        const queued = prepared.operations
+          .filter(operation => operation.type !== "patients")
+          .map(({ op, type, id, item }) => ({ op, type, id, item }));
+
+        if (patientItems.length) {
+          const patientBatch = writeBatch(db);
+          const splitPatients = patientItems.map(item => splitPatientRecord(item));
+          for (const split of splitPatients) {
+            for (const [group, payload] of Object.entries(split.documents)) {
+              patientBatch.set(doc(db, adminPatientCollections[group], split.id), payload, { merge: true });
+            }
+          }
+          await patientBatch.commit();
+          for (const split of splitPatients) {
+            for (const [group, payload] of Object.entries(split.documents)) {
+              adminPatientParts[group].set(split.id, payload);
+            }
+          }
+          const patientIds = new Set();
+          for (const records of Object.values(adminPatientParts)) {
+            for (const id of records.keys()) patientIds.add(id);
+          }
+          state.patients = Array.from(patientIds, id => composePatientRecord(id, Object.fromEntries(
+            Object.entries(adminPatientParts).map(([group, records]) => [group, records.get(id) || {}])
+          )));
+          storeUserCacheArray("patients", state.patients);
+        }
+
+        // Patient data is committed atomically to the six new collections; other
+        // collections continue through the verified, account-scoped offline queue.
+        if (queued.length) enqueueOperationsBatch(queued);
+        for (const key of keys.filter(key => key !== "patients")) {
+          if (Object.prototype.hasOwnProperty.call(imported, key)) {
+            // Restore is a non-destructive merge; absent IDs are never deleted.
+            const mergedById = new Map(state[key].filter(item => item && item.id).map(item => [item.id, item]));
+            for (const item of imported[key]) mergedById.set(item.id, item);
+            state[key] = Array.from(mergedById.values());
+            storeUserCacheArray(key, state[key]);
+          }
+        }
+        renderAll();
+        if (queued.length) void flushPendingOperations();
+        alert("تم التحقق من النسخة. ملفات المرضى حُفظت في المجموعات الجديدة، وبقية السجلات وُضعت في قائمة المزامنة.");
+      } catch (err) {
+        console.error("Backup import rejected:", err);
+        alert("لم يتم اعتماد النسخة الاحتياطية. راجعي سلامة الملف وقائمة المزامنة ثم حاولي مرة أخرى.");
+      }
+      e.target.value = "";
+    });
+
+    // ========== تحديث الإحصائيات والواجهة ==========
+    function renderStats() {
+      document.getElementById("statTotalPatients").textContent = state.patients.length;
+      document.getElementById("statPendingBookings").textContent = state.bookings.filter(b => !b.arrived && b.status !== "ملغي").length;
+
+      const doneSes = state.sessions.filter(s => s.status === "تمت").length;
+      const doneSubSlots = state.subs.reduce((acc, sub) => acc + (sub.slots || []).filter(x => x.done).length, 0);
+      const totalSubSlots = state.subs.reduce((acc, sub) => acc + Number(sub.count || 0), 0);
+      document.getElementById("statSessionsCount").textContent = `${doneSes + doneSubSlots} / ${state.sessions.length + totalSubSlots}`;
+
+      const activeSubs = state.subs.filter(sub => {
+        const done = (sub.slots || []).filter(x => x.done).length;
+        return done < Number(sub.count || 0);
+      }).length;
+      document.getElementById("statActiveSubs").textContent = activeSubs;
+
+      // These are recorded values, not proof that cash was received.
+      const recordedExamFees = state.patients.reduce((a, p) => a + Number(p.examFee || 0), 0);
+      const recordedMedicationCosts = state.patients.reduce((a, p) => a + Number(p.medsCost || 0), 0);
+      const recordedSessionValues = state.sessions.reduce((a, s) => a + Number(s.price || 0), 0);
+      const recordedSubscriptionPayments = state.subs.reduce((a, s) => a + Number(s.paid || 0), 0);
+      document.getElementById("statTotalRevenue").textContent =
+        recordedExamFees + recordedMedicationCosts + recordedSessionValues + recordedSubscriptionPayments;
+    }
+
+    function renderAll() {
+      renderStats();
+      renderPatients();
+      renderBookings();
+      renderSessions();
+      renderSubs();
+      renderInventory();
+      if (typeof window.renderReports === "function") {
+        window.renderReports();
+      }
+    }
+
+    applyPermissions();
+  </script>
+</body>
+</html>

@@ -1,0 +1,100 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+test("the visible app and installed PWA metadata use the RAM Clinics brand", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const manifest = JSON.parse(readFileSync(new URL("../manifest.json", import.meta.url), "utf8"));
+  assert.match(html, /<title>RAM Clinics \| إدارة العيادات<\/title>/);
+  assert.match(html, /<h1>RAM Clinics<\/h1>/);
+  assert.match(html, /تسجيل الدخول إلى RAM Clinics/);
+  assert.match(html, /حساب المدير أو الموظف المفعّل/);
+  assert.doesNotMatch(html, /RAM Care|رام كير/);
+  assert.equal(manifest.name, "RAM Clinics | إدارة العيادات");
+  assert.equal(manifest.short_name, "RAM Clinics");
+});
+
+test("the embedded RAM Clinics browser module parses as JavaScript", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const match = html.match(/<script type="module">([\s\S]*?)<\/script>/);
+  assert.ok(match, "index.html must contain its main module script");
+
+  const directory = mkdtempSync(join(tmpdir(), "ram-care-module-check-"));
+  const scriptPath = join(directory, "index-module.mjs");
+  try {
+    writeFileSync(scriptPath, match[1], "utf8");
+    execFileSync(process.execPath, ["--check", scriptPath], { stdio: "pipe" });
+  } catch (error) {
+    const stderr = error?.stderr ? String(error.stderr) : String(error);
+    assert.fail("index.html module has a syntax error:\n" + stderr);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("staff role handling validates profiles and uses the separated data model", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const module = html.match(/<script type="module">([\s\S]*?)<\/script>/)?.[1] || "";
+  assert.match(module, /user\.uid === ADMIN_UID/);
+  assert.match(module, /getDoc\(doc\(db, "ram_care_users", user\.uid\)\)/);
+  assert.match(module, /validStaffProfile\(profile\)/);
+  assert.match(module, /user\.uid === ADMIN_UID/);
+  assert.match(module, /queueRestoreBlocked/);
+  assert.match(module, /serializePendingQueue\(activeUserUid, pendingOperations\)/);
+  assert.match(module, /getUserStorageKey\(activeUserUid, type\)/);
+  assert.match(module, /isValidQueueOperation\(op, activeUserUid\)/);
+  assert.match(module, /roleAllowsQueueOperation\(currentRole, op\.op, op\.type\)/);
+  assert.match(module, /currentRole === "doctor" && !editingId/);
+  assert.match(module, /Patient save rejected/);
+  assert.match(module, /Booking save rejected/);
+  assert.match(module, /ram_care_patient_contacts/);
+  assert.match(module, /ram_care_patient_medical/);
+  assert.match(module, /ram_care_patient_treatment/);
+  assert.match(module, /updatedBy:\s*activeUserUid/);
+  assert.match(module, /enqueueOperationsBatch\(queued\)/);
+  assert.match(module, /const mergedById = new Map\(state\[key\]/);
+  assert.match(module, /!pendingOperations\.length && !queueRestoreBlocked/);
+  assert.match(module, /ستُشفّر النسخة الاحتياطية بكلمة مرور/);
+});
+
+
+test("proposed clinical Firestore rules bind write audit fields to the authenticated staff UID", () => {
+  const rules = readFileSync(new URL("../firestore.roles-proposed.rules", import.meta.url), "utf8");
+  const medical = rules.match(/function validMedicalRecord\(\) \{([\s\S]*?)\n    \}/)?.[1] || "";
+  const treatment = rules.match(/function validTreatmentRecord\(\) \{([\s\S]*?)\n    \}/)?.[1] || "";
+  assert.match(medical, /request\.resource\.data\.updatedBy == request\.auth\.uid/);
+  assert.match(treatment, /request\.resource\.data\.updatedBy == request\.auth\.uid/);
+});
+
+
+test("staff browser sessions subscribe to their profile and clear records when access is revoked", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(html, /function startStaffProfileListener\(uid, role, generation\)/);
+  assert.match(html, /onSnapshot\(\s*doc\(db, "ram_care_users", uid\)/);
+  assert.match(html, /profile\.active !== true \|\| profile\.role !== role/);
+  assert.match(html, /error\?\.code === "permission-denied"/);
+  assert.match(html, /clearSensitiveLocalData\(uid, false\)/);
+  assert.match(html, /function startStaffReadinessListener\(uid, role, generation\)/);
+  assert.match(html, /staffRoleHasReadyCollections\(role, readiness\)/);
+  const rules = readFileSync(new URL("../firestore.roles-proposed.rules", import.meta.url), "utf8");
+  assert.match(rules, /staffCollectionApproved\("contacts"\)/);
+  assert.match(rules, /match \/ram_care_security_config\/\{documentId\}/);
+  assert.match(rules, /safeStaffReadiness\(resource\.data\)/);
+});
+
+
+test("booking time values stay canonical for queue validation while labels remain Arabic", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const options = [...html.matchAll(/<option value="((?:[01]\d|2[0-3]):[0-5]\d)">(\d{2}:\d{2} م)<\/option>/g)]
+    .map(match => [match[1], match[2]]);
+  assert.equal(options.length, 11);
+  assert.deepEqual(options.find(([, label]) => label === "07:00 م"), ["19:00", "07:00 م"]);
+
+  const module = html.match(/<script type="module">([\s\S]*?)<\/script>/)?.[1] || "";
+  assert.match(module, /function normalizeBookingTime\(value\)/);
+  assert.match(module, /normalizeBookingTime\(b\.time\) === normalizeBookingTime\(time\)/);
+  assert.match(module, /formatBookingTime\(b\.time\)/);
+});
