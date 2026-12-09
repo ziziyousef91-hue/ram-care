@@ -85,3 +85,14 @@ test("missing or inconsistent reconciliation counts fail closed", () => {
 test("invalid report input is rejected", () => {
   assert.throws(() => validateMigrationReadiness(null), /must be an object/);
 });
+
+test("missing report arrays and review counters fail closed", () => {
+  const report = cleanReport();
+  delete report.unknownFields;
+  delete report.receptionNotesForReviewCount;
+  const result = validateMigrationReadiness(report);
+  assert.equal(result.collections.contacts.ready, false);
+  assert.equal(result.productionReleaseReady, false);
+  assert.ok(result.collections.contacts.reasons.includes("missing-array:unknownFields"));
+  assert.ok(result.manualReviewReasons.includes("receptionNotes"));
+});
