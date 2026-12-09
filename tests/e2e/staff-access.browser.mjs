@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
+import { initializeApp as initializeAdminApp } from "firebase-admin/app";
+import { getAuth as getAdminAuth } from "firebase-admin/auth";
 import { encryptBackup } from "../../backup-crypto.js";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import { collection, doc, getDocFromServer, getDocs, setDoc, updateDoc } from "firebase/firestore";
@@ -238,18 +240,26 @@ async function run() {
     const backupAdminEmail = "backup-import-admin@example.test";
     const backupAdminPassword = "E2e-Import-Admin-Password-123!";
     const backupAdminUid = await createAuthUser(backupAdminEmail, backupAdminPassword);
+
+    // Exercise the actual trusted-claim path in the Auth Emulator. Never loosen
+    // Firestore rules to make a UID-only client look like an admin.
+    if (!process.env.FIREBASE_AUTH_EMULATOR_HOST) {
+      throw new Error("Auth emulator must be active before assigning synthetic admin claims.");
+    }
+    const authAdminApp = initializeAdminApp({ projectId: PROJECT_ID }, "ram-care-e2e-admin");
+    const authAdmin = getAdminAuth(authAdminApp);
+    await authAdmin.setCustomUserClaims(backupAdminUid, { admin: true });
+    const syntheticAdminRecord = await authAdmin.getUser(backupAdminUid);
+    assert.equal(syntheticAdminRecord.customClaims?.admin, true, "test admin must receive the trusted custom claim");
+
     const proposedRules = readFileSync(new URL("../../firestore.roles-proposed.rules", import.meta.url), "utf8");
     const adminClaimRule = 'request.auth.token.get("admin", false) == true';
     if (!proposedRules.includes(adminClaimRule)) {
-      throw new Error("Test-only admin UID rule injection point was not found.");
+      throw new Error("Trusted admin-claim condition was not found in proposed rules.");
     }
-    const emulatorRules = proposedRules.replace(
-      adminClaimRule,
-      'request.auth.uid == "' + backupAdminUid + '"'
-    );
     testEnv = await initializeTestEnvironment({
       projectId: PROJECT_ID,
-      firestore: { rules: emulatorRules },
+      firestore: { rules: proposedRules },
     });
     await testEnv.clearFirestore();
     await testEnv.withSecurityRulesDisabled(async (context) => {
