@@ -1,5 +1,4 @@
 {
-  "$schema": "https://developers.cloudflare.com/workers/wrangler/configuration/",
   "name": "ram-care",
   "compatibility_date": "2026-12-09",
   "assets": {
