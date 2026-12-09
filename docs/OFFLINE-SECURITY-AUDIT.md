@@ -27,12 +27,12 @@ This audit covers the review-branch `index.html` and `offline-queue-security.js`
 
 - `localStorage` is not encrypted. UID-scoped keys reduce accidental cross-account mixing but do not protect against device compromise, browser developer-tools access, or malicious same-origin script execution.
 - Migration/reconciliation against a separate test Firebase project is not complete.
-- Real-browser end-to-end checks for staff roles, offline edits, reconnect, cross-tab behavior, role revocation, and account switching remain release gates.
+- Isolated Chromium E2E now covers reception login, clinical-data concealment, offline contact creation/reconnect, offline booking deletion/reconnect, role revocation, readiness-gate withdrawal, cache clearing, and sign-out. Tampered-queue, import, cross-tab, account-switching, and broader role-specific journeys remain release gates.
 - Unknown historical fields are intentionally rejected and must be reviewed/mapped deliberately; do not strip them automatically.
 - Operational notes and finance remain admin-only/review-only. Nursing and intern access should not be broadened without explicit policy and tests.
 
 ## Release gate
 
-Do not merge this branch, enable staff access in production, publish proposed rules, or migrate live records until the migration rehearsal, reconciliation, real-browser tests, and encrypted-backup/rollback review pass.
+Do not merge this branch, enable staff access in production, publish proposed rules, or migrate live records until the synthetic test-project migration rehearsal, reconciliation, remaining browser journeys, and encrypted-backup/rollback review pass.
 
 The production app, live data, and published Firestore rules remain unchanged.
