@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RAM Clinics | إدارة العيادات</title>
+  <title>RAM CLINICS | إدارة العيادات</title>
   <meta name="theme-color" content="#0d9488" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
@@ -218,7 +218,7 @@
 
   <section id="ramLoginGate" role="dialog" aria-modal="true" aria-labelledby="ramLoginTitle">
     <div class="login-card">
-      <h2 id="ramLoginTitle">تسجيل الدخول إلى RAM Clinics</h2>
+      <h2 id="ramLoginTitle">تسجيل الدخول إلى RAM CLINICS</h2>
       <p>سجّلي الدخول بحساب المدير أو الموظف المفعّل للوصول إلى الأقسام المسموح بها.</p>
       <form id="ramLoginForm" autocomplete="on">
         <label for="ramLoginEmail">البريد الإلكتروني</label>
@@ -236,7 +236,7 @@
   <!-- القائمة الجانبية المنسدلة عند الضغط على الـ 3 شرط -->
   <aside id="sideDrawer" class="side-drawer" aria-label="قائمة الأقسام">
     <div class="drawer-header">
-      <strong>أقسام RAM Clinics</strong>
+      <strong>أقسام RAM CLINICS</strong>
       <button type="button" id="closeDrawerBtn" class="secondary sm">✕</button>
     </div>
     <button type="button" class="drawer-item active" data-tab="tabPatients">1. المرضى والكشوفات</button>
@@ -252,7 +252,7 @@
       <div class="brand-row">
         <button type="button" id="openDrawerBtn" class="hamburger-btn" aria-label="فتح القائمة">☰</button>
         <div class="brand">
-          <h1>RAM Clinics</h1>
+          <h1>RAM CLINICS</h1>
           <p id="currentSectionLabel">السكشن الحالي: 1. المرضى والكشوفات</p>
         </div>
       </div>
@@ -714,7 +714,7 @@
     </div>
 
     <div class="footer-note">
-      RAM Clinics — يعمل أونلاين وأوفلاين — <a href="./privacy.html">سياسة الخصوصية</a>
+      RAM CLINICS — يعمل أونلاين وأوفلاين — <a href="./privacy.html">سياسة الخصوصية</a>
     </div>
   </div>
 
@@ -1859,7 +1859,7 @@
         window.alert("قائمة تعديلات الأوفلاين غير سليمة أو غير مؤكدة الهوية؛ لن تتم مزامنتها، وستظل محفوظة للمراجعة بعد تسجيل الخروج.");
       }
       const uidToClear = activeUserUid || (auth.currentUser && auth.currentUser.uid === ADMIN_UID ? ADMIN_UID : null);
-      if (!window.confirm("تسجيل الخروج من RAM Clinics؟ سيتم مسح الكاش المرتبط بهذا الحساب، مع الاحتفاظ بأي قائمة أوفلاين غير معتمدة.")) return;
+      if (!window.confirm("تسجيل الخروج من RAM CLINICS؟ سيتم مسح الكاش المرتبط بهذا الحساب، مع الاحتفاظ بأي قائمة أوفلاين غير معتمدة.")) return;
 
       // Do not discard queued patient changes. Try to sync them before allowing logout.
       if (pendingOperations.length && !preserveQueueOnLogout) {
@@ -2163,7 +2163,7 @@
       container.innerHTML = list.map(p => {
         const patSessions = state.sessions.filter(s => s.patientName === p.name);
         const patSubs = state.subs.filter(s => s.patientName === p.name);
-        const msg = `مرحباً ${p.name}، كارت متابعة عيادة RAM Clinics (${p.branch}):\nالتخصص: ${p.type}\nالطبيب: ${p.doctor}\nالتشخيص: ${p.diagnosis || "-"}\nالبرنامج العلاجي: ${p.treatment || "-"}`;
+        const msg = `مرحباً ${p.name}، كارت متابعة عيادة RAM CLINICS (${p.branch}):\nالتخصص: ${p.type}\nالطبيب: ${p.doctor}\nالتشخيص: ${p.diagnosis || "-"}\nالبرنامج العلاجي: ${p.treatment || "-"}`;
 
         return `
           <article class="item-card">
@@ -2276,7 +2276,7 @@
         return;
       }
       container.innerHTML = state.bookings.map(b => {
-        const msg = `مرحباً ${b.name}، تذكير بموعدك في عيادة RAM Clinics (${b.branch}) يوم ${b.date} الساعة ${formatBookingTime(b.time)} (${b.visitType}). نرحب بكم دائماً.`;
+        const msg = `مرحباً ${b.name}، تذكير بموعدك في عيادة RAM CLINICS (${b.branch}) يوم ${b.date} الساعة ${formatBookingTime(b.time)} (${b.visitType}). نرحب بكم دائماً.`;
         return `
           <article class="item-card">
             <div class="card-top">
@@ -2695,7 +2695,7 @@
       if (!window.confirm("ستُشفّر النسخة الاحتياطية بكلمة مرور تختارينها. احتفظي بكلمة المرور منفصلة؛ لا يمكن استعادة الملف بدونها. متابعة؟")) return;
       try {
         const password = await requestBackupPassword({
-          title: "تشفير نسخة RAM Clinics",
+          title: "تشفير نسخة RAM CLINICS",
           confirmPassword: true,
           minimumLength: 12
         });
@@ -2728,7 +2728,7 @@
         const encryptedFile = isEncryptedBackup(fileContents);
         let parsed = fileContents;
         if (encryptedFile) {
-          const password = await requestBackupPassword({ title: "فك تشفير نسخة RAM Clinics الاحتياطية" });
+          const password = await requestBackupPassword({ title: "فك تشفير نسخة RAM CLINICS الاحتياطية" });
           if (!password) {
             alert("تم إلغاء استيراد النسخة الاحتياطية.");
             e.target.value = "";
