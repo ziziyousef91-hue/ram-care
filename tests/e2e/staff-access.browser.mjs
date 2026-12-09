@@ -128,6 +128,14 @@ async function run() {
         treatmentPlan: "E2E_PRIVATE_TREATMENT_PLAN",
         medicationPlan: "E2E_PRIVATE_MEDICATION_PLAN",
       });
+      // The synthetic fixture is clean and reviewed for this isolated E2E run.
+      // Production must not set this marker until a real migration audit is approved.
+      await setDoc(doc(firestore, "ram_care_security_config", "staffCollectionsV1"), {
+        contactsReady: true,
+        bookingsReady: true,
+        medicalReady: true,
+        treatmentReady: true,
+      });
     });
 
     server = startTestServer(buildEmulatorHtml());
