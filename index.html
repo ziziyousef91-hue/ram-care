@@ -800,7 +800,7 @@
   </script>
 
   <script type="module">
-    import { getUserStorageKey, createQueueOperation, isValidQueueOperation, parsePendingQueue, serializePendingQueue } from "./offline-queue-security.js";
+    import { getUserStorageKey, createQueueOperation, isValidQueueOperation, parsePendingQueue, serializePendingQueue, prepareBackupImport } from "./offline-queue-security.js";
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import {
       getFirestore, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot
@@ -2392,28 +2392,12 @@
         }
 
         const parsed = JSON.parse(await file.text());
-        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-          throw new Error("Backup root must be an object.");
-        }
-
+        // Strict preflight rejects unknown collections and malformed payloads before
+        // the queue, visible state, or account-scoped caches can be changed.
+        const prepared = prepareBackupImport(parsed, activeUserUid);
         const keys = ["patients", "bookings", "sessions", "subs", "inventory"];
-        const imported = {};
-        const queued = [];
-        for (const key of keys) {
-          if (parsed[key] === undefined) continue;
-          if (!Array.isArray(parsed[key])) throw new Error("Backup collection is not an array: " + key);
-          const seenIds = new Set();
-          imported[key] = parsed[key].map(item => {
-            if (!item || typeof item !== "object" || Array.isArray(item) ||
-                typeof item.id !== "string" || !item.id.trim()) {
-              throw new Error("Backup contains an invalid record in " + key);
-            }
-            if (seenIds.has(item.id)) throw new Error("Backup contains duplicate IDs in " + key);
-            seenIds.add(item.id);
-            queued.push({ op: "upsert", type: key, id: item.id, item });
-            return { ...item };
-          });
-        }
+        const imported = prepared.imported;
+        const queued = prepared.operations.map(({ op, type, id, item }) => ({ op, type, id, item }));
 
         // Persist the complete queue before changing visible state or caches.
         enqueueOperationsBatch(queued);
