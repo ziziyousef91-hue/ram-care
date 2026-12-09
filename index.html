@@ -821,6 +821,18 @@
       measurementId: "G-ZZL5LKJS93"
     };
 
+    // Safety boundary: branch previews and alternate hosts must never connect to production Firebase.
+    // Only the explicitly approved production hostname may initialize the live project.
+    const approvedProductionHosts = new Set(["ram-clinics-ui.pages.dev"]);
+    if (!approvedProductionHosts.has(location.hostname)) {
+      const notice = "نسخة معاينة غير متصلة ببيانات العيادة الحقيقية. لا تستخدمي بيانات دخول حقيقية هنا.";
+      const message = document.getElementById("ramLoginMessage");
+      if (message) message.textContent = notice;
+      const submit = document.getElementById("ramLoginSubmit");
+      if (submit) submit.disabled = true;
+      throw new Error("Blocked Firebase production initialization on unapproved hostname: " + location.hostname);
+    }
+
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
     const auth = getAuth(app);
