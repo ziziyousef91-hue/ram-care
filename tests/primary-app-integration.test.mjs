@@ -78,7 +78,7 @@ test("root and public deployment entry points keep security guards and all local
     for (const moduleName of ["patient-data-model.js", "patient-payment-browser.js", "patient-payment-ledger.js"]) {
       assert.ok(serviceWorker.includes('"./' + moduleName + '"'), prefix + "sw.js must precache " + moduleName);
     }
-    assert.match(manifest, /RAM Clinics/);
+    assert.match(manifest, /RAM CLINICS/);
     assert.match(icon, /RAM Clinics/);
   }
 
