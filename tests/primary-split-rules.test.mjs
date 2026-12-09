@@ -32,7 +32,7 @@ test("primary split-model rules: admin-only patient admin and finance data", asy
     });
   });
 
-  const adminDb = env.authenticatedContext(ADMIN_UID).firestore();
+  const adminDb = env.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
   const receptionDb = env.authenticatedContext("reception-1").firestore();
   const doctorDb = env.authenticatedContext("doctor-1").firestore();
 
