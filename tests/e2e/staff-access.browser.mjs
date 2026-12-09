@@ -676,7 +676,26 @@ async function run() {
     await context.setOffline(false);
     await page.waitForFunction(() => navigator.onLine, undefined, { timeout: 10000 });
     await page.evaluate(() => window.dispatchEvent(new Event("online")));
-    await waitForDocumentState(testEnv, "ram_care_bookings", createdBooking.id, false);
+    try {
+      await waitForDocumentState(testEnv, "ram_care_bookings", createdBooking.id, false);
+    } catch (error) {
+      const syncDiagnostics = await page.evaluate(staffUid => {
+        const queueKey = "ram_care_v3_" + encodeURIComponent(staffUid) + "_pending_operations";
+        const queueRaw = localStorage.getItem(queueKey);
+        return {
+          status: document.querySelector("#syncStatus")?.textContent || "",
+          online: navigator.onLine,
+          queue: queueRaw ? JSON.parse(queueRaw) : null,
+          bookingStillRendered: document.querySelector("#bookingsList")?.innerText.includes("E2E Offline Delete Booking") || false,
+        };
+      }, uid);
+      const serverState = await fetchEmulatorDocument("ram_care_bookings", createdBooking.id);
+      throw new Error("Offline booking delete did not sync. diagnostics=" + JSON.stringify(syncDiagnostics)
+        + " serverState=" + JSON.stringify(serverState)
+        + " browserConsole=" + JSON.stringify(browserConsole)
+        + " pageErrors=" + JSON.stringify(pageErrors)
+        + " cause=" + error.message);
+    }
     await waitForEmptyPendingQueue(page, uid);
 
     await testEnv.withSecurityRulesDisabled(async (contextWithoutRules) => {
