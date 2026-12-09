@@ -161,6 +161,16 @@ test("synthetic split payloads reconcile in the Firestore emulator and retain ro
     await seedSplit("ram_care_patient_finance", split.finance);
     await seedSplit("ram_care_patient_reception_notes", split.receptionNotesForReview);
 
+    // Legacy combined records stay synthetic and admin-only until migration is approved.
+    await setDoc(doc(db, "ram_care_patients", "synthetic-legacy-combined"), {
+      name: "Synthetic legacy patient",
+      phone: "01000000999",
+      history: "Synthetic legacy clinical history",
+      diagnosis: "Synthetic legacy diagnosis",
+      examFee: 200,
+      medsCost: 25,
+    });
+
     await setDoc(doc(db, "ram_care_security_config", "staffCollectionsV1"), {
       contactsReady: true,
       bookingsReady: true,
@@ -221,6 +231,14 @@ test("synthetic split payloads reconcile in the Firestore emulator and retain ro
     await assertFails(getDocs(collection(db, "ram_care_patient_medical")));
     await assertFails(getDocs(collection(db, "ram_care_patient_treatment")));
   }
+
+  // Legacy combined patient documents must remain admin-only for direct reads and collection queries.
+  for (const db of [receptionDb, doctorDb, nursingDb, internDb, inactiveReceptionDb, malformedProfileDb, wrongRoleDb]) {
+    await assertFails(getDoc(doc(db, "ram_care_patients", "synthetic-legacy-combined")));
+    await assertFails(getDocs(collection(db, "ram_care_patients")));
+  }
+  await assertSucceeds(getDoc(doc(adminDb, "ram_care_patients", "synthetic-legacy-combined")));
+  await assertSucceeds(getDocs(collection(adminDb, "ram_care_patients")));
 
   // The finance output is intentionally admin-only under the conservative fallback rule.
   await assertSucceeds(getDoc(doc(adminDb, "ram_care_patient_finance", "synthetic-patient-a")));
