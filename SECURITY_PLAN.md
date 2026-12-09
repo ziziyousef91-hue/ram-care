@@ -1,40 +1,37 @@
-# RAM Care security review — staged plan
+# RAM Clinics — security review and rollout plan
 
-This is a review-only branch. Nothing here has been merged or deployed to GitHub Pages or Firebase. The live app and published Firestore rules remain unchanged.
+This is a review-only branch. Nothing in this PR has been merged or deployed to GitHub Pages or Firebase. The production application and published Firestore rules remain unchanged. The product display name is **RAM Clinics**; repository, cache prefix, Firebase project, and legacy collection identifiers keep their existing technical names for compatibility.
 
 ## Current security boundary
 
-- Login still accepts only the configured admin UID.
-- The role selector and `applyPermissions()` change the interface only; they do not authorize access.
-- Patient contact, medical, workflow, and financial details remain combined in the legacy `ram_care_patients` document.
-- `firestore.rules` remains the admin-only baseline; `firestore.roles-proposed.rules` is a test proposal and has not been published.
-- The review branch contains UID-bound offline queues, per-UID record caches, per-collection payload allowlists, validated batch import, export warnings, a safer local migration preview, and automated tests. This does not yet constitute a fully role-aware production app.
+- Production on `main` remains on the admin-only Firestore rules baseline.
+- This review branch validates staff sign-in against a server-managed `ram_care_users/{uid}` profile with an allowlisted role and `active: true`; the client cannot grant itself a role.
+- Review-branch staff routes use separate contact, booking, medical, and treatment collections instead of the combined legacy patient collection.
+- The admin workflow still uses legacy combined patient records. Those records must remain inaccessible to staff.
+- Proposed role-aware rules are test-only and have not been published. No live records have been migrated or deployed.
 
 ## Completed on the review branch
 
 1. Preserved an admin-only Firestore rules baseline.
-2. Added proposed role-aware rules with strict employee-profile schemas, active-profile checks, collection field/type/length allowlists, and denied staff reads of combined or contaminated legacy documents. Free-text reception notes remain admin-only pending content review.
-3. Added emulator tests for admin/reception/doctor/nursing/intern boundaries, inactive and contaminated profiles, forged client roles, malformed/nested data, collection-query behavior, and deletion guards.
-4. Added a local-only patient/booking backup splitter and synthetic fixture tests; it has no Firebase connection or database write path, excludes `id` from document bodies, and blocks malformed/duplicate bookings.
-5. Added versioned, UID-bound offline queue envelopes and account-scoped caches. Queue restore/replay validates owner and schema; suspicious queues are retained and fail closed.
-6. Added field/type/range allowlists for the current patient, booking, session, subscription, and inventory payloads, including valid document IDs, dates/times, share calculations, subscription balances, and nested slots.
-7. Added JSON import preflight and atomic queue-batch persistence. Import merges by record ID and does not silently remove records missing from the backup.
-8. Added warnings before CSV/JSON export, precached the queue helper for offline startup, and protected local migration-preview outputs against accidental overwrite where file permissions are supported.
-9. Added unit tests for payload schemas/current record shapes, queue ownership and tampering, migration-preview safeguards, browser-module syntax/security gates, and proposed Firestore rules.
+2. Added proposed role rules with strict employee-profile schemas, active-profile checks, record field/type/length validation, and denial of staff reads from malformed or combined legacy records.
+3. Added Firestore emulator tests for role boundaries, inactive/contaminated profiles, client-forged roles, malformed/nested records, queries, and deletion guards.
+4. Added a local-only patient and booking backup splitter. It has no Firebase connection or database write path; it strips document IDs from payloads, blocks duplicate/invalid IDs and malformed bookings, and reports repeated phone candidates for manual review.
+5. Hardened UID-bound offline queue envelopes, scoped record caches, payload allowlists, date/time and calculated-amount checks, queue revalidation before replay, and import batch validation.
+6. Added review-branch staff profile handling and separate read/write paths while keeping production unchanged.
+7. Added warnings before sensitive exports, safer queue handling on logout, PWA cache versioning, automated tests, and the **RAM Clinics** display-name update.
+8. Updated the app title/header, PWA manifest, privacy page, README, and security documentation to use the new product name.
 
-## Remaining work before any staff rollout
+## Remaining work before any production rollout
 
-1. **Reconcile historical records:** review synthetic representative backups and decide explicit mappings for records/fields outside the strict schemas. Do not drop unknown fields from real data automatically.
-2. **Separate the data model:** implement UI and Firestore listeners/writes for contact/booking, medical, treatment, reviewed operational notes, and finance collections. Staff must never read the combined legacy patient collection.
-3. **Profile and role flow:** only after the data model is separated, load authorized roles from server-managed profiles and fail closed if a profile is missing, inactive, malformed, or unreadable.
-4. **Browser integration tests:** prove role-specific sign-in, reads/writes, offline edits, reconnect, delete, conflict/replay, logout/account switch, foreign/tampered queue, invalid import, duplicate IDs, inactive/revoked staff, and cross-tab behavior.
-5. **Test-project migration rehearsal:** use synthetic data in a separate Firebase test project; reconcile IDs/counts, duplicates, malformed fields, and manual-review records.
-6. **Backup and release planning:** create an independent encrypted backup and reviewed rollout/rollback steps. Obtain explicit approval before any production rules or live-data changes.
+1. **Rehearse migration on a separate Firebase test project.** Use synthetic test data, compare IDs/counts/field sets, and manually review duplicates, malformed records, unknown legacy fields, and free-text notes.
+2. **Resolve un-migrated domains.** Operational notes and finance remain admin-only/review-only. Nursing and intern permissions require explicit policy review rather than inferred access.
+3. **Run browser end-to-end tests.** Verify staff login/profile revocation, role-specific reads and writes, offline edits, reconnect, deletion, tampered queues, imports, cross-tab behavior, account switching, and logout/cache clearing.
+4. **Review backups and rollout/rollback.** Create an independent encrypted backup and documented rollback procedure. Obtain explicit approval before any production rules, migration, or deployment changes.
 
 ## Verification
 
-Use the GitHub Actions run for the exact latest branch head to verify checks; earlier successful commits do not automatically validate later changes. Passing automated rules/unit/syntax tests will still not replace the required real-browser offline and cross-tab tests.
+Commit `2340e65650c0669d47d5b5ff7a479c56b50e149e` passed the previous automated workflow with **30/30 tests** before the branding changes. The workflow must pass again for the new branding commit. Automated checks do not replace real-browser end-to-end testing.
 
 ## Safety rule
 
-Do not merge, deploy, publish proposed rules, or migrate production data until the remaining items above pass review. Keep this pull request in draft state until the review and release gates are complete.
+Do not merge, deploy, publish proposed rules, enable production staff access, or migrate production data until the remaining items above pass review. Keep the PR in draft state until then.
