@@ -19,8 +19,9 @@ This is a review-only branch. Nothing in this PR has been merged or deployed to 
 5. Hardened UID-bound offline queue envelopes, scoped record caches, payload allowlists, date/time and calculated-amount checks, queue revalidation before replay, and import batch validation.
 6. Added review-branch staff profile handling and separate read/write paths while keeping production unchanged.
 7. Required doctor writes to clinical and treatment records to identify the authenticated writer in `updatedBy`; tests reject omitted or spoofed audit identities.
-8. Added warnings before sensitive exports, safer queue handling on logout, PWA cache versioning, automated tests, and the **RAM Clinics** display-name update.
-9. Updated the app title/header, PWA manifest, privacy page, README, and security documentation to use the new product name.
+8. Added a live listener for each staff member's own authorization profile. If the profile is deleted, deactivated, malformed, or changed to another role—or the profile read is denied—the app clears visible/cached records and signs the user out while preserving their pending offline queue for recovery.
+9. Added warnings before sensitive exports, safer queue handling on logout, PWA cache versioning, automated tests, and the **RAM Clinics** display-name update.
+10. Updated the app title/header, PWA manifest, privacy page, README, and security documentation to use the new product name.
 
 ## Remaining work before any production rollout
 
@@ -31,7 +32,7 @@ This is a review-only branch. Nothing in this PR has been merged or deployed to 
 
 ## Verification
 
-Commit `caccd643df701b4f84ee286ba567f15f3e1ca053` passed GitHub Actions run [48193202160](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48193202160) with **31/31 tests passing** after adding audit-actor enforcement to the proposed rules. Regression coverage was then extended to assert the browser save path and both clinical rule guards; the resulting branch head must pass CI again. Automated checks do not replace real-browser end-to-end testing.
+Commit `b17a2f4edbb792c2957cf7e9203945ad7342ae44` passed GitHub Actions runs [48193555066](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48193555066) and [48193559523](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48193559523), with **32/32 tests passing** at that stage. Additional tests were then added for active staff profile revocation and cache clearing; the current branch head must pass CI again. Automated checks do not replace real-browser end-to-end testing.
 
 ## Safety rule
 
