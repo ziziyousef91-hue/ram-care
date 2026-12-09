@@ -74,20 +74,14 @@ test("local Cloudflare static preview is UI-only and cannot reach clinic Firebas
 
     for (const section of expectedSections) {
       await page.locator("#openDrawerBtn").click();
-      await page.locator(`.drawer-item[data-tab="${section.id}"]`).click();
+      await page.locator('.drawer-item[data-tab="' + section.id + '"]').click();
 
-      assert.match(
-        await page.locator("#currentSectionLabel").innerText(),
-        new RegExp(section.label.replace(/[.*+?^${}()|[\]\\]/g, "\\    assert.notEqual(nextTheme, originalTheme, "the preview should still allow harmless theme switching");
+      const selectedLabel = await page.locator("#currentSectionLabel").innerText();
+      assert.ok(selectedLabel.includes(section.label), "navigation must update selected label: " + section.label);
+      assert.equal(await page.locator("#" + section.id).isVisible(), true, "section must be visible: " + section.id);
+      assert.equal(await page.locator("#" + section.id + " h2").first().isVisible(), true, "section heading must be visible: " + section.id);
 
-    assert.deepEqual(firebaseDataRequests, [], "preview UI interaction must not access Firebase data");
-")),
-        "navigation must update the selected section label: " + section.label
-      );
-      assert.equal(await page.locator(`#${section.id}`).isVisible(), true, "section must be visible: " + section.id);
-      assert.equal(await page.locator(`#${section.id} h2`).first().isVisible(), true, "section heading must be visible: " + section.id);
-
-      const enabledControlsInSection = await page.locator(`#${section.id} input, #${section.id} select, #${section.id} textarea`).evaluateAll(nodes =>
+      const enabledControlsInSection = await page.locator("#" + section.id + " input, #" + section.id + " select, #" + section.id + " textarea").evaluateAll(nodes =>
         nodes.filter(node => !node.disabled).map(node => node.id || node.name || node.tagName)
       );
       assert.deepEqual(enabledControlsInSection, [], "section inputs must remain disabled: " + section.id);
@@ -98,16 +92,17 @@ test("local Cloudflare static preview is UI-only and cannot reach clinic Firebas
           .filter(node => !allowedIds.has(node.id) && !node.classList.contains("drawer-item"))
           .map(node => node.id || node.textContent.trim());
       });
-      assert.deepEqual(unsafeEnabledButtons, [], "save/delete/data-action buttons must remain disabled in section: " + section.id);
+      assert.deepEqual(unsafeEnabledButtons, [], "save/delete/data-action buttons must remain disabled: " + section.id);
 
       assert.match(
         await page.locator("#syncStatus").innerText(),
         /معاينة شكلية فقط — لا اتصال ببيانات العيادة/,
-        "preview status must remain visible in section: " + section.id
+        "preview status must remain visible: " + section.id
       );
     }
 
     assert.deepEqual(firebaseDataRequests, [], "preview navigation must not access Firebase data");
+
     assert.deepEqual(productionConfigRequests, [], "preview UI interaction must not contact production");
     await context.close();
   } finally {
