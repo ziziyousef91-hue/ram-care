@@ -592,7 +592,11 @@ async function run() {
     await secondPage.locator("#ramLoginPassword").fill(secondPassword);
     await secondPage.locator("#ramLoginSubmit").click();
     await secondPage.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
-    await page.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
+    // A different tab must not silently inherit the newly signed-in identity after
+    // the previous UID was explicitly signed out; it stays gated until its own login.
+    await page.locator("#ramLoginGate").waitFor({ state: "visible", timeout: 15000 });
+    assert.ok(!(await page.locator("body").innerText()).includes("E2E Reception Patient"),
+      "the former tab must remain gated and must not render the previous account's records");
     await secondPage.waitForFunction(
       () => document.querySelector("#patientsList")?.textContent?.includes("E2E Second Account Patient"),
       undefined,
