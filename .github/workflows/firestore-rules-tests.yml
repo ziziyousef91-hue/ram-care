@@ -19,7 +19,7 @@ concurrency:
 jobs:
   test-firestore-rules:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -34,3 +34,9 @@ jobs:
 
       - name: Run Firestore rules tests in the local emulator
         run: npm run test:rules
+
+      - name: Install Chromium for isolated browser tests
+        run: npx playwright install --with-deps chromium
+
+      - name: Run staff browser end-to-end checks against local emulators
+        run: npm run test:e2e
