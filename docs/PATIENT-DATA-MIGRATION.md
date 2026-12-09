@@ -72,6 +72,8 @@ Commit `caa138672a2f2f7ef73f837626418c80e5447ff9` adds coverage that the legacy 
 
 ## Rules Playground observations — 2026-12-09
 
+- The user additionally reported that a simulated authenticated `get` operation on `ram_care_security_probe/test-only` returned `DENIED`. This is also only a Rules Playground simulation; it is consistent with the reported deny-all rules and is not evidence of a live authenticated Firestore request.
+
 - In the Firebase Console Rules Playground for the separate `ram-care-security-test` project, the user reported a simulated unauthenticated document-read operation returning `DENIED`.
 - The user then reported a simulated unauthenticated `create` operation on the same probe path returning `DENIED`.
 - These are user-reported Rules Playground simulation results only. They are not live Firestore requests, do not verify the deployed rules independently, and do not count as the separate test-project synthetic-data migration/rehearsal.
