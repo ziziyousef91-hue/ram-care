@@ -28,7 +28,7 @@ test("primary split-model rules: admin-only patient admin and finance data", asy
       address: "Test address", age: "32", branch: "الفرع الرئيسي", stage: "موجّه للطبيب للكشف"
     });
     await setDoc(doc(db, "ram_care_patient_finance", "pat-test"), {
-      examFee: 100, medsCost: 25, balance: 125
+      examFee: 100, medsCost: 25, payments: [{ amount: 25, date: "2026-12-09", method: "cash" }], balance: 100
     });
   });
 
@@ -48,7 +48,7 @@ test("primary split-model rules: admin-only patient admin and finance data", asy
     address: "عنوان", age: 40, branch: "الفرع الرئيسي", stage: "موجّه للطبيب للكشف"
   }));
   await assertSucceeds(setDoc(doc(adminDb, "ram_care_patient_finance", "pat-new"), {
-    examFee: 150, medsCost: 30, balance: 180
+    examFee: 150, medsCost: 30, payments: [{ amount: 30, date: "2026-12-09", method: "cash" }], balance: 150
   }));
 
   await assertFails(setDoc(doc(adminDb, "ram_care_patient_admin", "pat-invalid"), {
