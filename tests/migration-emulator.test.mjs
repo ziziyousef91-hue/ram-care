@@ -304,4 +304,42 @@ test("synthetic split payloads reconcile in the Firestore emulator and retain ro
     treatmentReady: true,
   }));
   await assertSucceeds(getDoc(doc(receptionDb, "ram_care_patient_contacts", "synthetic-patient-a")));
+
+  // Booking writes are reception-only for staff and reject clinical-field smuggling.
+  await assertSucceeds(setDoc(doc(receptionDb, "ram_care_bookings", "synthetic-reception-booking-create"), {
+    name: "Synthetic Reception Booking",
+    phone: "01000000115",
+    branch: "Synthetic branch",
+    visitType: "exam",
+    date: "2099-02-01",
+    time: "10:00",
+    status: "pending",
+  }));
+  await assertFails(setDoc(doc(receptionDb, "ram_care_bookings", "synthetic-booking-clinical-leak"), {
+    name: "Synthetic Booking Leak",
+    phone: "01000000116",
+    branch: "Synthetic branch",
+    visitType: "exam",
+    date: "2099-02-01",
+    time: "10:30",
+    status: "pending",
+    diagnosis: "must be rejected",
+  }));
+  await assertFails(setDoc(doc(doctorDb, "ram_care_bookings", "synthetic-doctor-booking-write"), {
+    name: "Synthetic Doctor Booking",
+    phone: "01000000117",
+    branch: "Synthetic branch",
+    visitType: "exam",
+    date: "2099-02-01",
+    time: "11:00",
+    status: "pending",
+  }));
+
+  // Only admin may alter the readiness marker; staff cannot reopen a closed gate.
+  await assertFails(setDoc(doc(receptionDb, "ram_care_security_config", "staffCollectionsV1"), {
+    contactsReady: true,
+    bookingsReady: true,
+    medicalReady: true,
+    treatmentReady: true,
+  }));
 });
