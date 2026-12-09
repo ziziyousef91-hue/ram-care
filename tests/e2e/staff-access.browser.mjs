@@ -263,7 +263,27 @@ async function run() {
       "offline contact must be preserved in the account-scoped cache");
 
     await context.setOffline(false);
-    const syncedContact = await waitForRecordState(testEnv, "ram_care_patient_contacts", offlineContactName, true);
+    // Explicitly trigger the same app-level online hook after Chromium reports online.
+    await page.waitForFunction(() => navigator.onLine, undefined, { timeout: 10000 });
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    let syncedContact;
+    try {
+      syncedContact = await waitForRecordState(testEnv, "ram_care_patient_contacts", offlineContactName, true);
+    } catch (error) {
+      const diagnostics = await page.evaluate(staffUid => {
+        const key = "ram_care_v3_" + encodeURIComponent(staffUid) + "_pending_operations";
+        const raw = localStorage.getItem(key);
+        return {
+          online: navigator.onLine,
+          status: document.querySelector("#syncStatus")?.textContent || "",
+          queue: raw ? JSON.parse(raw) : null,
+          contactCache: JSON.parse(localStorage.getItem("ram_care_v3_" + encodeURIComponent(staffUid) + "_contacts") || "[]"),
+        };
+      }, uid);
+      throw new Error("Offline contact failed to sync after reconnect. Diagnostics="
+        + JSON.stringify(diagnostics) + " browserConsole=" + JSON.stringify(browserConsole)
+        + " cause=" + error.message);
+    }
     assert.ok(syncedContact?.id, "offline-created contact must reach the Firestore emulator after reconnect");
     await waitForEmptyPendingQueue(page, uid);
     await page.waitForFunction(
