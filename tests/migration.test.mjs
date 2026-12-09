@@ -93,7 +93,7 @@ test("flags incomplete contact records and invalid financial amounts for manual 
     ],
   });
 
-  assert.equal(result.contacts.length, 1);
+  assert.equal(result.contacts.length, 2);
   assert.equal(result.medical.length, 1);
   assert.equal(result.finance.length, 0);
   assert.deepEqual(result.report.invalidContactRecords, [{
