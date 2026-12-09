@@ -1,0 +1,57 @@
+# RAM Clinics — patient and booking data migration plan
+
+## Status and safety boundary
+
+This is a migration design and test checklist only. It does not connect to Firebase, read live patient records, migrate anything, publish rules, or deploy the app. The proposed role-aware rules remain in `firestore.roles-proposed.rules`. The review branch adds a new admin-only baseline at `firestore.rules`; `main` did not previously contain that file, and it has not been published to Firebase. The product display name is **RAM Clinics**. Firebase collection and repository identifiers retain their legacy technical names for compatibility.
+
+## Why the split is required
+
+The current admin workflow stores contact details, clinical history, workflow details and financial values together in `ram_care_patients`. Firestore rules authorize documents, not hidden form fields, so staff must never receive access to that combined legacy collection.
+
+## Target collections and minimum fields
+
+| Collection | Minimum permitted fields | Intended access in the proposal |
+| --- | --- | --- |
+| `ram_care_patient_contacts` | `name`, `phone` only | Admin manages; reception creates/updates; approved staff can read |
+| `ram_care_bookings` | `name`, `phone`, `branch`, `visitType`, `date`, `time`, `status`, `arrived`, `updatedAt`; document ID stays outside the body | Admin/reception manage; doctor/nursing read |
+| `ram_care_patient_medical` | `history`, `diagnosis`, `clinicalNotes`, update metadata | Admin/doctor only |
+| `ram_care_patient_treatment` | `medicationPlan`, `treatmentPlan`, `sessionsPlan`, update metadata | Admin/doctor manage; doctor/nursing read |
+| `ram_care_patient_reception_notes` | Reviewed operational-only notes | Admin-only until content review and explicit policy |
+| `ram_care_patient_finance` (future) | Exam/medication fees and billing fields | Admin-only until finance permissions are designed and tested |
+| `ram_care_users` | Admin-managed `role` and `active` | Admin manages; staff may read only their own valid profile |
+
+Unmapped fields such as address, age, job, specialty/type, assigned doctor, stage, exam fee and medication cost remain admin-only until an approved destination and role policy exist. Do not copy these fields into reception-readable contact records.
+
+## Proposed mappings
+
+- Preserve the source record ID as the document ID in each split collection, not as a field in the document body.
+- `name` and `phone` → `ram_care_patient_contacts/{patientId}`.
+- `history`, `diagnosis` → `ram_care_patient_medical/{patientId}`.
+- `treatment`, `sessionsPlan` → `ram_care_patient_treatment/{patientId}`, after validating the legacy fields.
+- `receptionNotes` → admin-only manual-review output. Free text can contain clinical or other sensitive information.
+- Financial amounts and session/subscription payment totals remain admin-only.
+- Existing patient fields such as `branch`, `type`, `doctor`, and `stage` do not automatically establish appointments. Review them manually before mapping into bookings.
+- Booking records are included in the local preview only when IDs, dates, times and allowlisted fields validate. Invalid or duplicate bookings are blocked for manual review.
+
+## Migration safety checklist (not yet executed)
+
+1. Create an independent encrypted backup outside GitHub. Never commit real patient data, exports, or credentials.
+2. Run the local splitter against a synthetic backup first; it produces local preview files only and does not write to Firebase.
+3. Choose a new dedicated output directory. Existing directories are not overwritten; output permissions are restricted where supported.
+4. Review duplicate patient/booking IDs, invalid IDs, unknown fields, missing contacts, invalid amounts, malformed bookings, repeated phone candidates, free-text notes, and all manual-review outputs. Repeated phones are never merged automatically.
+5. In a separate Firebase test project, migrate only synthetic records and reconcile IDs/counts/field sets for every target collection.
+6. Verify direct document reads and collection queries using active, inactive, malformed and wrong-role accounts. Legacy combined records must remain admin-only.
+7. Run role-specific real-browser tests. The extended isolated Chromium suite passed on head `0edb239ffa5af3b8c2c688d96b1809fe75d14008` in runs [48249275226](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48249275226) and [48249282963](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48249282963). Coverage includes doctor clinical access, nursing treatment-only access, intern denial pending policy review, hostile document-ID HTML-injection checks, reception offline create/reconnect and booking delete/reconnect, profile/readiness revocation, cache clearing/sign-out, cross-tab sign-out, account-switch queue isolation, tampered-queue rejection, and valid/invalid synthetic backup import/sync.
+8. Obtain an approved migration and rollback plan before any production migration or rules deployment.
+
+## Latest verification update — 2026-12-09
+
+The latest tested code head `d51a83fa105d0dc56b0403f5888d9b8fb13274fd` passed both GitHub Actions push run [48268062538](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48268062538) and pull-request run [48268072476](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48268072476). Both completed successfully, including the Firestore emulator/Node test step and the full Chromium staff browser end-to-end suite.
+
+The added `tests/migration-emulator.test.mjs` runs a synthetic legacy backup through the local splitter; reconciles input/accepted counts, IDs and field allowlists; seeds only synthetic split payloads into a dedicated local Firestore Emulator test project; and verifies reception, doctor, nursing and intern access boundaries against the proposed rules. This is local-emulator verification and does not replace the separate `ram-care-security-test` Firebase project rehearsal.
+
+## Outstanding blockers
+
+- The review branch's doctor, nursing and intern UI journeys plus role rules have passed local-emulator and Chromium checks. They have not yet been validated against a migrated synthetic dataset in the separate `ram-care-security-test` Firebase project; this remains a release blocker.
+- The admin workflow still uses combined legacy patient records.
+- Operational notes and finance have no staff-enabled path. Do not broaden roles or publish proposed rules before those decisions, tests and migration rehearsal are complete.

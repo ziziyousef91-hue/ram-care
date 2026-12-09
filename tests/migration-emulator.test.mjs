@@ -1,0 +1,192 @@
+import test, { before, after, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  initializeTestEnvironment,
+  assertFails,
+  assertSucceeds,
+} from "@firebase/rules-unit-testing";
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  setDoc,
+} from "firebase/firestore";
+import { splitPatientBackup } from "../scripts/split-patient-backup.mjs";
+
+const PROJECT_ID = "demo-ram-care-migration-e2e";
+const ADMIN_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1";
+const STAFF = {
+  reception: "migration-reception-synthetic",
+  doctor: "migration-doctor-synthetic",
+  nursing: "migration-nursing-synthetic",
+  intern: "migration-intern-synthetic",
+};
+
+let testEnv;
+
+before(async () => {
+  testEnv = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: {
+      rules: readFileSync("firestore.roles-proposed.rules", "utf8"),
+    },
+  });
+});
+
+after(async () => {
+  await testEnv?.cleanup();
+});
+
+beforeEach(async () => {
+  await testEnv.clearFirestore();
+});
+
+test("synthetic split payloads reconcile in the Firestore emulator and retain role boundaries", async () => {
+  const sourceBackup = {
+    patients: [
+      {
+        id: "synthetic-patient-a",
+        name: "Synthetic Patient A",
+        phone: "01000000901",
+        address: "Synthetic-only address",
+        age: 41,
+        branch: "Synthetic branch",
+        type: "Synthetic specialty",
+        doctor: "Synthetic doctor",
+        stage: "Synthetic stage",
+        history: "Synthetic history",
+        diagnosis: "Synthetic diagnosis",
+        treatment: "Synthetic treatment plan",
+        sessionsPlan: "Two synthetic sessions",
+        examFee: 200,
+        medsCost: 25,
+        receptionNotes: "Synthetic note requiring review",
+        updatedAt: "2099-01-01T00:00:00.000Z",
+      },
+      { id: "synthetic-duplicate", name: "Synthetic duplicate A", phone: "01000000902" },
+      { id: "synthetic-duplicate", name: "Synthetic duplicate B", phone: "01000000903" },
+      {
+        id: "synthetic-unknown",
+        name: "Synthetic unknown field",
+        phone: "01000000904",
+        unexpectedClinicalField: "must be blocked",
+      },
+      { id: "synthetic/invalid", name: "Synthetic invalid ID", phone: "01000000905" },
+    ],
+    bookings: [
+      {
+        id: "synthetic-booking-a",
+        name: "Synthetic Patient A",
+        phone: "01000000901",
+        branch: "Synthetic branch",
+        visitType: "exam",
+        date: "2099-01-02",
+        time: "07:30 م",
+        status: "مؤكد",
+        arrived: false,
+        updatedAt: "2098-12-01T10:00:00.000Z",
+      },
+      {
+        id: "synthetic-booking-leak",
+        name: "Synthetic Patient A",
+        phone: "01000000901",
+        branch: "Synthetic branch",
+        visitType: "exam",
+        date: "2099-01-02",
+        time: "08:00",
+        status: "مؤكد",
+        arrived: false,
+        updatedAt: "2098-12-01T10:00:00.000Z",
+        diagnosis: "must be blocked from bookings",
+      },
+    ],
+  };
+
+  const split = splitPatientBackup(sourceBackup);
+
+  // Reconcile exactly what is eligible for emulator seeding; all other records stay review-only.
+  assert.equal(split.report.inputPatientCount, 5);
+  assert.equal(split.report.acceptedPatientCount, 1);
+  assert.equal(split.report.contactCount, 1);
+  assert.equal(split.report.medicalCount, 1);
+  assert.equal(split.report.treatmentCount, 1);
+  assert.equal(split.report.financeCount, 1);
+  assert.equal(split.report.receptionNotesForReviewCount, 1);
+  assert.deepEqual(split.contacts.map((item) => item.id), ["synthetic-patient-a"]);
+  assert.deepEqual(split.medical.map((item) => item.id), ["synthetic-patient-a"]);
+  assert.deepEqual(split.treatment.map((item) => item.id), ["synthetic-patient-a"]);
+  assert.deepEqual(split.finance.map((item) => item.id), ["synthetic-patient-a"]);
+  assert.deepEqual(split.bookings.map((item) => item.id), ["synthetic-booking-a"]);
+  assert.equal(split.bookings[0].data.time, "19:30");
+  assert.equal(split.report.blockedRecords.length, 4);
+  assert.equal(split.report.blockedBookingRecords.length, 1);
+
+  // Confirm the split field sets before writing any test fixture to the emulator.
+  assert.deepEqual(Object.keys(split.contacts[0].data).sort(), ["name", "phone"]);
+  assert.deepEqual(Object.keys(split.medical[0].data).sort(), ["diagnosis", "history"]);
+  assert.deepEqual(Object.keys(split.treatment[0].data).sort(), ["sessionsPlan", "treatmentPlan"]);
+  assert.deepEqual(Object.keys(split.finance[0].data).sort(), ["examFee", "medsCost"]);
+  assert.deepEqual(Object.keys(split.bookings[0].data).sort(), [
+    "arrived", "branch", "date", "name", "phone", "status", "time", "updatedAt", "visitType",
+  ]);
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+
+    for (const [role, uid] of Object.entries(STAFF)) {
+      await setDoc(doc(db, "ram_care_users", uid), { role, active: true });
+    }
+
+    const seedSplit = async (collectionName, records) => {
+      for (const record of records) {
+        await setDoc(doc(db, collectionName, record.id), record.data);
+      }
+    };
+
+    await seedSplit("ram_care_patient_contacts", split.contacts);
+    await seedSplit("ram_care_bookings", split.bookings);
+    await seedSplit("ram_care_patient_medical", split.medical);
+    await seedSplit("ram_care_patient_treatment", split.treatment);
+    await seedSplit("ram_care_patient_finance", split.finance);
+    await seedSplit("ram_care_patient_reception_notes", split.receptionNotesForReview);
+
+    await setDoc(doc(db, "ram_care_security_config", "staffCollectionsV1"), {
+      contactsReady: true,
+      bookingsReady: true,
+      medicalReady: true,
+      treatmentReady: true,
+    });
+  });
+
+  const receptionDb = testEnv.authenticatedContext(STAFF.reception).firestore();
+  const doctorDb = testEnv.authenticatedContext(STAFF.doctor).firestore();
+  const nursingDb = testEnv.authenticatedContext(STAFF.nursing).firestore();
+  const internDb = testEnv.authenticatedContext(STAFF.intern).firestore();
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID).firestore();
+
+  // Reception can read only the contact and booking payloads.
+  await assertSucceeds(getDoc(doc(receptionDb, "ram_care_patient_contacts", "synthetic-patient-a")));
+  await assertSucceeds(getDoc(doc(receptionDb, "ram_care_bookings", "synthetic-booking-a")));
+  await assertSucceeds(getDocs(collection(receptionDb, "ram_care_patient_contacts")));
+  await assertSucceeds(getDocs(collection(receptionDb, "ram_care_bookings")));
+  await assertFails(getDoc(doc(receptionDb, "ram_care_patient_medical", "synthetic-patient-a")));
+  await assertFails(getDoc(doc(receptionDb, "ram_care_patient_treatment", "synthetic-patient-a")));
+  await assertFails(getDoc(doc(receptionDb, "ram_care_patient_finance", "synthetic-patient-a")));
+  await assertFails(getDoc(doc(receptionDb, "ram_care_patient_reception_notes", "synthetic-patient-a")));
+
+  // Doctors can read medical/treatment; nursing gets treatment but not diagnosis/history.
+  await assertSucceeds(getDoc(doc(doctorDb, "ram_care_patient_medical", "synthetic-patient-a")));
+  await assertSucceeds(getDoc(doc(doctorDb, "ram_care_patient_treatment", "synthetic-patient-a")));
+  await assertSucceeds(getDocs(collection(doctorDb, "ram_care_patient_medical")));
+  await assertSucceeds(getDoc(doc(nursingDb, "ram_care_patient_treatment", "synthetic-patient-a")));
+  await assertFails(getDoc(doc(nursingDb, "ram_care_patient_medical", "synthetic-patient-a")));
+  await assertFails(getDoc(doc(nursingDb, "ram_care_patient_finance", "synthetic-patient-a")));
+  await assertFails(getDoc(doc(internDb, "ram_care_patient_contacts", "synthetic-patient-a")));
+  await assertFails(getDoc(doc(internDb, "ram_care_bookings", "synthetic-booking-a")));
+
+  // The finance output is intentionally admin-only under the conservative fallback rule.
+  await assertSucceeds(getDoc(doc(adminDb, "ram_care_patient_finance", "synthetic-patient-a")));
+  await assertSucceeds(getDoc(doc(adminDb, "ram_care_patient_reception_notes", "synthetic-patient-a")));
+});

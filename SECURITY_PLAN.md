@@ -1,0 +1,48 @@
+# RAM Clinics — security review and rollout plan
+
+This is a review-only branch. Nothing in this PR has been merged or deployed to GitHub Pages or Firebase. The production application and published Firestore rules remain unchanged. The product display name is **RAM Clinics**; repository, cache prefix, Firebase project, and legacy collection identifiers keep their existing technical names for compatibility.
+
+## Current security boundary
+
+- Production on `main` remains on the admin-only Firestore rules baseline.
+- This review branch validates staff sign-in against a server-managed `ram_care_users/{uid}` profile with an allowlisted role and `active: true`; the client cannot grant itself a role.
+- Review-branch staff routes use separate contact, booking, medical, and treatment collections instead of the combined legacy patient collection.
+- The admin workflow still uses legacy combined patient records. Those records must remain inaccessible to staff.
+- Proposed role-aware rules are test-only and have not been published. No live records have been migrated or deployed.
+
+## Completed on the review branch
+
+1. Added an explicit admin-only safety baseline in `firestore.rules` on this review branch. The `main` branch did not previously include this file; it has not been published to Firebase, so deployed rules remain unchanged.
+2. Added proposed role rules with strict employee-profile schemas, active-profile checks, record field/type/length validation, and denial of staff reads from malformed or combined legacy records.
+3. Added Firestore emulator tests for role boundaries, inactive/contaminated profiles, client-forged roles, malformed/nested records, queries, deletion guards, and the migration-readiness gate required before staff collection lists are enabled.
+4. Added a local-only patient and booking backup splitter. It has no Firebase connection or database write path; it strips document IDs from payloads, blocks duplicate/invalid IDs and malformed bookings, and reports repeated phone candidates for manual review.
+5. Hardened UID-bound offline queue envelopes, scoped record caches, payload allowlists, date/time and calculated-amount checks, queue revalidation before replay, and import batch validation.
+6. Added review-branch staff profile handling and separate read/write paths while keeping production unchanged.
+7. Required doctor writes to clinical and treatment records to identify the authenticated writer in `updatedBy`; tests reject omitted or spoofed audit identities.
+8. Added a live listener for each staff member's own authorization profile. If the profile is deleted, deactivated, malformed, or changed to another role—or the profile read is denied—the app clears visible/cached records and signs the user out while preserving their pending offline queue for recovery.
+9. Added a locked-down `ram_care_security_config/staffCollectionsV1` readiness marker. Staff collection list queries stay blocked until an admin has audited the separated data; managed staff collections are excluded from the generic admin fallback so even admin writes must pass their schema checks.
+10. Added a live listener for the readiness marker. If the required data domains are no longer approved, the app clears sensitive records/caches and signs the employee out while preserving pending offline edits for recovery.
+11. Added warnings before sensitive exports, safer queue handling on logout, PWA cache versioning, automated tests, and the **RAM Clinics** display-name update.
+12. Updated the app title/header, PWA manifest, privacy page, README, and security documentation to use the new product name.
+
+## Remaining work before any production rollout
+
+1. **Rehearse migration on a separate Firebase test project.** Use synthetic test data, compare IDs/counts/field sets, and manually review duplicates, malformed records, unknown legacy fields, and free-text notes.
+2. **Resolve un-migrated domains.** Operational notes and finance remain admin-only/review-only. Nursing and intern permissions require explicit policy review rather than inferred access.
+3. **Browser end-to-end checks.** The expanded isolated Chromium suite passed on head `0edb239ffa5af3b8c2c688d96b1809fe75d14008` in both push run [48249275226](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48249275226) and pull-request run [48249282963](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48249282963). It covers reception offline create/delete and reconnect, doctor clinical access and contact-field restrictions, nursing treatment-only visibility, intern access denial pending policy approval, profile/readiness revocation, cache clearing/sign-out, cross-tab sign-out, account-switch queue isolation, tampered-queue rejection, malformed-import rejection, successful synthetic backup import/sync, and hostile document-ID HTML-injection checks. Policy decisions for intern/finance/free-text notes and the separate Firebase test-project rehearsal remain release gates.
+4. **Review backups and rollout/rollback.** Create an independent encrypted backup and documented rollback procedure. Obtain explicit approval before any production rules, migration, or deployment changes.
+
+## Verification
+
+The functional code baseline `569b87ea349e7c9391135fc396e22e91bad01cbc` passed run [48247380296](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48247380296). The expanded role-browser baseline `0edb239ffa5af3b8c2c688d96b1809fe75d14008` passed both run [48249275226](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48249275226) and run [48249282963](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48249282963), including Firestore emulator tests and all expanded Chromium browser checks.
+
+These checks validate only the review branch and local emulators. They do not replace migration/reconciliation against the separate Firebase test project or independent encrypted-backup/rollback review.
+## Latest verification update — 2026-12-09
+
+The latest tested code head `d51a83fa105d0dc56b0403f5888d9b8fb13274fd` passed both GitHub Actions push run [48268062538](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48268062538) and pull-request run [48268072476](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48268072476). Both completed successfully, including the Firestore emulator/Node test step and the full Chromium staff browser end-to-end suite.
+
+The added `tests/migration-emulator.test.mjs` runs a synthetic legacy backup through the local splitter; reconciles input/accepted counts, IDs and field allowlists; seeds only synthetic split payloads into a dedicated local Firestore Emulator test project; and verifies reception, doctor, nursing and intern access boundaries against the proposed rules. This is local-emulator verification and does not replace the separate `ram-care-security-test` Firebase project rehearsal.
+
+## Safety rule
+
+Do not merge, deploy, publish proposed rules, enable production staff access, or migrate production data until the remaining items above pass review. Keep the PR in draft state until then.
