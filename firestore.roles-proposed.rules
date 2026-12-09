@@ -177,6 +177,36 @@ service cloud.firestore {
       allow delete: if isAdmin() || (hasActiveRole(["reception"]) && staffCollectionApproved("bookings") && safeBookingRecord(resource.data));
     }
 
+    function safePatientAdminRecord(data) {
+      return data.keys().hasOnly([
+          "address", "age", "job", "branch", "type", "doctor", "stage",
+          "updatedAt", "updatedBy", "createdAt", "createdBy"
+        ])
+        && (!data.keys().hasAny(["address"]) || (data.address is string && data.address.size() <= 500))
+        && (!data.keys().hasAny(["age"]) || (data.age is string || data.age is int))
+        && (!data.keys().hasAny(["job"]) || (data.job is string && data.job.size() <= 150))
+        && (!data.keys().hasAny(["branch"]) || (data.branch is string && data.branch.size() <= 120))
+        && (!data.keys().hasAny(["type"]) || (data.type is string && data.type.size() <= 120))
+        && (!data.keys().hasAny(["doctor"]) || (data.doctor is string && data.doctor.size() <= 150))
+        && (!data.keys().hasAny(["stage"]) || (data.stage is string && data.stage.size() <= 120))
+        && (!data.keys().hasAny(["updatedAt"]) || data.updatedAt is timestamp || (data.updatedAt is string && data.updatedAt.size() <= 100))
+        && (!data.keys().hasAny(["updatedBy"]) || (data.updatedBy is string && data.updatedBy.size() <= 200))
+        && (!data.keys().hasAny(["createdAt"]) || data.createdAt is timestamp || (data.createdAt is string && data.createdAt.size() <= 100))
+        && (!data.keys().hasAny(["createdBy"]) || (data.createdBy is string && data.createdBy.size() <= 200));
+    }
+
+    function safePatientFinanceRecord(data) {
+      return data.keys().hasOnly([
+          "examFee", "medsCost", "payments", "balance", "updatedAt", "updatedBy"
+        ])
+        && (!data.keys().hasAny(["examFee"]) || (data.examFee is number && data.examFee >= 0))
+        && (!data.keys().hasAny(["medsCost"]) || (data.medsCost is number && data.medsCost >= 0))
+        && (!data.keys().hasAny(["balance"]) || (data.balance is number))
+        && (!data.keys().hasAny(["payments"]) || data.payments is list)
+        && (!data.keys().hasAny(["updatedAt"]) || data.updatedAt is timestamp || (data.updatedAt is string && data.updatedAt.size() <= 100))
+        && (!data.keys().hasAny(["updatedBy"]) || (data.updatedBy is string && data.updatedBy.size() <= 200));
+    }
+
     // New separated contact/admin data. The field allowlist prevents clinical
     // fields from being smuggled into a collection readable by reception.
     match /ram_care_patient_contacts/{patientId} {
@@ -184,6 +214,20 @@ service cloud.firestore {
       allow list: if isAdmin() || (hasActiveRole(["reception", "doctor", "nursing"]) && staffCollectionApproved("contacts"));
       allow create, update: if (isAdmin() || (hasActiveRole(["reception"]) && staffCollectionApproved("contacts")))
         && validContactRecord();
+      allow delete: if isAdmin();
+    }
+
+    // Demographic/workflow fields and financial values are admin-only until their
+    // staff-facing policy is explicitly reviewed. They never share the contact document.
+    match /ram_care_patient_admin/{patientId} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() && safePatientAdminRecord(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /ram_care_patient_finance/{patientId} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() && safePatientFinanceRecord(request.resource.data);
       allow delete: if isAdmin();
     }
 
@@ -236,6 +280,8 @@ service cloud.firestore {
         && collectionName != "ram_care_security_config"
         && collectionName != "ram_care_bookings"
         && collectionName != "ram_care_patient_contacts"
+        && collectionName != "ram_care_patient_admin"
+        && collectionName != "ram_care_patient_finance"
         && collectionName != "ram_care_patient_medical"
         && collectionName != "ram_care_patient_treatment"
         && collectionName != "ram_care_patient_reception_notes";
