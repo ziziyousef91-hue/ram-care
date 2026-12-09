@@ -804,7 +804,7 @@
     import { encryptBackup, decryptBackup, isEncryptedBackup } from "./backup-crypto.js";
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import {
-      getFirestore, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot, writeBatch
+      getFirestore, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot, writeBatch, waitForPendingWrites
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
     import {
       getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut,
@@ -1376,10 +1376,13 @@
           }
           if (op.op === "delete") {
             await deleteDoc(doc(queueCols[op.type], op.id));
+            // Keep the durable queue entry until Firestore confirms the write.
+            await waitForPendingWrites(db);
           } else if (op.op === "upsert" && op.item) {
             const payload = { ...op.item };
             if (["contacts", "medical", "treatment", "bookings"].includes(op.type)) delete payload.id;
             await setDoc(doc(queueCols[op.type], op.id), payload, { merge: true });
+            await waitForPendingWrites(db);
           }
           pendingOperations.shift();
           if (!saveQueue()) {
