@@ -141,7 +141,7 @@ export function composePatientRecord(id, parts = {}) {
         output[targetKey] = record[sourceKey];
       }
     }
-    for (const key of COMMON_METADATA) {
+    for (const key of [...COMMON_METADATA, "createdAt", "createdBy"]) {
       if (Object.hasOwn(record, key) && record[key] !== undefined && !Object.hasOwn(output, key)) {
         output[key] = record[key];
       }
