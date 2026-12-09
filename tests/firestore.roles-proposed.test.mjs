@@ -443,3 +443,42 @@ test("finance, sessions, subscriptions, and inventory remain manager-only", asyn
     }
   }
 });
+
+
+test("manager finance writes reject negative costs, non-list payments, and unknown fields", async () => {
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID).firestore();
+  const financeRef = doc(adminDb, "ram_care_patient_finance", "finance-schema-test");
+
+  await assertSucceeds(setDoc(financeRef, {
+    examFee: 100,
+    medsCost: 50,
+    payments: [{ amount: 25, date: "2099-01-01", method: "cash" }],
+    balance: 125,
+  }));
+
+  await assertFails(setDoc(doc(adminDb, "ram_care_patient_finance", "negative-exam"), {
+    examFee: -1,
+    medsCost: 0,
+    payments: [],
+    balance: 0,
+  }));
+  await assertFails(setDoc(doc(adminDb, "ram_care_patient_finance", "negative-meds"), {
+    examFee: 0,
+    medsCost: -1,
+    payments: [],
+    balance: 0,
+  }));
+  await assertFails(setDoc(doc(adminDb, "ram_care_patient_finance", "payments-not-list"), {
+    examFee: 0,
+    medsCost: 0,
+    payments: { amount: 25 },
+    balance: 0,
+  }));
+  await assertFails(setDoc(doc(adminDb, "ram_care_patient_finance", "unexpected-field"), {
+    examFee: 0,
+    medsCost: 0,
+    payments: [],
+    balance: 0,
+    patientDiagnosis: "must not be stored in finance",
+  }));
+});
