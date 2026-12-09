@@ -78,6 +78,7 @@ test("clinical, finance, and admin-only fields remain in separate groups", () =>
   assert.equal("diagnosis" in split.documents.contacts, false);
   assert.equal("examFee" in split.documents.contacts, false);
   assert.equal("address" in split.documents.contacts, false);
+  assert.equal(split.documents.receptionNotes.notes, "");
   assert.equal("diagnosis" in split.documents.medical, true);
   assert.equal("examFee" in split.documents.finance, true);
   assert.equal("address" in split.documents.admin, true);
