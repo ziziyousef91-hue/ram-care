@@ -77,3 +77,12 @@ The project owner reported the following Rules Playground simulation outcomes: u
 The clinic owner manages the manager account and login details; this review does not request credentials, ID tokens, or account secrets. Other code/security review work continues independently. The current branch is tracked in [draft PR #2](https://github.com/ziziyousef91-hue/ram-care/pull/2). GitHub Actions run [48378621636](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48378621636) passed its local Firestore-emulator and isolated Chromium staff browser tests. This is local test evidence only.
 
 The admin identity alignment finding above remains a production-release gate: the browser's fixed-UID check and the proposed rules' trusted `admin: true` claim must be aligned and verified in the isolated test project. This note does not authorize changing the owner-managed account, publishing rules, merging, deploying, or migrating live data.
+
+
+## Deployment artifact parity finding — 2026-12-10
+
+A review of the possible static deployment outputs found that the root `index.html` had the primary split-patient model, preview-host guard, and trusted admin-claim check, while `public/index.html` was an older monolithic app without the host guard and still referenced the retired combined patient collection. This could make the deployed artifact depend on Cloudflare Pages' configured output directory.
+
+The review branch now synchronizes `public/index.html` with the root entry point, includes the local modules it imports under `public/`, synchronizes the public manifest/icon, and updates both service workers to cache the split-model modules under cache version `ram-care-cache-v6`. A regression test checks that the root and public app entry points, local modules, assets, and service worker do not drift apart.
+
+This is a repository-level fix only. The current GitHub Actions run must pass before treating the reviewed branch as verified. The actual Cloudflare Pages build/output-directory setting still must be checked during release review. No project settings, production Firebase rules, live patient data, merge status, or old application deployment were changed.
