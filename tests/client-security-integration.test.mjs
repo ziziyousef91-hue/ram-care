@@ -11,6 +11,7 @@ test("the visible app and installed PWA metadata use the RAM Clinics brand", () 
   assert.match(html, /<title>RAM Clinics \| إدارة العيادات<\/title>/);
   assert.match(html, /<h1>RAM Clinics<\/h1>/);
   assert.match(html, /تسجيل الدخول إلى RAM Clinics/);
+  assert.match(html, /حساب المدير أو الموظف المفعّل/);
   assert.doesNotMatch(html, /RAM Care|رام كير/);
   assert.equal(manifest.name, "RAM Clinics | إدارة العيادات");
   assert.equal(manifest.short_name, "RAM Clinics");
