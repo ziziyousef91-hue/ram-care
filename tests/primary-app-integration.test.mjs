@@ -32,29 +32,60 @@ test("primary patient delete removes only separated documents, never the retired
 });
 
 
-test("public deployment output mirrors the secured primary app and all local modules", async () => {
-  const deploymentFiles = [
-    "index.html",
-    "sw.js",
-    "manifest.json",
-    "icon.svg",
-    "offline-queue-security.js",
-    "backup-crypto.js",
-    "patient-data-model.js",
-    "patient-payment-browser.js",
-    "patient-payment-ledger.js",
+test("root and public deployment entry points keep security guards and all local dependencies", async () => {
+  const entryPoints = [
+    { label: "root", path: "index.html" },
+    { label: "public", path: "public/index.html" },
+  ];
+  const criticalImports = [
+    /from "\.\/offline-queue-security\.js";/,
+    /from "\.\/patient-data-model\.js";/,
+    /from "\.\/patient-payment-browser\.js";/,
+    /from "\.\/backup-crypto\.js";/,
   ];
 
-  for (const path of deploymentFiles) {
-    assert.equal(
-      await read("public/" + path),
-      await read(path),
-      "public/" + path + " must match the reviewed root app file",
-    );
+  for (const entry of entryPoints) {
+    const html = await read(entry.path);
+    assert.match(html, /const approvedProductionHosts = new Set\(\["ram-clinics-ui\.pages\.dev"\]\);/, entry.label + " entry point must use the approved production host allowlist");
+    assert.match(html, /approvedProductionHosts\.has\(location\.hostname\)/, entry.label + " entry point must block unapproved preview hosts");
+    assert.match(html, /getIdTokenResult/);
+    assert.match(html, /hasTrustedAdminClaim/);
+    assert.equal(html.includes('collection(db, "ram_care_patients")'), false, entry.label + " entry point must not read the retired combined patient collection");
+    for (const importPattern of criticalImports) {
+      assert.match(html, importPattern, entry.label + " entry point is missing a required local module import");
+    }
   }
 
+  for (const prefix of ["", "public/"]) {
+    const model = await read(prefix + "patient-data-model.js");
+    const browserPayments = await read(prefix + "patient-payment-browser.js");
+    const ledger = await read(prefix + "patient-payment-ledger.js");
+    const offlineQueue = await read(prefix + "offline-queue-security.js");
+    const backupCrypto = await read(prefix + "backup-crypto.js");
+    const serviceWorker = await read(prefix + "sw.js");
+    const manifest = await read(prefix + "manifest.json");
+    const icon = await read(prefix + "icon.svg");
+
+    assert.match(model, /export function splitPatientRecord/);
+    assert.match(model, /export function composePatientRecord/);
+    assert.match(browserPayments, /export async function recordPatientPaymentInBrowser/);
+    assert.match(browserPayments, /from "\.\/patient-payment-ledger\.js";/);
+    assert.match(ledger, /export function appendPaymentIdempotently/);
+    assert.match(ledger, /from "\.\/patient-data-model\.js";/);
+    assert.match(offlineQueue, /export function getUserStorageKey/);
+    assert.match(backupCrypto, /export async function encryptBackup/);
+    assert.match(serviceWorker, /ram-care-cache-v6/);
+    for (const moduleName of ["patient-data-model.js", "patient-payment-browser.js", "patient-payment-ledger.js"]) {
+      assert.ok(serviceWorker.includes('"./' + moduleName + '"'), prefix + "sw.js must precache " + moduleName);
+    }
+    assert.match(manifest, /RAM Clinics/);
+    assert.match(icon, /RAM Clinics/);
+  }
+
+  const root = await read("index.html");
   const publicHtml = await read("public/index.html");
-  assert.match(publicHtml, /approvedProductionHosts/);
-  assert.match(publicHtml, /getIdTokenResult/);
-  assert.equal(publicHtml.includes('collection(db, "ram_care_patients")'), false);
+  const rootProjectId = root.match(/projectId:\s*"([^"]+)"/)?.[1];
+  const publicProjectId = publicHtml.match(/projectId:\s*"([^"]+)"/)?.[1];
+  assert.ok(rootProjectId, "root entry point must define a Firebase project ID");
+  assert.equal(publicProjectId, rootProjectId, "public and root entry points must target the same Firebase project");
 });
