@@ -800,10 +800,11 @@
 
   <script type="module">
     import { getUserStorageKey, createQueueOperation, isValidQueueOperation, parsePendingQueue, serializePendingQueue, prepareBackupImport } from "./offline-queue-security.js";
+    import { splitPatientRecord, composePatientRecord } from "./patient-data-model.js";
     import { encryptBackup, decryptBackup, isEncryptedBackup } from "./backup-crypto.js";
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import {
-      getFirestore, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot
+      getFirestore, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot, writeBatch
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
     import {
       getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut,
@@ -826,7 +827,6 @@
     const ADMIN_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1"; // حساب المدير المؤقت المصرّح به
 
     const cols = {
-      patients: collection(db, "ram_care_patients"),
       bookings: collection(db, "ram_care_bookings"),
       sessions: collection(db, "ram_care_sessions"),
       subs: collection(db, "ram_care_subscriptions"),
@@ -837,6 +837,15 @@
       medical: collection(db, "ram_care_patient_medical"),
       treatment: collection(db, "ram_care_patient_treatment")
     };
+    const adminPatientCollections = {
+      contacts: "ram_care_patient_contacts",
+      admin: "ram_care_patient_admin",
+      medical: "ram_care_patient_medical",
+      treatment: "ram_care_patient_treatment",
+      finance: "ram_care_patient_finance",
+      receptionNotes: "ram_care_patient_reception_notes"
+    };
+    const adminPatientParts = Object.fromEntries(Object.keys(adminPatientCollections).map(key => [key, new Map()]));
     const queueCols = { ...cols, ...staffCols };
 
     // These v2 keys are legacy-only and are never read for a non-admin account.
@@ -1038,7 +1047,7 @@
 
       if (!queueRestoreBlocked) {
         for (const op of pendingOperations) {
-          if (!op || op.uid !== uid || !Array.isArray(state[op.type]) || !op.id) continue;
+          if (!op || op.uid !== uid || op.type === "patients" || !Array.isArray(state[op.type]) || !op.id) continue;
           if (op.op === "delete") {
             state[op.type] = state[op.type].filter(item => item && item.id !== op.id);
           } else if (op.op === "upsert" && op.item) {
@@ -1356,7 +1365,7 @@
       try {
         while (pendingOperations.length && navigator.onLine) {
           const op = pendingOperations[0];
-          if (!isValidQueueOperation(op, activeUserUid) || !queueCols[op.type]
+          if (!isValidQueueOperation(op, activeUserUid) || op.type === "patients" || !queueCols[op.type]
               || !roleAllowsQueueOperation(currentRole, op.op, op.type)) {
             queueRestoreBlocked = true;
             setStatus("اكتشفت عملية أوفلاين غير صالحة أو خارج صلاحيات الحساب؛ توقفت المزامنة ولم أحذفها.");
@@ -1419,6 +1428,29 @@
       }
       if (type === "bookings" && item && typeof item === "object") {
         item = { ...item, time: normalizeBookingTime(item.time) };
+      }
+
+      if (type === "patients" && currentRole === "admin") {
+        if (!navigator.onLine) {
+          setStatus("حفظ ملف المريض الجديد يحتاج اتصالًا بالخادم حتى يكتمل حفظ المجموعات الست بأمان.");
+          throw new Error("Patient writes are online-only until the split-model offline queue is verified.");
+        }
+        const split = splitPatientRecord(item);
+        const batch = writeBatch(db);
+        for (const [group, payload] of Object.entries(split.documents)) {
+          batch.set(doc(db, adminPatientCollections[group], item.id), payload, { merge: true });
+        }
+        await batch.commit();
+        for (const [group, payload] of Object.entries(split.documents)) adminPatientParts[group].set(item.id, payload);
+        const ids = new Set();
+        for (const records of Object.values(adminPatientParts)) for (const id of records.keys()) ids.add(id);
+        state.patients = Array.from(ids, id => composePatientRecord(id, Object.fromEntries(
+          Object.entries(adminPatientParts).map(([name, records]) => [name, records.get(id) || {}])
+        )));
+        storeUserCacheArray("patients", state.patients);
+        renderAll();
+        setStatus("تم حفظ ملف المريض في النموذج الجديد");
+        return;
       }
 
       if (currentRole !== "admin") {
@@ -1485,6 +1517,21 @@
         storeUserCacheArray("bookings", state.bookings);
         renderAll();
         await flushPendingOperations();
+        return;
+      }
+      if (type === "patients" && currentRole === "admin") {
+        if (!navigator.onLine) {
+          setStatus("حذف ملف المريض يحتاج اتصالًا بالخادم لحذف المجموعات المرتبطة معًا بأمان.");
+          throw new Error("Patient deletion is online-only until the split-model queue is verified.");
+        }
+        const batch = writeBatch(db);
+        for (const collectionName of Object.values(adminPatientCollections)) batch.delete(doc(db, collectionName, id));
+        await batch.commit();
+        for (const records of Object.values(adminPatientParts)) records.delete(id);
+        state.patients = state.patients.filter(patient => patient.id !== id);
+        storeUserCacheArray("patients", state.patients);
+        renderAll();
+        setStatus("تم حذف ملف المريض من مجموعات النموذج الجديد");
         return;
       }
       if (!cols[type]) throw new Error("Unknown record type: " + type);
@@ -1642,6 +1689,27 @@
       const uidAtStart = activeUserUid;
       const roleAtStart = currentRole;
       if (isAdminAuthenticated && currentRole === "admin") {
+        // The primary patient screen now composes only the separated collections.
+        // The retired ram_care_patients collection is intentionally not listened to.
+        for (const [group, collectionName] of Object.entries(adminPatientCollections)) {
+          const unsub = onSnapshot(collection(db, collectionName), { includeMetadataChanges: true }, snap => {
+            if (!isUserAuthenticated || !isAdminAuthenticated || activeUserUid !== uidAtStart) return;
+            adminPatientParts[group] = new Map(snap.docs.map(d => [d.id, { ...d.data() }]));
+            const ids = new Set();
+            for (const records of Object.values(adminPatientParts)) for (const id of records.keys()) ids.add(id);
+            state.patients = Array.from(ids, id => composePatientRecord(id, Object.fromEntries(
+              Object.entries(adminPatientParts).map(([name, records]) => [name, records.get(id) || {}])
+            ))).sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
+            storeUserCacheArray("patients", state.patients);
+            renderAll();
+            if (snap.metadata.fromCache) setStatus("ملفات المرضى من الكاش — جاري التحقق من الخادم");
+            else setStatus("تم تحميل مجموعة المرضى الجديدة: " + group);
+          }, e => {
+            console.error("Separated patient listener failed:", group, e);
+            setStatus(errorMessage(e) + " — تعذر تحميل مجموعة " + group);
+          });
+          firestoreUnsubscribers.push(unsub);
+        }
         Object.keys(cols).forEach(type => {
           const unsub = onSnapshot(cols[type], { includeMetadataChanges: true }, snap => {
             if (!isUserAuthenticated || !isAdminAuthenticated || activeUserUid !== uidAtStart) return;
