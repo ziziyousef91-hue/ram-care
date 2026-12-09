@@ -201,6 +201,14 @@ test("synthetic split payloads reconcile in the Firestore emulator and retain ro
   assert.equal(dirtyReadiness.productionReleaseReady, false);
   await assertFails(getDoc(doc(receptionDb, "ram_care_patient_contacts", "synthetic-patient-a")));
   await assertFails(getDoc(doc(receptionDb, "ram_care_bookings", "synthetic-booking-a")));
+  // List queries must also stay closed for every staff domain until its own
+  // readiness flag is approved; Firestore rules cannot filter unsafe documents
+  // out of a list response after access has been granted.
+  await assertFails(getDocs(collection(receptionDb, "ram_care_patient_contacts")));
+  await assertFails(getDocs(collection(receptionDb, "ram_care_bookings")));
+  await assertFails(getDocs(collection(doctorDb, "ram_care_patient_medical")));
+  await assertFails(getDocs(collection(doctorDb, "ram_care_patient_treatment")));
+  await assertFails(getDocs(collection(nursingDb, "ram_care_patient_treatment")));
 
   // This explicit admin-only override is test scaffolding for the role-boundary
   // matrix below, not a recommendation to approve a dirty migration in production.
