@@ -30,3 +30,29 @@ test("primary patient delete removes only separated documents, never the retired
   assert.match(html, /for \(const collectionName of Object\.values\(adminPatientCollections\)\) batch\.delete\(doc\(db, collectionName, id\)\)/);
   assert.equal(html.includes('doc(db, "ram_care_patients", id)'), false);
 });
+
+
+test("public deployment output mirrors the secured primary app and all local modules", async () => {
+  const deploymentFiles = [
+    "index.html",
+    "sw.js",
+    "offline-queue-security.js",
+    "backup-crypto.js",
+    "patient-data-model.js",
+    "patient-payment-browser.js",
+    "patient-payment-ledger.js",
+  ];
+
+  for (const path of deploymentFiles) {
+    assert.equal(
+      await read("public/" + path),
+      await read(path),
+      "public/" + path + " must match the reviewed root app file",
+    );
+  }
+
+  const publicHtml = await read("public/index.html");
+  assert.match(publicHtml, /approvedProductionHosts/);
+  assert.match(publicHtml, /getIdTokenResult/);
+  assert.equal(publicHtml.includes('collection(db, "ram_care_patients")'), false);
+});
