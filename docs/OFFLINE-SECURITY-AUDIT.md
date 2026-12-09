@@ -27,12 +27,12 @@ This audit covers the review-branch `index.html` and `offline-queue-security.js`
 
 - `localStorage` is not encrypted. UID-scoped keys reduce accidental cross-account mixing but do not protect against device compromise, browser developer-tools access, or malicious same-origin script execution.
 - Migration/reconciliation against a separate test Firebase project is not complete. The browser checks use local Auth/Firestore emulators and do not change or prove production readiness.
-- Extended isolated Chromium E2E passed in GitHub Actions run [48247380296](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48247380296). It covers reception login, clinical-data concealment, offline contact creation/reconnect, offline booking deletion/reconnect, role/readiness revocation, cache clearing/sign-out, cross-tab sign-out, account-switch queue isolation, tampered-queue rejection, rejection of malformed backup imports, and successful synchronization of a synthetic valid-backup import. Broader role-specific journeys remain release gates.
+- Extended isolated Chromium E2E passed on head `0edb239ffa5af3b8c2c688d96b1809fe75d14008` in runs [48249275226](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48249275226) and [48249282963](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48249282963). Coverage includes doctor access to synthetic clinical data, nursing treatment-only visibility, intern access denial while policy is pending, hostile document-ID HTML injection attempts, reception offline create/delete, access revocation, cross-tab sign-out, account-switch queue isolation, tampered queues, and valid/invalid backup import cases.
 - Unknown historical fields are intentionally rejected and must be reviewed/mapped deliberately; do not strip them automatically.
 - Operational notes and finance remain admin-only/review-only. Nursing and intern access should not be broadened without explicit policy and tests.
 
 ## Release gate
 
-Do not merge this branch, enable staff access in production, publish proposed rules, or migrate live records until the synthetic test-project migration rehearsal, reconciliation, broader role-specific journeys, and encrypted-backup/rollback review pass.
+Do not merge this branch, enable staff access in production, publish proposed rules, or migrate live records until the synthetic test-project migration rehearsal, reconciliation, explicit role-policy review (especially intern, finance, and free-text notes), and encrypted-backup/rollback review pass.
 
 The production app, live data, and published Firestore rules remain unchanged.
