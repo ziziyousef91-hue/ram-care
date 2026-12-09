@@ -184,7 +184,7 @@ test("synthetic split payloads reconcile in the Firestore emulator and retain ro
   await assertFails(getDoc(doc(nursingDb, "ram_care_patient_medical", "synthetic-patient-a")));
   await assertFails(getDoc(doc(nursingDb, "ram_care_patient_finance", "synthetic-patient-a")));
   await assertFails(getDoc(doc(internDb, "ram_care_patient_contacts", "synthetic-patient-a")));
-  await assertFails(getDoc(doc(internDb, "ram_care_patient_bookings", "synthetic-booking-a")));
+  await assertFails(getDoc(doc(internDb, "ram_care_bookings", "synthetic-booking-a")));
 
   // The finance output is intentionally admin-only under the conservative fallback rule.
   await assertSucceeds(getDoc(doc(adminDb, "ram_care_patient_finance", "synthetic-patient-a")));
