@@ -37,6 +37,10 @@ This is a review-only branch. Nothing in this PR has been merged or deployed to 
 The functional code baseline `569b87ea349e7c9391135fc396e22e91bad01cbc` passed run [48247380296](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48247380296). The latest head `0edb239ffa5af3b8c2c688d96b1809fe75d14008` passed both run [48249275226](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48249275226) and run [48249282963](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48249282963), including Firestore emulator tests and all expanded Chromium browser checks.
 
 These checks validate only the review branch and local emulators. They do not replace migration/reconciliation against the separate Firebase test project or independent encrypted-backup/rollback review.
+## Latest verification update — 2026-12-09
+
+The latest head `5d397d317dc8f12d7463b061809e230229bbfcd6` passed GitHub Actions run [48258508087](https://github.com/ziziyousef91-hue/ram-care/actions/runs/48258508087), including Firestore emulator rules tests and Chromium browser E2E checks for encrypted synthetic backup import, legacy backup import, staff journeys, offline queue isolation, and hostile document-ID handling. This remains local-emulator verification; the separate Firebase test-project migration rehearsal is still outstanding.
+
 ## Safety rule
 
 Do not merge, deploy, publish proposed rules, enable production staff access, or migrate production data until the remaining items above pass review. Keep the PR in draft state until then.
