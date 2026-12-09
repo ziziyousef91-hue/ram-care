@@ -1476,7 +1476,8 @@
     async function revokeStaffSession(uid, reason) {
       if (!uid || activeUserUid !== uid || isAdminAuthenticated || !isUserAuthenticated) return;
       stopStaffProfileListener();
-      pendingAuthNotice = reason || "تم تعطيل الحساب أو تغيير صلاحياته أثناء الجلسة. تم إخفاء البيانات وتسجيل الخروج؛ تواصلي مع مسؤول النظام.";
+      const notice = reason || "تم تعطيل الحساب أو تغيير صلاحياته أثناء الجلسة. تم إخفاء البيانات وتسجيل الخروج؛ تواصلي مع مسؤول النظام.";
+      pendingAuthNotice = notice;
       clearSensitiveLocalData(uid, false);
       loginGate.style.display = "flex";
       logoutBtn.hidden = true;
@@ -1485,8 +1486,8 @@
       } catch (error) {
         console.error("Sign-out after staff access revocation failed:", error);
       }
-      loginMessage.textContent = pendingAuthNotice || "تم إيقاف الجلسة بسبب تغيير الصلاحيات.";
-      setStatus(loginMessage.textContent);
+      loginMessage.textContent = notice;
+      setStatus(notice);
     }
 
     function startStaffProfileListener(uid, role, generation) {
