@@ -31,12 +31,15 @@ test("splits all existing patient form fields into purpose-specific documents", 
   const split = splitPatientRecord(source);
   assert.equal(split.id, "pat_123");
   assert.deepEqual(split.collections, PATIENT_COLLECTIONS);
-  assert.deepEqual(split.documents.contacts, { name: "مريض تجريبي", phone: "01000000000", updatedAt: source.updatedAt });
+  assert.deepEqual(split.documents.contacts, { name: "مريض تجريبي", phone: "01000000000" });
   assert.equal(split.documents.admin.address, "عنوان");
   assert.equal(split.documents.medical.diagnosis, "تشخيص");
   assert.equal(split.documents.treatment.treatmentPlan, "خطة علاج");
   assert.equal(split.documents.finance.examFee, 100);
   assert.equal(split.documents.receptionNotes.notes, "ملاحظة");
+  assert.equal("updatedAt" in split.documents.contacts, false);
+  assert.equal("createdAt" in split.documents.finance, false);
+  assert.equal(split.documents.admin.updatedAt, source.updatedAt);
   for (const payload of Object.values(split.documents)) {
     assert.equal(Object.hasOwn(payload, "id"), false);
   }
