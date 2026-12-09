@@ -19,7 +19,7 @@ function buildEmulatorHtml(adminUid = "1Z9LchbFtFhu26Xh452rG0419Ox1") {
   let html = readFileSync(new URL("../../index.html", import.meta.url), "utf8");
   const productionHostGuard = `    // Safety boundary: branch previews and alternate hosts must never connect to production Firebase.\n    // Only the explicitly approved production hostname may initialize the live project.\n    const approvedProductionHosts = new Set(["ram-clinics-ui.pages.dev"]);\n    if (!approvedProductionHosts.has(location.hostname)) {\n      const notice = "نسخة معاينة غير متصلة ببيانات العيادة الحقيقية. لا تستخدمي بيانات دخول حقيقية هنا.";\n      const message = document.getElementById("ramLoginMessage");\n      if (message) message.textContent = notice;\n      const submit = document.getElementById("ramLoginSubmit");\n      if (submit) submit.disabled = true;\n      throw new Error("Blocked Firebase production initialization on unapproved hostname: " + location.hostname);\n    }\n`;
   if (!html.includes(productionHostGuard)) throw new Error("Production-host safety guard was not found in test fixture.");
-  html = html.replace(productionHostGuard, "    // Test-only override: this page is explicitly wired to the local Firebase emulators.\\n");
+  html = html.replace(productionHostGuard, "    // Test-only override: this page is explicitly wired to the local Firebase emulators.\n");
   const replacements = [
     ['apiKey: "AIzaSyDRxpc9fLbB0NfZ7xrOpyjCdcHbFSbWIrU"', 'apiKey: "demo-key"'],
     ['authDomain: "ram-care-clinic-7496f.firebaseapp.com"', 'authDomain: "' + PROJECT_ID + '.firebaseapp.com"'],
