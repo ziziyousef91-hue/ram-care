@@ -121,21 +121,36 @@ async function waitForDocumentFields(collectionName, documentId, expectedFields,
 }
 
 async function waitForEmptyPendingQueue(page, uid, timeoutMs = 15000) {
-  await page.waitForFunction(
-    staffUid => {
-      const raw = localStorage.getItem("ram_care_v3_" + encodeURIComponent(staffUid) + "_pending_operations");
-      if (!raw) return true;
-      try {
-        const parsed = JSON.parse(raw);
-        return parsed && parsed.ownerUid === staffUid && Array.isArray(parsed.operations)
-          && parsed.operations.length === 0;
-      } catch {
-        return false;
-      }
-    },
-    uid,
-    { timeout: timeoutMs }
-  );
+  try {
+    await page.waitForFunction(
+      staffUid => {
+        const raw = localStorage.getItem("ram_care_v3_" + encodeURIComponent(staffUid) + "_pending_operations");
+        if (!raw) return true;
+        try {
+          const parsed = JSON.parse(raw);
+          return parsed && parsed.ownerUid === staffUid && Array.isArray(parsed.operations)
+            && parsed.operations.length === 0;
+        } catch {
+          return false;
+        }
+      },
+      uid,
+      { timeout: timeoutMs }
+    );
+  } catch (error) {
+    const diagnostics = await page.evaluate(staffUid => {
+      const key = "ram_care_v3_" + encodeURIComponent(staffUid) + "_pending_operations";
+      const raw = localStorage.getItem(key);
+      return {
+        status: document.querySelector("#syncStatus")?.textContent || "",
+        online: navigator.onLine,
+        queue: raw ? JSON.parse(raw) : null,
+        loginVisible: document.querySelector("#ramLoginGate")?.offsetParent !== null
+      };
+    }, uid);
+    throw new Error("Pending queue did not empty: " + JSON.stringify(diagnostics)
+      + "; cause=" + error.message);
+  }
 }
 
 function startTestServer(html, adminImportHtml = html) {
