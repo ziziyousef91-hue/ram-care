@@ -61,6 +61,23 @@ async function waitForRecordState(testEnv, collectionName, name, shouldExist = t
     + (shouldExist ? "exist" : "be deleted"));
 }
 
+async function fetchEmulatorDocument(collectionName, documentId) {
+  const url = "http://127.0.0.1:8080/v1/projects/" + PROJECT_ID
+    + "/databases/(default)/documents/" + collectionName + "/" + encodeURIComponent(documentId);
+  const response = await fetch(url, { headers: { authorization: "Bearer owner" } });
+  const body = await response.text();
+  if (response.status === 404) return { status: 404, exists: false };
+  if (!response.ok) return { status: response.status, body: body.slice(0, 1000) };
+  const document = JSON.parse(body);
+  return {
+    status: response.status,
+    exists: true,
+    id: document.name?.split("/").pop() || null,
+    fields: Object.keys(document.fields || {}),
+    name: document.fields?.name?.stringValue || null,
+  };
+}
+
 async function waitForDocumentState(testEnv, collectionName, documentId, shouldExist = true, timeoutMs = 15000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -304,8 +321,12 @@ async function run() {
           contactCache: JSON.parse(localStorage.getItem("ram_care_v3_" + encodeURIComponent(staffUid) + "_contacts") || "[]"),
         };
       }, uid);
+      const restDiagnostics = await fetchEmulatorDocument(
+        "ram_care_patient_contacts", queuedContactCreate.id
+      );
       throw new Error("Offline contact failed to sync after reconnect. Diagnostics="
         + JSON.stringify(diagnostics) + " queuedCreate=" + JSON.stringify(queuedContactCreate)
+        + " emulatorRest=" + JSON.stringify(restDiagnostics)
         + " browserConsole=" + JSON.stringify(browserConsole) + " cause=" + error.message);
     }
     assert.equal(syncedContact?.data?.name, offlineContactName,
