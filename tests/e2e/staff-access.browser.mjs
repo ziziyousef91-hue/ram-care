@@ -465,6 +465,89 @@ async function run() {
     }, { testUid: backupAdminUid, id: validImportId });
     assert.equal(importedLocalRecord?.name, "E2E Valid Import Patient",
       "valid import should update the authorized admin's UID-scoped cache");
+
+    // Exercise the primary split-model patient lifecycle using synthetic data only:
+    // create, verify all six documents, reload, edit, verify again, and reload once more.
+    const lifecycleName = "E2E Split Patient Lifecycle";
+    await adminPage.locator("#patName").fill(lifecycleName);
+    await adminPage.locator("#patPhone").fill("01000000771");
+    await adminPage.locator("#patAddress").fill("عنوان اختبار قبل التعديل");
+    await adminPage.locator("#patAge").fill("31");
+    await adminPage.locator("#patJob").fill("اختبار آلي");
+    await adminPage.locator("#patHistory").fill("تاريخ مرضي تجريبي");
+    await adminPage.locator("#patDiagnosis").fill("تشخيص تجريبي");
+    await adminPage.locator("#patMedsCost").fill("35");
+    await adminPage.locator("#patTreatment").fill("خطة علاج تجريبية");
+    await adminPage.locator("#patReceptionNotes").fill("ملاحظة استقبال تجريبية");
+    await adminPage.locator("#patExamFee").fill("120");
+    await adminPage.locator("#patientForm button[type='submit']").click();
+    await adminPage.waitForFunction(
+      name => document.querySelector("#patientsList")?.textContent?.includes(name),
+      lifecycleName,
+      { timeout: 15000 }
+    );
+    const lifecyclePatient = await adminPage.evaluate(name => {
+      const raw = localStorage.getItem("ram_care_v3_" + encodeURIComponent(
+        JSON.parse(localStorage.getItem("firebase:authUser:demo-ram-care-security-roles-test:[DEFAULT]") || "null")?.uid || ""
+      ) + "_patients");
+      if (raw) {
+        try { return JSON.parse(raw).find(patient => patient?.name === name) || null; } catch {}
+      }
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const key = localStorage.key(i);
+        if (!key || !key.endsWith("_patients") || !key.startsWith("ram_care_v3_")) continue;
+        try {
+          const match = JSON.parse(localStorage.getItem(key) || "[]").find(patient => patient?.name === name);
+          if (match) return match;
+        } catch {}
+      }
+      return null;
+    }, lifecycleName);
+    assert.ok(lifecyclePatient?.id, "new primary patient should have a stable ID in the account cache");
+    const lifecycleCollections = [
+      ["ram_care_patient_contacts", { name: lifecycleName, phone: "01000000771" }],
+      ["ram_care_patient_admin", { address: "عنوان اختبار قبل التعديل", age: "31", job: "اختبار آلي" }],
+      ["ram_care_patient_medical", { history: "تاريخ مرضي تجريبي", diagnosis: "تشخيص تجريبي" }],
+      ["ram_care_patient_treatment", { treatmentPlan: "خطة علاج تجريبية" }],
+      ["ram_care_patient_finance", { examFee: 120, medsCost: 35 }],
+      ["ram_care_patient_reception_notes", { notes: "ملاحظة استقبال تجريبية" }],
+    ];
+    for (const [collectionName, expectedFields] of lifecycleCollections) {
+      const saved = await waitForDocumentState(testEnv, collectionName, lifecyclePatient.id, true);
+      for (const [field, expected] of Object.entries(expectedFields)) {
+        assert.equal(saved.data[field], expected, collectionName + " should store " + field);
+      }
+    }
+
+    await adminPage.reload({ waitUntil: "domcontentloaded" });
+    await adminPage.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
+    await adminPage.waitForFunction(
+      name => document.querySelector("#patientsList")?.textContent?.includes(name),
+      lifecycleName,
+      { timeout: 20000 }
+    );
+    await adminPage.locator('[data-edit-pat="' + lifecyclePatient.id + '"]').click();
+    await adminPage.locator("#patAddress").fill("عنوان اختبار بعد التعديل");
+    await adminPage.locator("#patDiagnosis").fill("تشخيص محدّث تجريبي");
+    await adminPage.locator("#patientForm button[type='submit']").click();
+    const updatedAdmin = await waitForDocumentState(testEnv, "ram_care_patient_admin", lifecyclePatient.id, true);
+    const updatedMedical = await waitForDocumentState(testEnv, "ram_care_patient_medical", lifecyclePatient.id, true);
+    assert.equal(updatedAdmin.data.address, "عنوان اختبار بعد التعديل",
+      "editing a patient should update the admin document in the split model");
+    assert.equal(updatedMedical.data.diagnosis, "تشخيص محدّث تجريبي",
+      "editing a patient should update the medical document in the split model");
+
+    await adminPage.reload({ waitUntil: "domcontentloaded" });
+    await adminPage.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
+    await adminPage.waitForFunction(
+      ({ name, diagnosis }) => {
+        const list = document.querySelector("#patientsList")?.textContent || "";
+        return list.includes(name) && list.includes(diagnosis);
+      },
+      { name: lifecycleName, diagnosis: "تشخيص محدّث تجريبي" },
+      { timeout: 20000 }
+    );
+
     assert.deepEqual(adminPageErrors, [], "import UI should not raise uncaught browser errors");
     await adminContext.close();
     adminContext = null;
