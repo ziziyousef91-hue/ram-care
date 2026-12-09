@@ -447,17 +447,17 @@
             <div class="field">
               <label>الموعد المتاح *</label>
               <select id="bkTime">
-                <option value="04:00 م">04:00 م</option>
-                <option value="04:30 م">04:30 م</option>
-                <option value="05:00 م">05:00 م</option>
-                <option value="05:30 م">05:30 م</option>
-                <option value="06:00 م">06:00 م</option>
-                <option value="06:30 م">06:30 م</option>
-                <option value="07:00 م">07:00 م</option>
-                <option value="07:30 م">07:30 م</option>
-                <option value="08:00 م">08:00 م</option>
-                <option value="08:30 م">08:30 م</option>
-                <option value="09:00 م">09:00 م</option>
+                <option value="16:00">04:00 م</option>
+                <option value="16:30">04:30 م</option>
+                <option value="17:00">05:00 م</option>
+                <option value="17:30">05:30 م</option>
+                <option value="18:00">06:00 م</option>
+                <option value="18:30">06:30 م</option>
+                <option value="19:00">07:00 م</option>
+                <option value="19:30">07:30 م</option>
+                <option value="20:00">08:00 م</option>
+                <option value="20:30">08:30 م</option>
+                <option value="21:00">09:00 م</option>
               </select>
             </div>
           </div>
@@ -1386,10 +1386,39 @@
       }
     }
 
+    function normalizeBookingTime(value) {
+      const input = String(value ?? "").trim();
+      if (/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(input)) return input;
+      const match = /^(\d{1,2}):([0-5]\d)\s*(ص|م|AM|PM)$/iu.exec(input);
+      if (!match) return input;
+      let hour = Number(match[1]);
+      if (hour < 1 || hour > 12) return input;
+      const suffix = match[3].toUpperCase();
+      if (suffix === "م" || suffix === "PM") {
+        if (hour < 12) hour += 12;
+      } else if (hour === 12) {
+        hour = 0;
+      }
+      return String(hour).padStart(2, "0") + ":" + match[2];
+    }
+
+    function formatBookingTime(value) {
+      const input = String(value ?? "").trim();
+      const normalized = normalizeBookingTime(input);
+      const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(normalized);
+      if (!match) return input;
+      const hour = Number(match[1]);
+      return String(hour % 12 || 12).padStart(2, "0") + ":" + match[2]
+        + " " + (hour < 12 ? "ص" : "م");
+    }
+
     async function saveRecord(type, item) {
       if (!isUserAuthenticated || !activeUserUid || queueRestoreBlocked) {
         setStatus("لم يتم حفظ التعديل لأن جلسة الحساب أو قائمة الأوفلاين تحتاج مراجعة.");
         throw new Error("Saving is blocked until the active queue is verified.");
+      }
+      if (type === "bookings" && item && typeof item === "object") {
+        item = { ...item, time: normalizeBookingTime(item.time) };
       }
 
       if (currentRole !== "admin") {
@@ -1966,7 +1995,7 @@
       const time = document.getElementById("bkTime").value;
       const branch = document.getElementById("bkBranch").value;
 
-      const conflict = state.bookings.find(b => b.date === date && b.time === time && b.branch === branch && b.status !== "ملغي");
+      const conflict = state.bookings.find(b => b.date === date && normalizeBookingTime(b.time) === normalizeBookingTime(time) && b.branch === branch && b.status !== "ملغي");
       if (conflict) {
         alert("هذا الموعد محجوز مسبقاً في نفس الفرع، يرجى اختيار موعد آخر.");
         return;
@@ -2001,7 +2030,7 @@
         return;
       }
       container.innerHTML = state.bookings.map(b => {
-        const msg = `مرحباً ${b.name}، تذكير بموعدك في عيادة RAM Clinics (${b.branch}) يوم ${b.date} الساعة ${b.time} (${b.visitType}). نرحب بكم دائماً.`;
+        const msg = `مرحباً ${b.name}، تذكير بموعدك في عيادة RAM Clinics (${b.branch}) يوم ${b.date} الساعة ${formatBookingTime(b.time)} (${b.visitType}). نرحب بكم دائماً.`;
         return `
           <article class="item-card">
             <div class="card-top">
@@ -2009,7 +2038,7 @@
               <span class="tag ${b.arrived ? "ok" : "warn"}">${b.arrived ? "حضر العيادة" : esc(b.status)}</span>
             </div>
             <div class="meta">الهاتف: ${esc(b.phone)} | الفرع: <strong>${esc(b.branch)}</strong></div>
-            <div class="meta">الموعد: <strong>${esc(b.date)} — ${esc(b.time)}</strong> (${esc(b.visitType)})</div>
+            <div class="meta">الموعد: <strong>${esc(b.date)} — ${esc(formatBookingTime(b.time))}</strong> (${esc(b.visitType)})</div>
             <div class="card-actions no-print">
               <a href="${waUrl(b.phone, msg)}" target="_blank"><button type="button" class="success sm">تذكير / ترحيب واتساب</button></a>
               ${(["admin", "reception"].includes(currentRole)) ? `
