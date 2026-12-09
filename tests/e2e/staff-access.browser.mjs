@@ -42,28 +42,46 @@ function buildEmulatorHtml() {
   return html;
 }
 
-async function findRecordByName(testEnv, collectionName, name) {
-  return testEnv.withSecurityRulesDisabled(async (context) => {
-    const snapshot = await getDocs(collection(context.firestore(), collectionName));
-    const found = snapshot.docs.find(item => item.data().name === name);
-    return found ? { id: found.id, data: found.data() } : null;
-  });
+async function decodeFirestoreValue(value) {
+  if (!value || typeof value !== "object") return value;
+  if (Object.hasOwn(value, "stringValue")) return value.stringValue;
+  if (Object.hasOwn(value, "booleanValue")) return value.booleanValue;
+  if (Object.hasOwn(value, "integerValue")) return Number(value.integerValue);
+  if (Object.hasOwn(value, "doubleValue")) return value.doubleValue;
+  if (Object.hasOwn(value, "timestampValue")) return value.timestampValue;
+  if (Object.hasOwn(value, "nullValue")) return null;
+  if (value.mapValue?.fields) return decodeFirestoreFields(value.mapValue.fields);
+  if (value.arrayValue?.values) return value.arrayValue.values.map(decodeFirestoreValue);
+  if (value.arrayValue) return [];
+  return value;
 }
 
-async function waitForRecordState(testEnv, collectionName, name, shouldExist = true, timeoutMs = 15000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    const found = await findRecordByName(testEnv, collectionName, name);
-    if (Boolean(found) === shouldExist) return found;
-    await new Promise(resolve => setTimeout(resolve, 200));
-  }
-  throw new Error("Timed out waiting for " + collectionName + " record " + name + " to "
-    + (shouldExist ? "exist" : "be deleted"));
+function decodeFirestoreFields(fields = {}) {
+  return Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, decodeFirestoreValue(value)]));
+}
+
+async function listEmulatorRecords(collectionName) {
+  const url = "http://127.0.0.1:8080/v1/projects/" + PROJECT_ID
+    + "/databases/(default)/documents/" + encodeURIComponent(collectionName) + "?pageSize=1000";
+  const response = await fetch(url, { headers: { authorization: "Bearer owner" } });
+  const body = await response.text();
+  if (!response.ok) throw new Error("Firestore emulator list failed (" + response.status + "): " + body.slice(0, 1000));
+  const parsed = body ? JSON.parse(body) : {};
+  return (parsed.documents || []).map(document => ({
+    id: document.name?.split("/").pop() || null,
+    data: decodeFirestoreFields(document.fields || {}),
+  }));
+}
+
+async function findRecordByName(_testEnv, collectionName, name) {
+  const records = await listEmulatorRecords(collectionName);
+  return records.find(item => item.data.name === name) || null;
 }
 
 async function fetchEmulatorDocument(collectionName, documentId) {
   const url = "http://127.0.0.1:8080/v1/projects/" + PROJECT_ID
-    + "/databases/(default)/documents/" + collectionName + "/" + encodeURIComponent(documentId);
+    + "/databases/(default)/documents/" + encodeURIComponent(collectionName)
+    + "/" + encodeURIComponent(documentId);
   const response = await fetch(url, { headers: { authorization: "Bearer owner" } });
   const body = await response.text();
   if (response.status === 404) return { status: 404, exists: false };
@@ -73,23 +91,24 @@ async function fetchEmulatorDocument(collectionName, documentId) {
     status: response.status,
     exists: true,
     id: document.name?.split("/").pop() || null,
+    data: decodeFirestoreFields(document.fields || {}),
     fields: Object.keys(document.fields || {}),
     name: document.fields?.name?.stringValue || null,
   };
 }
 
-async function waitForDocumentState(testEnv, collectionName, documentId, shouldExist = true, timeoutMs = 15000) {
+async function waitForDocumentState(_testEnv, collectionName, documentId, shouldExist = true, timeoutMs = 15000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    const found = await testEnv.withSecurityRulesDisabled(async context => {
-      const snapshot = await getDocFromServer(doc(context.firestore(), collectionName, documentId));
-      return snapshot.exists() ? { id: snapshot.id, data: snapshot.data() } : null;
-    });
-    if (Boolean(found) === shouldExist) return found;
+    const found = await fetchEmulatorDocument(collectionName, documentId);
+    if (found.status !== 200 && found.status !== 404) {
+      throw new Error("Firestore emulator document read failed: " + JSON.stringify(found));
+    }
+    if (found.exists === shouldExist) return found;
     await new Promise(resolve => setTimeout(resolve, 200));
   }
   throw new Error("Timed out waiting for " + collectionName + "/" + documentId + " to "
-    + (shouldExist ? "exist" : "be deleted"));
+    + (shouldExist ? "exist" : "be deleted") + " according to the Firestore emulator REST API");
 }
 
 async function waitForEmptyPendingQueue(page, uid, timeoutMs = 15000) {
