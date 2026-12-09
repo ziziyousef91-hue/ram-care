@@ -12,15 +12,47 @@ permissions:
 jobs:
   preview-safety:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
           node-version: '24'
+
+      - name: Install isolated test dependencies
+        run: npm install --no-audit --no-fund
+
       - name: Validate isolated preview assets and config
         run: node --test tests/cloudflare-preview-smoke.test.mjs
+
       - name: Validate Wrangler static-asset bundle without deployment
         run: npx --yes wrangler@4.172.1 deploy --dry-run --config wrangler.jsonc
+
+      - name: Install Chromium for real-browser verification
+        run: npx playwright install --with-deps chromium
+
+      - name: Run UI-only preview in local Wrangler and test it in Chromium
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4.172.1 dev --local --config wrangler.jsonc --port 8787 > /tmp/ram-clinics-wrangler-preview.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+
+          for attempt in $(seq 1 45); do
+            if curl --silent --fail http://127.0.0.1:8787/ -o /tmp/ram-clinics-preview.html; then
+              break
+            fi
+            sleep 1
+          done
+
+          if ! grep -q 'RAM Clinics' /tmp/ram-clinics-preview.html; then
+            cat /tmp/ram-clinics-wrangler-preview.log
+            echo "Local Wrangler preview did not serve the expected RAM Clinics page."
+            exit 1
+          fi
+
+          node --test tests/cloudflare-preview.browser.test.mjs
