@@ -20,7 +20,7 @@ const FIELD_GROUPS = Object.freeze({
   admin: ["address", "age", "job", "branch", "type", "doctor", "stage"],
   medical: ["history", "diagnosis", "clinicalNotes"],
   treatment: ["medicationPlan", "treatmentPlan", "sessionsPlan"],
-  finance: ["examFee", "medsCost"],
+  finance: ["examFee", "medsCost", "payments", "balance"],
   receptionNotes: ["notes"]
 });
 
@@ -37,7 +37,7 @@ const LEGACY_TO_NEW = Object.freeze({
     medicationPlan: "medicationPlan", treatment: "treatmentPlan",
     sessionsPlan: "sessionsPlan"
   },
-  finance: { examFee: "examFee", medsCost: "medsCost" },
+  finance: { examFee: "examFee", medsCost: "medsCost", payments: "payments", balance: "balance" },
   receptionNotes: { receptionNotes: "notes" }
 });
 
@@ -128,7 +128,7 @@ export function composePatientRecord(id, parts = {}) {
     admin: { address: "address", age: "age", job: "job", branch: "branch", type: "type", doctor: "doctor", stage: "stage" },
     medical: { history: "history", diagnosis: "diagnosis", clinicalNotes: "clinicalNotes" },
     treatment: { medicationPlan: "medicationPlan", treatmentPlan: "treatment", sessionsPlan: "sessionsPlan" },
-    finance: { examFee: "examFee", medsCost: "medsCost" },
+    finance: { examFee: "examFee", medsCost: "medsCost", payments: "payments", balance: "balance" },
     receptionNotes: { notes: "receptionNotes" }
   };
   for (const [group, mapping] of Object.entries(reverseGroups)) {
