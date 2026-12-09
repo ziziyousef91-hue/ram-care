@@ -142,7 +142,19 @@ test("doctor can read contacts and manage clinical data, but cannot edit contact
   await assertSucceeds(getDoc(doc(db, "ram_care_patient_medical", "patient-1")));
   await assertSucceeds(getDoc(doc(db, "ram_care_patient_treatment", "patient-1")));
   await assertSucceeds(updateDoc(doc(db, "ram_care_patient_medical", "patient-1"), {
-    diagnosis: "updated synthetic diagnosis",
+    diagnosis: "updated synthetic diagnosis", updatedBy: TEST_UIDS.doctor,
+  }));
+  await assertFails(updateDoc(doc(db, "ram_care_patient_medical", "patient-1"), {
+    diagnosis: "spoofed updater", updatedBy: "some-other-user",
+  }));
+  await assertFails(setDoc(doc(db, "ram_care_patient_medical", "missing-updater"), {
+    diagnosis: "missing audit actor",
+  }));
+  await assertSucceeds(setDoc(doc(db, "ram_care_patient_treatment", "doctor-treatment"), {
+    treatmentPlan: "synthetic doctor plan", updatedBy: TEST_UIDS.doctor,
+  }));
+  await assertFails(setDoc(doc(db, "ram_care_patient_treatment", "spoofed-treatment"), {
+    treatmentPlan: "synthetic spoofed plan", updatedBy: "some-other-user",
   }));
   await assertFails(updateDoc(doc(db, "ram_care_patient_contacts", "patient-1"), {
     phone: "01099999999",
