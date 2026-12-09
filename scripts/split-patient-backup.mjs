@@ -44,11 +44,66 @@ function normalizeBookingTime(value) {
 function validDocumentId(value) {
   return typeof value === "string"
     && value.length > 0
+    && value.trim() === value
     && Buffer.byteLength(value, "utf8") <= 1500
     && !value.includes("/")
     && value !== "."
     && value !== ".."
     && !/^__.*__$/.test(value);
+}
+
+const PATIENT_STRING_LIMITS = {
+  name: 150,
+  phone: 30,
+  address: 500,
+  job: 150,
+  branch: 120,
+  type: 120,
+  doctor: 150,
+  stage: 200,
+  history: 10000,
+  diagnosis: 10000,
+  sessionsPlan: 5000,
+  treatment: 10000,
+  receptionNotes: 10000,
+  updatedAt: 100,
+};
+
+function invalidLegacyPatientFields(patient) {
+  const invalid = [];
+  for (const [key, maxLength] of Object.entries(PATIENT_STRING_LIMITS)) {
+    if (!Object.hasOwn(patient, key) || patient[key] == null) continue;
+    if (typeof patient[key] !== "string" || patient[key].length > maxLength) {
+      invalid.push(key);
+    }
+  }
+
+  if (Object.hasOwn(patient, "age") && patient.age != null && patient.age !== "") {
+    if (typeof patient.age === "number") {
+      if (!Number.isInteger(patient.age) || patient.age < 1 || patient.age > 120) invalid.push("age");
+    } else if (typeof patient.age === "string") {
+      const age = patient.age.trim();
+      if (!/^\d{1,3}$/.test(age) || Number(age) < 1 || Number(age) > 120) invalid.push("age");
+    } else {
+      invalid.push("age");
+    }
+  }
+
+  if (typeof patient.updatedAt === "string" && patient.updatedAt.trim()
+      && !Number.isFinite(Date.parse(patient.updatedAt))) {
+    invalid.push("updatedAt");
+  }
+
+  return [...new Set(invalid)];
+}
+
+function validNonNegativeAmount(value) {
+  if (typeof value === "number") return Number.isFinite(value) && value >= 0;
+  if (typeof value !== "string") return false;
+  const text = value.trim();
+  if (!/^\d+(?:\.\d+)?$/.test(text)) return false;
+  const amount = Number(text);
+  return Number.isFinite(amount) && amount >= 0;
 }
 
 function normalizedPhoneForReview(value) {
@@ -85,7 +140,8 @@ export function splitPatientBackup(backup) {
   const countsById = new Map();
   for (const item of patients) {
     const id = item && typeof item === "object" && !Array.isArray(item)
-      ? asText(item.id)
+      && typeof item.id === "string"
+      ? item.id
       : "";
     if (id) countsById.set(id, (countsById.get(id) || 0) + 1);
   }
@@ -96,7 +152,7 @@ export function splitPatientBackup(backup) {
   const phoneGroups = new Map();
   patients.forEach(item => {
     if (!item || typeof item !== "object" || Array.isArray(item)) return;
-    const id = asText(item.id);
+    const id = typeof item.id === "string" ? item.id : "";
     const phone = normalizedPhoneForReview(item.phone);
     if (!validDocumentId(id) || (countsById.get(id) || 0) !== 1 || !phone) return;
     const ids = phoneGroups.get(phone) || [];
@@ -110,7 +166,8 @@ export function splitPatientBackup(backup) {
   const bookingIdCounts = new Map();
   for (const item of bookings) {
     const id = item && typeof item === "object" && !Array.isArray(item)
-      ? asText(item.id) : "";
+      && typeof item.id === "string"
+      ? item.id : "";
     if (id) bookingIdCounts.set(id, (bookingIdCounts.get(id) || 0) + 1);
   }
   const duplicateBookingIds = [...bookingIdCounts.entries()]
@@ -145,6 +202,7 @@ export function splitPatientBackup(backup) {
       duplicateIds,
       duplicatePhoneGroups,
       invalidDocumentIds: [],
+      invalidPatientFields: [],
       blockedRecords: [],
       invalidContactRecords: [],
       invalidFinanceRecords: [],
@@ -176,16 +234,18 @@ export function splitPatientBackup(backup) {
       return;
     }
 
-    const id = asText(booking.id);
-    if (!id) {
+    const rawId = booking.id;
+    if (rawId == null || rawId === "") {
       result.report.blockedBookingRecords.push({ recordIndex, reason: "missing-id" });
       return;
     }
-    if (!validDocumentId(id)) {
-      result.report.invalidBookingIds.push({ recordIndex, id, reason: "invalid-firestore-document-id" });
-      result.report.blockedBookingRecords.push({ recordIndex, id, reason: "invalid-document-id" });
+    if (!validDocumentId(rawId)) {
+      const idForReport = typeof rawId === "string" ? rawId : String(rawId).slice(0, 200);
+      result.report.invalidBookingIds.push({ recordIndex, id: idForReport, reason: "invalid-firestore-document-id" });
+      result.report.blockedBookingRecords.push({ recordIndex, id: idForReport, reason: "invalid-document-id" });
       return;
     }
+    const id = rawId;
     if ((bookingIdCounts.get(id) || 0) > 1) {
       result.report.blockedBookingRecords.push({ recordIndex, id, reason: "duplicate-id" });
       return;
@@ -253,16 +313,18 @@ export function splitPatientBackup(backup) {
       return;
     }
 
-    const id = asText(patient.id);
-    if (!id) {
+    const rawId = patient.id;
+    if (rawId == null || rawId === "") {
       result.report.blockedRecords.push({ recordIndex, reason: "missing-id" });
       return;
     }
-    if (!validDocumentId(id)) {
-      result.report.invalidDocumentIds.push({ recordIndex, id, reason: "invalid-firestore-document-id" });
-      result.report.blockedRecords.push({ recordIndex, id, reason: "invalid-document-id" });
+    if (!validDocumentId(rawId)) {
+      const idForReport = typeof rawId === "string" ? rawId : String(rawId).slice(0, 200);
+      result.report.invalidDocumentIds.push({ recordIndex, id: idForReport, reason: "invalid-firestore-document-id" });
+      result.report.blockedRecords.push({ recordIndex, id: idForReport, reason: "invalid-document-id" });
       return;
     }
+    const id = rawId;
     if ((countsById.get(id) || 0) > 1) {
       result.report.blockedRecords.push({ recordIndex, id, reason: "duplicate-id" });
       return;
@@ -272,6 +334,13 @@ export function splitPatientBackup(backup) {
     if (unexpected.length) {
       result.report.unknownFields.push({ recordIndex, id, fields: unexpected });
       result.report.blockedRecords.push({ recordIndex, id, reason: "unknown-fields-require-review" });
+      return;
+    }
+
+    const invalidFields = invalidLegacyPatientFields(patient);
+    if (invalidFields.length) {
+      result.report.invalidPatientFields.push({ recordIndex, id, fields: invalidFields });
+      result.report.blockedRecords.push({ recordIndex, id, reason: "invalid-known-field-values" });
       return;
     }
 
@@ -309,11 +378,10 @@ export function splitPatientBackup(backup) {
       const finance = {};
       let valid = true;
       for (const key of financeKeys) {
-        const amount = Number(patient[key]);
-        if (patient[key] === "" || patient[key] == null || !Number.isFinite(amount) || amount < 0) {
+        if (!validNonNegativeAmount(patient[key])) {
           valid = false;
         } else {
-          finance[key] = amount;
+          finance[key] = Number(patient[key]);
         }
       }
       if (valid) {

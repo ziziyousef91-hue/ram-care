@@ -89,6 +89,7 @@ test("flags incomplete contact records and invalid financial amounts for manual 
     patients: [
       { id: "missing-phone", name: "Synthetic", diagnosis: "test diagnosis" },
       { id: "bad-finance", name: "Synthetic", phone: "01000000005", examFee: -2 },
+      { id: "coerced-finance", name: "Synthetic", phone: "01000000006", examFee: [] },
     ],
   });
 
@@ -98,9 +99,50 @@ test("flags incomplete contact records and invalid financial amounts for manual 
   assert.deepEqual(result.report.invalidContactRecords, [{
     recordIndex: 1, id: "missing-phone", missing: ["phone"],
   }]);
-  assert.deepEqual(result.report.invalidFinanceRecords, [{
-    recordIndex: 2, id: "bad-finance", fields: ["examFee"],
-  }]);
+  assert.deepEqual(result.report.invalidFinanceRecords, [
+    { recordIndex: 2, id: "bad-finance", fields: ["examFee"] },
+    { recordIndex: 3, id: "coerced-finance", fields: ["examFee"] },
+  ]);
+});
+
+test("blocks known fields with malformed types instead of coercing them to lossy strings", () => {
+  const result = splitPatientBackup({
+    patients: [
+      { id: "bad-history", name: "Synthetic", phone: "01000000601", history: { episodes: ["must preserve"] } },
+      { id: "bad-treatment", name: "Synthetic", phone: "01000000602", treatment: ["must", "not", "flatten"] },
+      { id: "bad-name", name: { first: "Synthetic" }, phone: "01000000603" },
+      { id: "bad-age", name: "Synthetic", phone: "01000000604", age: { years: 30 } },
+      { id: "good-record", name: "Synthetic Good", phone: "01000000605", history: "safe history" },
+    ],
+  });
+
+  assert.equal(result.report.acceptedPatientCount, 1);
+  assert.deepEqual(result.contacts, [{ id: "good-record", data: { name: "Synthetic Good", phone: "01000000605" } }]);
+  assert.deepEqual(result.medical, [{ id: "good-record", data: { history: "safe history" } }]);
+  assert.equal(result.treatment.some(item => ["bad-history", "bad-treatment", "bad-name", "bad-age"].includes(item.id)), false);
+  assert.deepEqual(result.report.invalidPatientFields.map(item => ({ id: item.id, fields: item.fields })), [
+    { id: "bad-history", fields: ["history"] },
+    { id: "bad-treatment", fields: ["treatment"] },
+    { id: "bad-name", fields: ["name"] },
+    { id: "bad-age", fields: ["age"] },
+  ]);
+  assert.ok(result.report.blockedRecords.every(record => record.reason === "invalid-known-field-values"));
+});
+
+test("invalid IDs are not silently coerced to strings", () => {
+  const result = splitPatientBackup({
+    patients: [{ id: 123, name: "Synthetic Patient", phone: "01000000606" }],
+    bookings: [{ id: 456, name: "Synthetic Patient", phone: "01000000607" }],
+  });
+
+  assert.equal(result.contacts.length, 0);
+  assert.equal(result.bookings.length, 0);
+  assert.deepEqual(result.report.invalidDocumentIds, [
+    { recordIndex: 1, id: "123", reason: "invalid-firestore-document-id" },
+  ]);
+  assert.deepEqual(result.report.invalidBookingIds, [
+    { recordIndex: 1, id: "456", reason: "invalid-firestore-document-id" },
+  ]);
 });
 
 test("blocks invalid Firestore document IDs and reports duplicate phone candidates without merging", () => {
