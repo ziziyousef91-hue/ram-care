@@ -905,7 +905,7 @@
     import { encryptBackup, decryptBackup, isEncryptedBackup } from "./backup-crypto.js";
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import {
-      getFirestore, collection, doc, getDoc, getDocFromServer, getDocs, setDoc, deleteDoc, onSnapshot, writeBatch, waitForPendingWrites
+      getFirestore, collection, doc, getDoc, getDocFromServer, getDocsFromServer, setDoc, deleteDoc, onSnapshot, writeBatch, waitForPendingWrites
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
     import {
       getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut,
@@ -2210,7 +2210,7 @@
             legacy: "ram_care_patients"
           };
           const snapshots = await Promise.all(Object.entries(auditCollections).map(async ([key, name]) => [
-            key, await getDocs(collection(db, name))
+            key, await getDocsFromServer(collection(db, name))
           ]));
           if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin") {
             staffReadinessAuditResult.textContent = "انتهت جلسة المدير قبل اكتمال الفحص. أعيدي تسجيل الدخول إذا كنتِ ترغبين في إعادة الفحص.";
