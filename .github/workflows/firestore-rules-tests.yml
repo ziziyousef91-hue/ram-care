@@ -1,0 +1,43 @@
+name: Firestore Rules Security Tests
+
+on:
+  push:
+    branches:
+      - 'ram-care-security-*'
+      - 'ram-care-primary-*'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firestore-rules-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-firestore-rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Install pinned test dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Run Firestore rules tests in the local emulator
+        run: npm run test:rules
+
+      - name: Install Chromium for isolated browser tests
+        run: npx playwright install --with-deps chromium
+
+      - name: Run staff browser end-to-end checks against local emulators
+        run: npm run test:e2e

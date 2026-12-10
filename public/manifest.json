@@ -1,0 +1,27 @@
+{
+  "name": "RAM CLINICS | إدارة العيادات",
+  "short_name": "RAM CLINICS",
+  "description": "نظام إدارة عيادات التغذية العلاجية والعلاج الطبيعي ومتابعة المرضى - د. رامز يسري",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#073f3b",
+  "theme_color": "#073f3b",
+  "lang": "ar",
+  "dir": "rtl",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

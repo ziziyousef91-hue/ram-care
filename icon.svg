@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+  <title id="title">RAM CLINICS — R gold leaf mark</title>
+  <rect width="512" height="512" rx="112" fill="#073f3b"/>
+  <circle cx="256" cy="256" r="208" fill="none" stroke="#d6b56d" stroke-width="12"/>
+  <path fill="#d6b56d" d="M145 126h128c68 0 108 35 108 93 0 44-24 74-66 86l75 81h-66l-67-76h-63v76h-49zm49 46v94h76c40 0 62-16 62-47s-22-47-62-47z"/>
+  <path d="M246 205c34-8 62-29 78-62 4 30-7 55-33 70-16 9-31 7-45-8z" fill="#073f3b" stroke="#d6b56d" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M250 207c16-17 31-31 49-45" fill="none" stroke="#d6b56d" stroke-width="6" stroke-linecap="round"/>
+</svg>

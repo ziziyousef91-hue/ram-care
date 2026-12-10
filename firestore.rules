@@ -1,0 +1,12 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Safety baseline: preserve the current production policy.
+    // Staff roles must NOT be enabled until patient contact and medical data
+    // have been split and tested in an isolated Firebase project.
+    match /{document=**} {
+      allow read, write: if request.auth != null
+        && request.auth.uid == "1Z9LchbFtFhu26Xh452rG0419Ox1";
+    }
+  }
+}
