@@ -93,3 +93,18 @@ test("root and public deployment entry points keep security guards and all local
   assert.equal(rootAdminUid, "1Z9LchbFtFhu26Xh452rG0419Ox1", "root entry point must retain the approved production manager UID, not a test-project UID");
   assert.equal(publicAdminUid, rootAdminUid, "public and root entry points must authorize the same manager identity");
 });
+
+
+test("primary app exposes an in-app settings section without changing Firebase privileges", async () => {
+  const root = await read("index.html");
+  const publicHtml = await read("public/index.html");
+  for (const [label, html] of [["root", root], ["public", publicHtml]]) {
+    assert.match(html, /data-tab="tabSettings">7\. الإعدادات/);
+    assert.match(html, /id="tabSettings" class="tab-section"/);
+    assert.match(html, /id="settingsThemeBtn"/);
+    assert.match(html, /id="settingsSyncStatus"/);
+    assert.match(html, /إعدادات قاعدة البيانات لا يتم من هذه الشاشة/);
+    assert.match(html, /RAM CLINICS/);
+  }
+  assert.equal(root, publicHtml, "root and public entry points must stay identical");
+});
