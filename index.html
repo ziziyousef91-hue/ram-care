@@ -2811,6 +2811,9 @@
           .filter(key => key !== "patients")
           .reduce((total, key) => total + (Array.isArray(imported[key]) ? imported[key].length : 0), 0);
         const totalWriteCount = splitWriteCount + operationalWriteCount;
+        if (totalWriteCount === 0) {
+          throw new Error("النسخة الاحتياطية لا تحتوي على سجلات قابلة للاستعادة؛ لم يتم تغيير أي بيانات.");
+        }
         if (totalWriteCount > 500) {
           throw new Error("النسخة تتجاوز حد 500 كتابة ذرّية. قسّميها إلى أجزاء أصغر؛ لم يتم حفظ أي جزء.");
         }
