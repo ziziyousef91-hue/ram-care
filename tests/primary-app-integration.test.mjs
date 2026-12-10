@@ -111,3 +111,23 @@ test("primary app exposes an in-app settings section without changing Firebase p
   }
   assert.equal(root, publicHtml, "root and public entry points must stay identical");
 });
+
+
+test("backup restore commits all imported domains in one bounded atomic batch", async () => {
+  const root = await read("index.html");
+  const publicHtml = await read("public/index.html");
+  assert.equal(root, publicHtml, "root and public entry points must stay identical");
+  const start = root.indexOf("const prepared = prepareBackupImport(parsed, activeUserUid);");
+  const end = root.indexOf('console.error("Backup import rejected:"', start);
+  assert.ok(start >= 0 && end > start, "backup import handler must be present");
+  const importHandler = root.slice(start, end);
+  assert.match(importHandler, /if \(pendingOperations\.length\)/);
+  assert.match(importHandler, /const totalWriteCount = splitWriteCount \+ operationalWriteCount/);
+  assert.match(importHandler, /if \(totalWriteCount > 500\)/);
+  assert.match(importHandler, /const importBatch = writeBatch\(db\)/);
+  assert.match(importHandler, /await importBatch\.commit\(\)/);
+  assert.equal((importHandler.match(/\.commit\(\)/g) || []).length, 1,
+    "patients and companion collections must share exactly one Firestore batch commit");
+  assert.doesNotMatch(importHandler, /enqueueOperationsBatch\(/,
+    "backup restore must not split writes between Firestore and a separate offline queue");
+});
