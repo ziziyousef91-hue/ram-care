@@ -31,11 +31,11 @@ function buildEmulatorHtml(adminUid = "1Z9LchbFtFhu26Xh452rG0419Ox1") {
     ],
     [
       "const db = getFirestore(app);",
-      'const db = getFirestore(app);\\n    connectFirestoreEmulator(db, "127.0.0.1", 8080);'
+      'const db = getFirestore(app);\n    connectFirestoreEmulator(db, "127.0.0.1", 8080);'
     ],
     [
       "const auth = getAuth(app);",
-      'const auth = getAuth(app);\\n    connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });'
+      'const auth = getAuth(app);\n    connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });'
     ],
     [
       'const approvedProductionHosts = new Set(["ram-clinics-ui.pages.dev"]);',
@@ -46,7 +46,7 @@ function buildEmulatorHtml(adminUid = "1Z9LchbFtFhu26Xh452rG0419Ox1") {
     if (!html.includes(before)) throw new Error("Test-only public entrypoint injection point was not found: " + before);
     html = html.replace(before, after);
   }
-  const adminUidPattern = /const ADMIN_UID = "[^"]+";[^\\n]*/;
+  const adminUidPattern = /const ADMIN_UID = "[^"]+";[^\n]*/;
   if (!adminUidPattern.test(html)) throw new Error("Test-only admin UID injection point was not found in public/index.html.");
   html = html.replace(adminUidPattern, 'const ADMIN_UID = "' + adminUid + '"; // isolated test admin UID');
   return html;
