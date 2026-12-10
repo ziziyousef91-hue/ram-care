@@ -45,6 +45,8 @@ test("the public entrypoint does not use the retired combined patient collection
   assert.match(html, /ram_care_patient_contacts/);
   assert.match(html, /ram_care_patient_medical/);
   assert.match(html, /ram_care_patient_finance/);
+  assert.match(html, /await getDocsFromServer\(collection\(db, name\)\)/,
+    "the read-only readiness audit must fetch fresh records from Firestore server");
 });
 
 
