@@ -902,7 +902,7 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
     import {
       getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut,
-      setPersistence, browserLocalPersistence, getIdTokenResult
+      setPersistence, browserLocalPersistence
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 
     const firebaseConfig = {
@@ -1962,17 +1962,9 @@
         return;
       }
 
-      // Admin capability comes only from a trusted server-issued custom claim.
-      // A fixed UID is not an authorization grant; Firestore rules enforce the same claim.
-      let hasTrustedAdminClaim = false;
-      try {
-        const tokenResult = await getIdTokenResult(user, true);
-        hasTrustedAdminClaim = tokenResult?.claims?.admin === true;
-      } catch (claimError) {
-        console.error("Could not refresh trusted admin claim:", claimError);
-      }
-
-      if (hasTrustedAdminClaim) {
+      // Keep the UI gate aligned with the checked-in production Firestore rules,
+      // which authorize this verified Firebase Auth UID. Never trust a browser-selected role.
+      if (user.uid === ADMIN_UID) {
         stopStaffProfileListener();
         const needsLocalRestore = !isAdminAuthenticated || activeUserUid !== user.uid;
         isUserAuthenticated = true;
