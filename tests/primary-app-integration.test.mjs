@@ -50,6 +50,9 @@ test("root and public deployment entry points keep security guards and all local
     assert.match(html, /approvedProductionHosts\.has\(location\.hostname\)/, entry.label + " entry point must block unapproved preview hosts");
     assert.match(html, /getIdTokenResult/);
     assert.match(html, /hasTrustedAdminClaim/);
+    assert.match(html, /request\.auth\.token\.get\("admin", false\) == true|tokenResult\.claims\.admin === true/, entry.label + " entry point must require a trusted admin claim for elevated access");
+    assert.match(html, /projectId:\s*"ram-care-clinic-7496f"/, entry.label + " entry point must point at the intended Firebase project");
+    assert.ok(html.indexOf("approvedProductionHosts.has(location.hostname)") < html.indexOf("initializeApp(firebaseConfig)"), entry.label + " entry point must block unapproved hosts before initializing Firebase");
     assert.equal(html.includes('collection(db, "ram_care_patients")'), false, entry.label + " entry point must not read the retired combined patient collection");
     for (const importPattern of criticalImports) {
       assert.match(html, importPattern, entry.label + " entry point is missing a required local module import");
