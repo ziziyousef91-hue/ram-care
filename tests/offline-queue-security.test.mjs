@@ -210,6 +210,49 @@ test("backup import preflight validates every record before returning any operat
   assert.deepEqual(patient, patientRecord("import-patient-1"));
 });
 
+test("backup import accepts the primary split-model patient shape including payment ledger and audit metadata", () => {
+  const patient = patientRecord("import-split-patient", {
+    clinicalNotes: "Synthetic clinical note",
+    medicationPlan: "Synthetic medication plan",
+    payments: [{
+      id: "payment-001",
+      amount: 25.5,
+      date: "2026-12-09",
+      method: "cash",
+      createdAt: TIME,
+      createdBy: ADMIN_UID,
+    }],
+    balance: 74.5,
+    createdAt: TIME,
+    createdBy: ADMIN_UID,
+    updatedBy: ADMIN_UID,
+  });
+
+  const prepared = prepareBackupImport({ patients: [patient] }, ADMIN_UID, TIME);
+  assert.deepEqual(prepared.imported.patients, [patient]);
+  assert.equal(prepared.operations.length, 1);
+  assert.equal(prepared.operations[0].type, "patients");
+  assert.equal(prepared.operations[0].item.payments[0].id, "payment-001");
+  assert.equal(prepared.operations[0].item.updatedBy, ADMIN_UID);
+});
+
+test("backup import rejects malformed payment entries in the primary split-model patient shape", () => {
+  const patient = patientRecord("import-split-patient-bad", {
+    payments: [{
+      id: "payment-001",
+      amount: -1,
+      date: "2026-12-09",
+      method: "cash",
+    }],
+    balance: 101,
+    updatedBy: ADMIN_UID,
+  });
+  assert.throws(
+    () => prepareBackupImport({ patients: [patient] }, ADMIN_UID, TIME),
+    /strict schema/
+  );
+});
+
 test("backup import rejects unknown collections, invalid collection values, duplicates, and bad schemas", () => {
   const valid = patientRecord("import-patient-valid");
   assert.throws(
