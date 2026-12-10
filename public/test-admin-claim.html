@@ -74,7 +74,12 @@
       if (!config || config.projectId !== "ram-care-security-test") {
         throw new Error("PROJECT_ID_MISMATCH");
       }
-      if (typeof config.apiKey !== "string" || !config.apiKey || typeof config.authDomain !== "string" || !config.authDomain) {
+      if (config.apiKey === "AIzaSyDRxpc9fLbB0NfZ7xrOpyjCdcHbFSbWIrU") {
+        throw new Error("PRODUCTION_KEY_BLOCKED");
+      }
+      if (typeof config.apiKey !== "string" || !config.apiKey ||
+          config.authDomain !== "ram-care-security-test.firebaseapp.com" ||
+          typeof config.appId !== "string" || !config.appId) {
         throw new Error("CONFIG_INCOMPLETE");
       }
 
@@ -91,7 +96,8 @@
     } catch (error) {
       const messages = {
         PROJECT_ID_MISMATCH: "مرفوض: projectId يجب أن يكون ram-care-security-test فقط.",
-        CONFIG_INCOMPLETE: "إعدادات Firebase غير مكتملة: تأكدي من وجود apiKey وauthDomain."
+        PRODUCTION_KEY_BLOCKED: "مرفوض: مفتاح Firebase المعروف للإنتاج ممنوع في أداة الاختبار.",
+        CONFIG_INCOMPLETE: "الإعدادات غير مكتملة أو authDomain ليس ram-care-security-test.firebaseapp.com. انسخي إعدادات تطبيق Web من مشروع الاختبار دون تعديلها."
       };
       result.textContent = messages[error?.message] || ("تعذر إتمام الفحص (" + (error?.code || error?.message || "خطأ غير معروف") + "). راجعي إعدادات تطبيق Web التجريبي وطريقة تسجيل الدخول بالبريد وكلمة المرور.");
     } finally {
