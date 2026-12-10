@@ -245,6 +245,7 @@
     <button type="button" class="drawer-item" data-tab="tabSubscriptions">4. الاشتراكات</button>
     <button type="button" class="drawer-item" data-tab="tabInventory">5. الصيدلية والأجهزة والتسعير</button>
     <button type="button" class="drawer-item" data-tab="tabReports">6. التقارير والإحصائيات</button>
+    <button type="button" class="drawer-item" data-tab="tabSettings">7. الإعدادات</button>
   </aside>
 
   <div class="container">
@@ -719,6 +720,36 @@
   </div>
 
   <!-- سكربت مستقل لضمان عمل زر القائمة الجانبية (☰) والوضع الليلي/النهاري فوراً -->
+  <!-- إعدادات التطبيق: أدوات آمنة لا تغيّر صلاحيات Firebase أو بيانات الإنتاج -->
+  <div id="tabSettings" class="tab-section">
+    <section class="panel">
+      <h2>إعدادات RAM CLINICS</h2>
+      <p class="muted">إعدادات العرض وحالة التطبيق. أي تغيير في الصلاحيات أو إعدادات قاعدة البيانات لا يتم من هذه الشاشة.</p>
+      <div class="grid-stats">
+        <div class="stat-card">
+          <div class="label">المظهر</div>
+          <div class="value" style="font-size:1rem">الوضع النهاري / الليلي</div>
+          <p class="muted">تغيير المظهر على هذا الجهاز فقط.</p>
+          <button type="button" id="settingsThemeBtn" class="primary">تغيير الوضع</button>
+        </div>
+        <div class="stat-card">
+          <div class="label">حالة الاتصال</div>
+          <div id="settingsSyncStatus" class="value" style="font-size:1rem">جارٍ التحقق…</div>
+          <p class="muted">هذه الحالة تعكس مؤشر المزامنة الظاهر أعلى التطبيق.</p>
+        </div>
+        <div class="stat-card">
+          <div class="label">حماية البيانات</div>
+          <div class="value" style="font-size:1rem">الصلاحيات من الخادم</div>
+          <p class="muted">لا تستخدمي هذه الشاشة لتغيير صلاحيات الموظفين أو مشاركة بيانات المرضى.</p>
+        </div>
+      </div>
+      <div class="notice" role="status" style="margin-top:16px">
+        <strong>تنبيه أمان:</strong>
+        لا تُدخلي بيانات مرضى حقيقية في نسخة المعاينة. إدارة المستخدمين، النسخ الاحتياطي والاستعادة، وإعدادات الفروع تحتاج ربطًا آمنًا واختبارات إضافية قبل إتاحتها.
+      </div>
+    </section>
+  </div>
+
   <script>
     (function () {
       const sideDrawer = document.getElementById("sideDrawer");
@@ -819,6 +850,25 @@
         savedTheme = localStorage.getItem("ram_care_theme_v1") || "dark";
       } catch (e) {}
       applyThemeMode(savedTheme);
+
+      const settingsThemeBtn = document.getElementById("settingsThemeBtn");
+      const settingsSyncStatus = document.getElementById("settingsSyncStatus");
+      function refreshSettingsSyncStatus() {
+        const syncStatus = document.getElementById("syncStatus");
+        if (settingsSyncStatus) {
+          settingsSyncStatus.textContent = syncStatus ? syncStatus.textContent.trim() : "غير متاح";
+        }
+      }
+      if (settingsThemeBtn && themeBtn) {
+        settingsThemeBtn.addEventListener("click", function () {
+          themeBtn.click();
+        });
+      }
+      refreshSettingsSyncStatus();
+      const syncStatusNode = document.getElementById("syncStatus");
+      if (syncStatusNode && settingsSyncStatus && typeof MutationObserver !== "undefined") {
+        new MutationObserver(refreshSettingsSyncStatus).observe(syncStatusNode, { childList: true, characterData: true, subtree: true });
+      }
 
       if (themeBtn) {
         themeBtn.addEventListener("click", function (e) {
