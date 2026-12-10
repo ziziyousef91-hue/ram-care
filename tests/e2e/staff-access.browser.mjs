@@ -713,6 +713,73 @@ async function run() {
     assert.equal(importedLocalRecord?.name, "E2E Valid Import Patient",
       "valid import should update the authorized admin's UID-scoped cache");
 
+    // A rollback must refuse the whole transaction if any imported document has
+    // changed since restore. No sibling record may be deleted on a failed undo.
+    await testEnv.withSecurityRulesDisabled(async context => {
+      await updateDoc(doc(context.firestore(), "ram_care_sessions", "e2e-valid-backup-session"), {
+        status: "changed-after-import",
+      });
+    });
+    const rejectedRollback = new Promise(resolve => {
+      const onRollbackDialog = async dialog => {
+        const details = { type: dialog.type(), message: dialog.message() };
+        await dialog.accept();
+        if (dialog.type() === "alert") {
+          adminPage.off("dialog", onRollbackDialog);
+          resolve(details);
+        }
+      };
+      adminPage.on("dialog", onRollbackDialog);
+    });
+    await adminPage.locator("#rollbackBackupImportBtn").click();
+    const rejectedRollbackDetails = await rejectedRollback;
+    assert.equal(rejectedRollbackDetails.type, "alert");
+    assert.ok(rejectedRollbackDetails.message.includes("تغيّر سجل واحد على الأقل"),
+      "rollback should explain why the full undo was refused");
+    assert.equal((await waitForDocumentState(testEnv, "ram_care_patient_contacts", validImportId, true)).exists, true,
+      "a changed session must prevent deletion of the related imported patient");
+    assert.equal((await waitForDocumentState(testEnv, "ram_care_bookings", "e2e-valid-backup-booking", true)).exists, true,
+      "a failed rollback must leave imported bookings intact");
+
+    // Restore the synthetic session to its exact imported payload, then verify that
+    // an unchanged import can be fully rolled back atomically.
+    await testEnv.withSecurityRulesDisabled(async context => {
+      await setDoc(doc(context.firestore(), "ram_care_sessions", "e2e-valid-backup-session"), validBackup.sessions[0]);
+    });
+    const successfulRollback = new Promise(resolve => {
+      const onRollbackDialog = async dialog => {
+        const details = { type: dialog.type(), message: dialog.message() };
+        await dialog.accept();
+        if (dialog.type() === "alert") {
+          adminPage.off("dialog", onRollbackDialog);
+          resolve(details);
+        }
+      };
+      adminPage.on("dialog", onRollbackDialog);
+    });
+    await adminPage.locator("#rollbackBackupImportBtn").click();
+    const successfulRollbackDetails = await successfulRollback;
+    assert.equal(successfulRollbackDetails.type, "alert");
+    assert.ok(successfulRollbackDetails.message.includes("تم التراجع بنجاح"),
+      "unchanged imported records should be rolled back together");
+    for (const [collectionName, id] of [
+      ["ram_care_patient_contacts", validImportId],
+      ["ram_care_patient_admin", validImportId],
+      ["ram_care_patient_finance", validImportId],
+      ["ram_care_patient_medical", validImportId],
+      ["ram_care_patient_treatment", validImportId],
+      ["ram_care_patient_reception_notes", validImportId],
+      ["ram_care_bookings", "e2e-valid-backup-booking"],
+      ["ram_care_sessions", "e2e-valid-backup-session"],
+    ]) {
+      assert.equal((await waitForDocumentState(testEnv, collectionName, id, false)).exists, false,
+        "successful rollback should remove imported synthetic document " + collectionName + "/" + id);
+    }
+    assert.equal((await waitForDocumentState(testEnv, "ram_care_bookings", "e2e-create-only-conflict-booking", true)).data.name,
+      "Original Synthetic Booking", "rollback must never remove or replace the pre-existing conflict record");
+    assert.equal(await adminPage.locator("#rollbackBackupImportBtn").isVisible(), false,
+      "rollback button should disappear when the session undo journal is consumed");
+
     // Exercise the primary split-model patient lifecycle using synthetic data only:
     // create, verify all six documents, reload, edit, verify again, and reload once more.
     const lifecycleName = "E2E Split Patient Lifecycle";
