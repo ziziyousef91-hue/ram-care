@@ -156,6 +156,24 @@ export function validateRecordPayload(type, id, item) {
   return true;
 }
 
+
+/**
+ * Remove only the exact operation object that just received server acknowledgement.
+ * Queue entries may be replaced while a write is in flight (for example, an upsert
+ * replaced by a delete for the same document). In that case, preserve the newer entry.
+ */
+export function removeProcessedQueueOperation(operations, processedOperation) {
+  if (!Array.isArray(operations)) throw new TypeError("Queue operations must be an array.");
+  if (processedOperation === null || typeof processedOperation !== "object") {
+    throw new TypeError("Processed queue operation must be an object.");
+  }
+  const index = operations.indexOf(processedOperation);
+  if (index < 0) return operations.slice();
+  const next = operations.slice();
+  next.splice(index, 1);
+  return next;
+}
+
 export function getUserStorageKey(uid, type) {
   if (!nonEmptyString(uid, 256)) throw new TypeError("A valid user UID is required.");
   if (!STORAGE_TYPES.has(type)) throw new TypeError("Unknown user-scoped storage type.");

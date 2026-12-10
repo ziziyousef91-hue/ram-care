@@ -62,7 +62,7 @@ test("patient contact limits and installed app cache match the reviewed public e
   assert.equal(manifest.short_name, "RAM CLINICS");
 
   const serviceWorker = readFileSync(resolve(root, "public/sw.js"), "utf8");
-  assert.match(serviceWorker, /CACHE_NAME\s*=\s*"ram-care-cache-v7"/);
+  assert.match(serviceWorker, /CACHE_NAME\s*=\s*"ram-care-cache-v8"/);
   assert.match(serviceWorker, /"\.\/patient-data-model\.js"/);
   assert.match(serviceWorker, /"\.\/patient-payment-browser\.js"/);
   assert.match(serviceWorker, /"\.\/patient-readiness-audit\.js"/);
@@ -77,4 +77,13 @@ test("production entrypoint and privacy notice do not imply that staff access is
   const privacy = readFileSync(resolve(root, "public/privacy.html"), "utf8");
   assert.match(privacy, /يقتصر الوصول الفعلي إلى قاعدة البيانات على حساب المدير المصرّح به/);
   assert.match(privacy, /حسابات الموظفين لم تُفعّل بعد/);
+});
+
+
+test("offline queue acknowledges only the operation that actually completed", () => {
+  assert.match(html, /removeProcessedQueueOperation\(pendingOperations, op\)/);
+  assert.doesNotMatch(html, /pendingOperations\.shift\(\)/);
+  const queueModule = readFileSync(resolve(root, "public/offline-queue-security.js"), "utf8");
+  assert.match(queueModule, /export function removeProcessedQueueOperation/);
+  assert.match(queueModule, /operations\.indexOf\(processedOperation\)/);
 });

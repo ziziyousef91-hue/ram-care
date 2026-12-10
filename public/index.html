@@ -898,7 +898,7 @@
   </script>
 
   <script type="module">
-    import { getUserStorageKey, createQueueOperation, isValidQueueOperation, parsePendingQueue, serializePendingQueue, prepareBackupImport } from "./offline-queue-security.js";
+    import { getUserStorageKey, createQueueOperation, isValidQueueOperation, parsePendingQueue, serializePendingQueue, prepareBackupImport, removeProcessedQueueOperation } from "./offline-queue-security.js";
     import { splitPatientRecord, composePatientRecord } from "./patient-data-model.js";
     import { recordPatientPaymentInBrowser } from "./patient-payment-browser.js";
     import { auditPatientReadiness } from "./patient-readiness-audit.js";
@@ -1505,7 +1505,7 @@
             await setDoc(doc(queueCols[op.type], op.id), payload, { merge: true });
             await waitForPendingWrites(db);
           }
-          pendingOperations.shift();
+          pendingOperations = removeProcessedQueueOperation(pendingOperations, op);
           if (!saveQueue()) {
             setStatus("تم إرسال العملية إلى Firebase، لكن تعذر تحديث النسخة المحلية من قائمة المزامنة. سيُعاد التحقق عند فتح التطبيق.");
             return;
