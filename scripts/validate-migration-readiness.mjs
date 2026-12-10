@@ -24,6 +24,9 @@ function collectionReady(report, kind) {
   const reasons = [];
 
   if (!Number.isInteger(inputCount) || inputCount < 0) reasons.push("invalid-input-count");
+  // An empty collection provides no records to structurally audit. It must not
+  // become an automatic staff-readiness approval; require a separate human review.
+  if (inputCount === 0) reasons.push("no-records-to-audit");
   if (!Number.isInteger(acceptedCount) || acceptedCount !== inputCount) reasons.push("input-accepted-count-mismatch");
 
   for (const key of ARRAY_BLOCKERS[kind]) {
