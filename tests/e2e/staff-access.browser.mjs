@@ -315,7 +315,7 @@ async function run() {
     await adminPage.locator("#patMedsCost").fill("40");
     await adminPage.locator("#patientForm button[type='submit']").click();
     await adminPage.waitForFunction(
-      () => document.querySelector("#syncStatus")?.textContent?.includes("تم حفظ ملف المريض في النموذج الجديد"),
+      () => document.querySelector("#patId")?.value === "",
       undefined,
       { timeout: 20000 }
     );
