@@ -1964,6 +1964,13 @@
     });
     onAuthStateChanged(auth, async user => {
       const generation = ++authStateGeneration;
+      if (lastBackupImportJournal && (!user || lastBackupImportJournal.uid !== user.uid)) {
+        lastBackupImportJournal = null;
+        const rollbackButton = document.getElementById("rollbackBackupImportBtn");
+        const rollbackHint = document.getElementById("rollbackBackupImportHint");
+        if (rollbackButton) rollbackButton.hidden = true;
+        if (rollbackHint) rollbackHint.hidden = true;
+      }
       if (!user) {
         const authNotice = pendingAuthNotice;
         pendingAuthNotice = "";
