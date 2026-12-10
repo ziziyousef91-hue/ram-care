@@ -387,6 +387,84 @@ async function run() {
       );
       assert.equal(queueAfterReject, null, "rejected backup must not enqueue any operation: " + invalidCase.name);
     }
+    // Existing document IDs are conflicts. Even if the backup contains a new
+    // patient before that conflicting booking, the transaction must write nothing.
+    const conflictPatientId = "e2e-create-only-conflict-patient";
+    const conflictBookingId = "e2e-create-only-conflict-booking";
+    await testEnv.withSecurityRulesDisabled(async context => {
+      await setDoc(doc(context.firestore(), "ram_care_bookings", conflictBookingId), {
+        name: "Original Synthetic Booking",
+        phone: "01000000777",
+        branch: "Test Branch",
+        visitType: "exam",
+        date: "2099-01-02",
+        time: "11:00",
+        status: "مؤكد",
+        arrived: false,
+        updatedAt: "2026-12-09T00:00:00.000Z",
+      });
+    });
+    const conflictBackup = {
+      patients: [{
+        id: conflictPatientId,
+        name: "Synthetic Conflict Patient",
+        phone: "01000000778",
+        branch: "Test Branch",
+        type: "Exam",
+        examFee: 0,
+        stage: "new",
+        medsCost: 0,
+        updatedAt: "2026-12-09T00:00:00.000Z",
+      }],
+      bookings: [{
+        id: conflictBookingId,
+        name: "Must Not Replace Original",
+        phone: "01000000779",
+        branch: "Test Branch",
+        visitType: "exam",
+        date: "2099-01-03",
+        time: "12:00",
+        status: "مؤكد",
+        arrived: false,
+        updatedAt: "2026-12-09T00:00:00.000Z",
+      }],
+    };
+    const conflictAlert = new Promise(resolve => {
+      const onConflictDialog = async dialog => {
+        const details = { type: dialog.type(), message: dialog.message() };
+        await dialog.accept();
+        if (dialog.type() === "alert") {
+          adminPage.off("dialog", onConflictDialog);
+          resolve(details);
+        }
+      };
+      adminPage.on("dialog", onConflictDialog);
+    });
+    await adminPage.locator("#importJsonInput").setInputFiles({
+      name: "synthetic-create-only-conflict.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(conflictBackup)),
+    });
+    const conflictDetails = await conflictAlert;
+    assert.equal(conflictDetails.type, "alert");
+    assert.ok(conflictDetails.message.includes("معرّفات السجلات موجودة بالفعل"),
+      "a collision should explain that no data was changed");
+    const conflictPatientDoc = await waitForDocumentState(
+      testEnv, "ram_care_patient_contacts", conflictPatientId, false
+    );
+    assert.equal(conflictPatientDoc.exists, false,
+      "a new patient earlier in the backup must not be partially written before a later collision");
+    const originalConflictBooking = await waitForDocumentState(
+      testEnv, "ram_care_bookings", conflictBookingId, true
+    );
+    assert.equal(originalConflictBooking.data.name, "Original Synthetic Booking",
+      "the pre-existing booking must remain unchanged");
+    const conflictQueue = await adminPage.evaluate(testUid =>
+      localStorage.getItem("ram_care_v3_" + encodeURIComponent(testUid) + "_pending_operations"),
+      backupAdminUid
+    );
+    assert.equal(conflictQueue, null, "conflicted restore must not mutate the offline queue");
+
     // An oversized but otherwise valid backup must be rejected before any
     // server write; this guards against partial restore at the 500-write limit.
     const oversizedBackup = {
