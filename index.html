@@ -2797,32 +2797,55 @@
         const keys = ["patients", "bookings", "sessions", "subs", "inventory"];
         const imported = prepared.imported;
         const patientItems = imported.patients || [];
-        if (patientItems.length && !navigator.onLine) {
-          throw new Error("Importing patient backups requires an online connection for the split patient model.");
+        if (pendingOperations.length) {
+          throw new Error("لا يمكن استعادة نسخة احتياطية قبل مزامنة التعديلات المعلّقة أو مراجعتها.");
         }
-        // Six documents per patient fit in one atomic Firestore batch up to 80 patients.
-        // Reject larger imports before any mutation rather than risk a partial patient restore.
+        if (!navigator.onLine && keys.some(key => Array.isArray(imported[key]) && imported[key].length > 0)) {
+          throw new Error("استعادة النسخة الاحتياطية تحتاج اتصالًا بالخادم؛ لم يتم تغيير أي بيانات.");
+        }
+        // Firestore batches are atomic but limited to 500 writes. Count every split
+        // patient document and every operational record before creating the batch.
+        const splitPatients = patientItems.map(item => splitPatientRecord(item));
+        const splitWriteCount = splitPatients.length * Object.keys(adminPatientCollections).length;
+        const operationalWriteCount = keys
+          .filter(key => key !== "patients")
+          .reduce((total, key) => total + (Array.isArray(imported[key]) ? imported[key].length : 0), 0);
+        const totalWriteCount = splitWriteCount + operationalWriteCount;
         if (patientItems.length > 80) {
-          throw new Error("This backup has more than 80 patients; split-model restore batching must be completed before importing it.");
+          throw new Error("النسخة تحتوي على أكثر من 80 مريضًا؛ قسّمي النسخة إلى أجزاء أصغر قبل الاستعادة.");
         }
-        const queued = prepared.operations
-          .filter(operation => operation.type !== "patients")
-          .map(({ op, type, id, item }) => ({ op, type, id, item }));
+        if (totalWriteCount > 500) {
+          throw new Error("النسخة تتجاوز حد 500 كتابة ذرّية. قسّميها إلى أجزاء أصغر؛ لم يتم حفظ أي جزء.");
+        }
 
+        // Preflight has validated every record. Commit patients and all supported
+        // companion collections in ONE batch so a rejected write cannot leave a
+        // partially restored backup. No offline queue is mutated by this import.
+        const importBatch = writeBatch(db);
+        for (const split of splitPatients) {
+          for (const [group, payload] of Object.entries(split.documents)) {
+            importBatch.set(doc(db, adminPatientCollections[group], split.id), payload, { merge: true });
+          }
+        }
+        for (const key of keys.filter(key => key !== "patients")) {
+          for (const item of imported[key] || []) {
+            const payload = { ...item };
+            // Match the regular queue writer's canonical schema for bookings.
+            if (key === "bookings") delete payload.id;
+            importBatch.set(doc(queueCols[key], item.id), payload, { merge: true });
+          }
+        }
+        if (totalWriteCount > 0) await importBatch.commit();
+
+        // Only publish imported state to this tab after the server acknowledges the
+        // complete batch. Merge local maps because Firestore uses merge:true.
+        for (const split of splitPatients) {
+          for (const [group, payload] of Object.entries(split.documents)) {
+            const previousPart = adminPatientParts[group].get(split.id) || {};
+            adminPatientParts[group].set(split.id, { ...previousPart, ...payload });
+          }
+        }
         if (patientItems.length) {
-          const patientBatch = writeBatch(db);
-          const splitPatients = patientItems.map(item => splitPatientRecord(item));
-          for (const split of splitPatients) {
-            for (const [group, payload] of Object.entries(split.documents)) {
-              patientBatch.set(doc(db, adminPatientCollections[group], split.id), payload, { merge: true });
-            }
-          }
-          await patientBatch.commit();
-          for (const split of splitPatients) {
-            for (const [group, payload] of Object.entries(split.documents)) {
-              adminPatientParts[group].set(split.id, payload);
-            }
-          }
           const patientIds = new Set();
           for (const records of Object.values(adminPatientParts)) {
             for (const id of records.keys()) patientIds.add(id);
@@ -2833,9 +2856,6 @@
           storeUserCacheArray("patients", state.patients);
         }
 
-        // Patient data is committed atomically to the six new collections; other
-        // collections continue through the verified, account-scoped offline queue.
-        if (queued.length) enqueueOperationsBatch(queued);
         for (const key of keys.filter(key => key !== "patients")) {
           if (Object.prototype.hasOwnProperty.call(imported, key)) {
             // Restore is a non-destructive merge; absent IDs are never deleted.
@@ -2846,8 +2866,7 @@
           }
         }
         renderAll();
-        if (queued.length) void flushPendingOperations();
-        alert("تم التحقق من النسخة. ملفات المرضى حُفظت في المجموعات الجديدة، وبقية السجلات وُضعت في قائمة المزامنة.");
+        alert("تم التحقق من النسخة. ملفات المرضى حُفظت في المجموعات الجديدة، وبقية السجلات حُفظت معها في عملية ذرّية واحدة.");
       } catch (err) {
         console.error("Backup import rejected:", err);
         alert("لم يتم اعتماد النسخة الاحتياطية. راجعي سلامة الملف وقائمة المزامنة ثم حاولي مرة أخرى.");
