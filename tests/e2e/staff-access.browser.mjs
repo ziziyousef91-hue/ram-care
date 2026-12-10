@@ -484,6 +484,32 @@ async function run() {
         medsCost: 0,
         updatedAt: new Date().toISOString(),
       }],
+      bookings: [{
+        id: "e2e-valid-backup-booking",
+        name: "E2E Backup Booking",
+        phone: "01000000997",
+        branch: "فرع تجريبي",
+        visitType: "follow-up",
+        date: "2099-01-01",
+        time: "10:00",
+        status: "مؤكد",
+        arrived: false,
+        updatedAt: new Date().toISOString(),
+      }],
+      sessions: [{
+        id: "e2e-valid-backup-session",
+        patientName: "E2E Valid Import Patient",
+        type: "PT",
+        price: 100,
+        doctor: "Dr Test",
+        docPercent: 50,
+        docShare: 50,
+        date: "2099-01-01",
+        status: "لم تتم بعد",
+        updatedAt: new Date().toISOString(),
+      }],
+      subs: [],
+      inventory: [],
     };
     const validImportDialogs = [];
     const validImportDialog = new Promise(resolve => {
@@ -525,6 +551,17 @@ async function run() {
       testEnv, "ram_care_patient_finance", validImportId, true
     );
     assert.equal(importedFinanceRecord.data.examFee, 0);
+    const importedBooking = await waitForDocumentState(
+      testEnv, "ram_care_bookings", "e2e-valid-backup-booking", true
+    );
+    assert.equal(importedBooking.data.name, "E2E Backup Booking");
+    assert.equal(importedBooking.data.id, undefined,
+      "booking document IDs must remain Firestore document IDs, not payload fields");
+    const importedSession = await waitForDocumentState(
+      testEnv, "ram_care_sessions", "e2e-valid-backup-session", true
+    );
+    assert.equal(importedSession.data.patientName, "E2E Valid Import Patient");
+    assert.equal(importedSession.data.docShare, 50);
     await adminPage.waitForFunction(
       testUid => {
         const raw = localStorage.getItem("ram_care_v3_" + encodeURIComponent(testUid) + "_pending_operations");
