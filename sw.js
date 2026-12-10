@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "ram-care-cache-v8";
+const CACHE_NAME = "ram-care-cache-v9";
 
 const FILES_TO_CACHE = [
   "./",
