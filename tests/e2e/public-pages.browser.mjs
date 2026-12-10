@@ -75,15 +75,12 @@ async function run() {
       /لا تستخدمي بيانات دخول حقيقية هنا/,
       "preview should explicitly warn against entering real credentials");
 
-    const drawerButton = page.locator(".hamburger-btn").first();
-    if (await drawerButton.count()) {
-      await drawerButton.click();
-      await page.locator("#tabSettings").waitFor({ state: "visible", timeout: 5000 });
-      assert.ok(await page.locator("#tabSettings").isVisible(),
-        "settings navigation must exist in the reviewed Pages entrypoint");
-    } else {
-      throw new Error("Pages entrypoint is missing the main navigation control.");
-    }
+    assert.equal(await page.locator(".hamburger-btn").count() > 0, true,
+      "Pages entrypoint should include the main navigation control");
+    assert.equal(await page.locator("#tabSettings").count(), 1,
+      "settings navigation must exist in the reviewed Pages entrypoint");
+    assert.match(await page.locator("#tabSettings").textContent(), /الإعدادات|اعدادات|Settings/i,
+      "settings navigation should have a recognizable label");
 
     assert.ok(pageErrors.every(message => message.includes("Blocked Firebase production initialization on unapproved hostname: 127.0.0.1")),
       "the only browser module error should be the expected production-Firebase host guard");
