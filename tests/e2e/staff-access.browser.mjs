@@ -343,6 +343,10 @@ async function run() {
     }
     const invalidBackupCases = [
       {
+        name: "empty backup",
+        backup: { patients: [], bookings: [], sessions: [], subs: [], inventory: [] },
+      },
+      {
         name: "unknown collection",
         backup: { patients: [], surpriseCollection: [] },
       },
