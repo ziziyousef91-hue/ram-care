@@ -54,3 +54,12 @@ Capture only test outcome, synthetic document IDs, project ID, rules version/com
 ## 5. Explicit stop conditions
 
 Stop and leave readiness flags closed if the deployment source/SHA is uncertain, any role test differs from policy, any count or schema mismatch remains, any unknown field is encountered, or rollback is unproven. Do not fix uncertainty by enabling billing, adding a payment method, publishing proposed rules, or reading live patient records.
+
+
+## Review branch update — 2026-12-10 atomic backup restore
+
+The review branch now validates current split-model patient backups (including payment ledger and audit metadata) before restore. It writes the patient's six separated documents and any included bookings, sessions, subscriptions, and inventory records in one Firestore batch. The handler blocks restore while offline changes remain queued, requires a server connection for non-empty imports, rejects more than 80 patients or more than 500 total writes before committing, and updates visible/local state only after the batch succeeds. The root and `public/` entry points remain identical; both service workers use cache version `ram-care-cache-v7`.
+
+Synthetic browser coverage now includes a multi-domain backup (patient + booking + session), the split patient medical/treatment/finance documents, and a valid but oversized 501-booking backup which must leave no first record written and must not change the offline queue.
+
+This improves **failed-import atomicity**, not rollback of a successful import: the batch uses non-destructive merge writes, and a later correction of a successfully imported but mistaken backup still requires a separately rehearsed reconciliation/rollback procedure. Do not treat this note as cloud-project verification or authorization to publish production rules, deploy, or enable staff.
