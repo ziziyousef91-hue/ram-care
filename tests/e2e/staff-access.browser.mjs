@@ -141,6 +141,10 @@ function startTestServer(html, adminImportHtml = html) {
       type: "text/javascript; charset=utf-8",
       body: readFileSync(new URL("../../public/patient-payment-browser.js", import.meta.url), "utf8"),
     },
+    "/patient-readiness-audit.js": {
+      type: "text/javascript; charset=utf-8",
+      body: readFileSync(new URL("../../public/patient-readiness-audit.js", import.meta.url), "utf8"),
+    },
     "/manifest.json": {
       type: "application/manifest+json; charset=utf-8",
       body: readFileSync(new URL("../../public/manifest.json", import.meta.url), "utf8"),
