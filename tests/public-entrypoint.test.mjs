@@ -21,7 +21,7 @@ test("all relative JavaScript modules imported by the public entrypoint exist", 
   assert.ok(imports.length > 0, "expected relative JavaScript imports in public entrypoint");
   for (const specifier of imports) {
     const path = resolve(root, "public", specifier.slice(2));
-    assert.ok(existsSync(path), \`missing public entrypoint dependency: \${specifier}\`);
+    assert.ok(existsSync(path), `missing public entrypoint dependency: ${specifier}`);
   }
 });
 
