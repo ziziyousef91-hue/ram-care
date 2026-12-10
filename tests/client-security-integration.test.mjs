@@ -35,6 +35,23 @@ test("the embedded RAM CLINICS browser module parses as JavaScript", () => {
   }
 });
 
+test("login stays disabled until the approved-host guard and Firebase initialization complete", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const button = html.match(/<button id="ramLoginSubmit"[^>]*>/)?.[0] || "";
+  assert.match(button, /\\bdisabled\\b/);
+  assert.match(html, /button:disabled\\s*\\{[^}]*cursor:\\s*not-allowed/);
+
+  const module = html.match(/<script type="module">([\\s\\S]*?)<\\/script>/)?.[1] || "";
+  const hostGuard = module.indexOf("if (!approvedProductionHosts.has(location.hostname))");
+  const firebaseInit = module.indexOf("const app = initializeApp(firebaseConfig);");
+  const enableLogin = module.indexOf("loginSubmit.disabled = false;");
+  const loginHandler = module.indexOf('loginForm.addEventListener("submit"');
+  assert.ok(hostGuard >= 0 && firebaseInit > hostGuard);
+  assert.ok(enableLogin > firebaseInit && loginHandler > enableLogin);
+  assert.ok(module.indexOf("submit.disabled = true;", hostGuard) < firebaseInit);
+});
+
+
 test("staff role handling validates profiles and uses the separated data model", () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const module = html.match(/<script type="module">([\s\S]*?)<\/script>/)?.[1] || "";
