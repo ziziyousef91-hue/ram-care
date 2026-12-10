@@ -8,7 +8,8 @@ import {
   serializePendingQueue,
   validateRecordPayload,
   prepareBackupImport,
-} from "../offline-queue-security.js";
+  removeProcessedQueueOperation,
+} from "../public/offline-queue-security.js";
 
 const ADMIN_UID = "admin-test-uid";
 const OTHER_UID = "other-test-uid";
@@ -176,6 +177,31 @@ test("separated staff payload schemas enforce domain-specific field allowlists",
   assert.equal(isValidQueueOperation(createQueueOperation(ADMIN_UID, "upsert", "contacts", "p-1", contact, TIME), ADMIN_UID), true);
   assert.equal(isValidQueueOperation(createQueueOperation(ADMIN_UID, "upsert", "medical", "p-1", medical, TIME), ADMIN_UID), true);
   assert.equal(isValidQueueOperation(createQueueOperation(ADMIN_UID, "upsert", "treatment", "p-1", treatment, TIME), ADMIN_UID), true);
+});
+
+
+test("acknowledging an in-flight upsert does not discard its newer delete", () => {
+  const inFlightUpsert = createQueueOperation(
+    ADMIN_UID, "upsert", "bookings", "booking-race-1", bookingRecord("booking-race-1"), TIME
+  );
+  const newerDelete = createQueueOperation(
+    ADMIN_UID, "delete", "bookings", "booking-race-1", null, TIME
+  );
+
+  // The upsert was sent to Firestore; meanwhile the user replaced it in the live queue
+  // with a delete for the same document. Its acknowledgement must not remove that delete.
+  const currentQueue = [newerDelete];
+  const afterAcknowledgement = removeProcessedQueueOperation(currentQueue, inFlightUpsert);
+  assert.deepEqual(afterAcknowledgement, [newerDelete]);
+  assert.equal(afterAcknowledgement[0].op, "delete");
+  assert.equal(afterAcknowledgement[0].id, inFlightUpsert.id);
+});
+
+test("acknowledging a queued operation removes only its exact instance and preserves order", () => {
+  const first = createQueueOperation(ADMIN_UID, "delete", "bookings", "booking-1", null, TIME);
+  const processed = createQueueOperation(ADMIN_UID, "delete", "bookings", "booking-2", null, TIME);
+  const third = createQueueOperation(ADMIN_UID, "delete", "bookings", "booking-3", null, TIME);
+  assert.deepEqual(removeProcessedQueueOperation([first, processed, third], processed), [first, third]);
 });
 
 test("missing queues are distinct from corrupted queues", () => {
