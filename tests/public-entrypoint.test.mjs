@@ -46,3 +46,21 @@ test("the public entrypoint does not use the retired combined patient collection
   assert.match(html, /ram_care_patient_medical/);
   assert.match(html, /ram_care_patient_finance/);
 });
+
+
+test("patient contact limits and installed app cache match the reviewed public entrypoint", () => {
+  assert.match(html, /id="patName"[^>]*maxlength="150"/);
+  assert.match(html, /id="patPhone"[^>]*maxlength="30"/);
+  assert.match(html, /id="bkName"[^>]*maxlength="150"/);
+  assert.match(html, /id="bkPhone"[^>]*maxlength="30"/);
+
+  const manifestPath = resolve(root, "public/manifest.json");
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  assert.equal(manifest.name, "RAM CLINICS | إدارة العيادات");
+  assert.equal(manifest.short_name, "RAM CLINICS");
+
+  const serviceWorker = readFileSync(resolve(root, "public/sw.js"), "utf8");
+  assert.match(serviceWorker, /CACHE_NAME\s*=\s*"ram-care-cache-v6"/);
+  assert.match(serviceWorker, /"\.\/patient-data-model\.js"/);
+  assert.match(serviceWorker, /"\.\/patient-payment-browser\.js"/);
+});
