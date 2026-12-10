@@ -77,7 +77,7 @@ test("root and public deployment entry points keep security guards and all local
     assert.match(ledger, /from "\.\/patient-data-model\.js";/);
     assert.match(offlineQueue, /export function getUserStorageKey/);
     assert.match(backupCrypto, /export async function encryptBackup/);
-    assert.match(serviceWorker, /ram-care-cache-v7/);
+    assert.match(serviceWorker, /ram-care-cache-v8/);
     for (const moduleName of ["patient-data-model.js", "patient-payment-browser.js", "patient-payment-ledger.js"]) {
       assert.ok(serviceWorker.includes('"./' + moduleName + '"'), prefix + "sw.js must precache " + moduleName);
     }
@@ -133,4 +133,23 @@ test("backup restore is one bounded create-only transaction across all imported 
     "backup restore must reject conflicts rather than overwrite existing records");
   assert.doesNotMatch(importHandler, /enqueueOperationsBatch\(/,
     "backup restore must not split writes between Firestore and a separate offline queue");
+});
+
+
+test("backup rollback deletes only unchanged records created by the latest in-session import", async () => {
+  const root = await read("index.html");
+  const publicHtml = await read("public/index.html");
+  assert.equal(root, publicHtml, "root and public entry points must stay identical");
+  assert.match(root, /id="rollbackBackupImportBtn"/);
+  assert.match(root, /function stableBackupJson\(value\)/);
+  const start = root.indexOf('document.getElementById("rollbackBackupImportBtn").onclick');
+  const end = root.indexOf("// ========== تحديث الإحصائيات والواجهة ==========", start);
+  assert.ok(start >= 0 && end > start, "rollback handler must be present");
+  const handler = root.slice(start, end);
+  assert.match(handler, /await runTransaction\(db, async transaction =>/);
+  assert.match(handler, /stableBackupJson\(snapshot\.data\(\)\)/);
+  assert.match(handler, /transaction\.delete\(entry\.ref\)/);
+  assert.match(handler, /backup-rollback-conflict/);
+  assert.doesNotMatch(handler, /enqueueOperationsBatch\(/);
+  assert.match(root, /lastBackupImportJournal = null/);
 });
