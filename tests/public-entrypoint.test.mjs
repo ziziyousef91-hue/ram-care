@@ -12,8 +12,23 @@ test("Cloudflare Pages public entrypoint exists and is the RAM CLINICS app", () 
   assert.match(html, /<title>RAM CLINICS\s*\|/i);
   assert.match(html, /tabSettings|الإعدادات/);
   assert.match(html, /approvedProductionHosts/);
-  assert.match(html, /getIdTokenResult\(user,\s*true\)/);
-  assert.match(html, /tokenResult\?\.claims\?\.admin\s*===\s*true/);
+  assert.match(html, /if\s*\(user\.uid\s*===\s*ADMIN_UID\)/);
+  assert.doesNotMatch(html, /getIdTokenResult|claims\?\.admin/);
+});
+
+
+test("manager UI gate matches the checked-in production Firestore UID rule", () => {
+  const rulesPath = resolve(root, "firestore.rules");
+  assert.ok(existsSync(rulesPath), "production Firestore rules must exist");
+  const rules = readFileSync(rulesPath, "utf8");
+  const uidMatch = html.match(/const ADMIN_UID = "([^"]+)"/);
+  assert.ok(uidMatch, "entrypoint must declare the approved manager UID");
+  assert.match(html, /if\s*\(user\.uid\s*===\s*ADMIN_UID\)/);
+  assert.ok(
+    rules.includes(`request.auth.uid == "${uidMatch[1]}"`),
+    "manager UID in the UI must match the UID authorized by production Firestore rules"
+  );
+  assert.doesNotMatch(html, /getIdTokenResult|claims\?\.admin/);
 });
 
 test("all relative JavaScript modules imported by the public entrypoint exist", () => {
