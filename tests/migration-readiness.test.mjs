@@ -38,6 +38,24 @@ test("clean synthetic report passes staff collection and release gates", () => {
   assert.equal(result.productionReleaseReady, true);
 });
 
+test("an empty dataset does not automatically approve staff readiness", () => {
+  const report = cleanReport();
+  report.inputPatientCount = 0;
+  report.acceptedPatientCount = 0;
+  report.contactCount = 0;
+  report.inputBookingCount = 0;
+  report.acceptedBookingCount = 0;
+  report.bookingCount = 0;
+
+  const result = validateMigrationReadiness(report);
+  assert.equal(result.collections.contacts.ready, false);
+  assert.equal(result.collections.bookings.ready, false);
+  assert.equal(result.staffCollectionsReady, false);
+  assert.equal(result.productionReleaseReady, false);
+  assert.ok(result.collections.contacts.reasons.includes("no-records-to-audit"));
+  assert.ok(result.collections.bookings.reasons.includes("no-records-to-audit"));
+});
+
 test("duplicate IDs and repeated phone candidates keep contacts readiness closed", () => {
   const report = cleanReport();
   report.duplicateIds = ["synthetic-duplicate"];
