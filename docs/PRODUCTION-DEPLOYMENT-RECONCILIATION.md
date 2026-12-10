@@ -63,3 +63,10 @@ The review branch validates current split-model patient backups (including payme
 Synthetic browser coverage includes a multi-domain backup (patient + booking + session), split patient medical/treatment/finance documents, an oversized 501-booking backup that must not write any record, and a collision case proving that a new patient earlier in a backup is not written if a later booking ID already exists. The original colliding booking must remain unchanged and no offline queue entry may be created.
 
 Create-only import makes rollback safer because it never replaces pre-existing records, but it is not a complete automatic rollback feature. If an import succeeds and is later deemed mistaken, removal of those newly created IDs must still be explicitly reviewed, and any records edited after import must not be deleted blindly. Rehearse a separate rollback workflow in the isolated Firebase test project. Do not treat this note as cloud-project verification or authorization to publish production rules, deploy, or enable staff.
+
+
+## Read-only preview parity check — 2026-12-10
+
+A fresh read-only fetch of `https://ram-care-primary-new-model-2.ram-clinics-ui.pages.dev/` still showed the preview-safe login gate, but the served HTML did not contain the current create-only restore marker (`backup-restore-conflict`) present in the reviewed branch. The Cloudflare PR status metadata also reported the latest `ram-care` Worker build as `Failed / Not deployed` for commit `f20e2d2f79a4b6be91cf2d147574219c6e711a9d`; this is not evidence that the Pages preview deployment changed.
+
+Treat the preview as **not reconciled to the current reviewed source**. Do not use it for real accounts or patient data, and do not claim the latest source is deployed until Cloudflare Pages shows a successful preview with the reviewed commit SHA. No deployment was triggered from this review, and no production target was edited.
