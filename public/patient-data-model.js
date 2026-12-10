@@ -36,8 +36,8 @@ export function splitPatientRecord(patient) {
   const updatedAt = text(patient.updatedAt, 40) || new Date().toISOString();
   const documents = {
     contacts: {
-      name: text(patient.name, 200).trim(),
-      phone: text(patient.phone, 40).trim(),
+      name: text(patient.name, 150).trim(),
+      phone: text(patient.phone, 30).trim(),
       updatedAt
     },
     admin: {
@@ -87,8 +87,8 @@ export function composePatientRecord(id, parts = {}) {
   const latest = timestamps.sort().at(-1) || "";
   return {
     id: safeId,
-    name: text(contacts.name, 200),
-    phone: text(contacts.phone, 40),
+    name: text(contacts.name, 150),
+    phone: text(contacts.phone, 30),
     address: text(admin.address, 500),
     age: text(admin.age, 20),
     job: text(admin.job, 200),
