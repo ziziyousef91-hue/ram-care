@@ -383,6 +383,47 @@ async function run() {
       );
       assert.equal(queueAfterReject, null, "rejected backup must not enqueue any operation: " + invalidCase.name);
     }
+    // An oversized but otherwise valid backup must be rejected before any
+    // server write; this guards against partial restore at the 500-write limit.
+    const oversizedBackup = {
+      bookings: Array.from({ length: 501 }, (_, index) => ({
+        id: "e2e-oversized-atomic-" + index,
+        name: "Synthetic Oversized Booking " + index,
+        phone: "01000000001",
+        branch: "Test Branch",
+        visitType: "follow-up",
+        date: "2099-01-01",
+        time: "10:00",
+        status: "مؤكد",
+        arrived: false,
+        updatedAt: "2026-12-09T00:00:00.000Z",
+      })),
+    };
+    const oversizedDialog = new Promise(resolve => {
+      adminPage.once("dialog", async dialog => {
+        const details = { type: dialog.type(), message: dialog.message() };
+        await dialog.accept();
+        resolve(details);
+      });
+    });
+    await adminPage.locator("#importJsonInput").setInputFiles({
+      name: "synthetic-oversized-backup.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(oversizedBackup)),
+    });
+    const oversizedDetails = await oversizedDialog;
+    assert.equal(oversizedDetails.type, "alert", "oversized backup must be rejected visibly");
+    const firstOversizedDocument = await waitForDocumentState(
+      testEnv, "ram_care_bookings", "e2e-oversized-atomic-0", false
+    );
+    assert.equal(firstOversizedDocument.exists, false,
+      "oversized imports must not leave the first booking written before rejection");
+    const oversizedQueue = await adminPage.evaluate(testUid =>
+      localStorage.getItem("ram_care_v3_" + encodeURIComponent(testUid) + "_pending_operations"),
+      backupAdminUid
+    );
+    assert.equal(oversizedQueue, null, "oversized imports must not mutate the offline queue");
+
     // Exercise encrypted backup import end-to-end: password dialog, decryption,
     // strict preflight, atomic split writes, and emulator persistence.
     const encryptedImportId = "e2e-encrypted-backup-import";
