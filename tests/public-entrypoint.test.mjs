@@ -64,3 +64,12 @@ test("patient contact limits and installed app cache match the reviewed public e
   assert.match(serviceWorker, /"\.\/patient-data-model\.js"/);
   assert.match(serviceWorker, /"\.\/patient-payment-browser\.js"/);
 });
+
+test("production entrypoint and privacy notice do not imply that staff access is already enabled", () => {
+  assert.match(html, /الدخول متاح حاليًا لحساب المدير المصرّح به فقط/);
+  assert.match(html, /تفعيل حسابات الموظفين ينتظر اعتماد مراجعة الأمان وجاهزية البيانات/);
+  assert.match(html, /حسابات الموظفين لم تُفعّل بعد/);
+  const privacy = readFileSync(resolve(root, "public/privacy.html"), "utf8");
+  assert.match(privacy, /يقتصر الوصول الفعلي إلى قاعدة البيانات على حساب المدير المصرّح به/);
+  assert.match(privacy, /حسابات الموظفين لم تُفعّل بعد/);
+});
