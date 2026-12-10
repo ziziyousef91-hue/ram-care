@@ -720,6 +720,8 @@ async function run() {
         status: "changed-after-import",
       });
     });
+    await adminPage.locator("#openDrawerBtn").click();
+    await adminPage.locator('[data-tab="tabReports"]').click();
     const rejectedRollback = new Promise(resolve => {
       const onRollbackDialog = async dialog => {
         const details = { type: dialog.type(), message: dialog.message() };
@@ -779,6 +781,10 @@ async function run() {
       "Original Synthetic Booking", "rollback must never remove or replace the pre-existing conflict record");
     assert.equal(await adminPage.locator("#rollbackBackupImportBtn").isVisible(), false,
       "rollback button should disappear when the session undo journal is consumed");
+
+    // Return to the patient workflow for the subsequent isolated lifecycle test.
+    await adminPage.locator("#openDrawerBtn").click();
+    await adminPage.locator('[data-tab="tabPatients"]').click();
 
     // Exercise the primary split-model patient lifecycle using synthetic data only:
     // create, verify all six documents, reload, edit, verify again, and reload once more.
