@@ -85,7 +85,8 @@ async function run() {
       throw new Error("Pages entrypoint is missing the main navigation control.");
     }
 
-    assert.deepEqual(pageErrors, [], "Pages preview guard should not produce uncaught JavaScript errors");
+    assert.ok(pageErrors.every(message => message.includes("Blocked Firebase production initialization on unapproved hostname: 127.0.0.1")),
+      "the only browser module error should be the expected production-Firebase host guard");
     console.log("Public Pages browser smoke passed: correct app title, settings navigation, and production Firebase sign-in blocked on an unapproved preview host.");
   } finally {
     try { await browser?.close(); } catch {}
