@@ -58,9 +58,13 @@ test("staff role handling validates profiles and uses the separated data model",
   const backupImportEnd = module.indexOf('console.error("Backup import rejected:"', backupImportStart);
   assert.ok(backupImportStart >= 0 && backupImportEnd > backupImportStart);
   const backupImport = module.slice(backupImportStart, backupImportEnd);
-  assert.match(backupImport, /const importBatch = writeBatch\(db\)/);
-  assert.match(backupImport, /await importBatch\.commit\(\)/);
-  assert.doesNotMatch(backupImport, /enqueueOperationsBatch\(queued\)/,
+  assert.match(backupImport, /await runTransaction\(db, async transaction =>/);
+  assert.match(backupImport, /transaction\.get\(entry\.ref\)/);
+  assert.match(backupImport, /transaction\.set\(entry\.ref, entry\.payload\)/);
+  assert.match(backupImport, /backup-restore-conflict/);
+  assert.doesNotMatch(backupImport, /\{ merge: true \}/,
+    "backup restore must reject existing IDs instead of overwriting records");
+  assert.doesNotMatch(backupImport, /enqueueOperationsBatch\(/,
     "backup restore must not split writes between Firestore and the offline queue");
   assert.match(module, /const mergedById = new Map\(state\[key\]/);
   assert.match(module, /!pendingOperations\.length && !queueRestoreBlocked/);
