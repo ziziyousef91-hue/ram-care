@@ -560,7 +560,7 @@ async function run() {
     await passwordDialog.getByRole("button", { name: "متابعة" }).click();
     const encryptedDialogDetails = await encryptedImportDialog;
     assert.equal(encryptedDialogDetails.type, "alert", "encrypted import should show a completion notice");
-    assert.ok(encryptedDialogDetails.message.includes("حُفظت في المجموعات الجديدة"),
+    assert.ok(encryptedDialogDetails.message.includes("حفظ جميع السجلات في عملية ذرّية واحدة"),
       "encrypted import should confirm that patients were written to the split collections");
     const encryptedImportedRecord = await waitForDocumentState(
       testEnv, "ram_care_patient_contacts", encryptedImportId, true
@@ -656,7 +656,7 @@ async function run() {
     assert.equal(validDialogDetails.type, "alert", "valid import should show a completion notice");
     assert.ok(validImportDialogs.some(dialog => dialog.type === "confirm" && dialog.message.includes("غير مشفّرة")),
       "legacy plaintext backup should require an explicit warning confirmation");
-    assert.ok(validDialogDetails.message.includes("حُفظت في المجموعات الجديدة"),
+    assert.ok(validDialogDetails.message.includes("حفظ جميع السجلات في عملية ذرّية واحدة"),
       "valid import notice should confirm the split-model persistence path");
     const importedRecord = await waitForDocumentState(
       testEnv, "ram_care_patient_contacts", validImportId, true
