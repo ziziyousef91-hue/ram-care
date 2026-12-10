@@ -1,0 +1,8 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ram-care",
+  "assets": {
+    "directory": "./public"
+  },
+  "previews": {}
+}
