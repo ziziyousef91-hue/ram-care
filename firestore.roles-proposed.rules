@@ -152,7 +152,18 @@ service cloud.firestore {
           "notes", "createdAt", "createdBy", "updatedAt", "updatedBy"
         ])
         && data.keys().hasAll(["notes"])
-        && data.notes is string;
+        && data.notes is string
+        && data.notes.size() <= 10000
+        && (!data.keys().hasAny(["createdAt"])
+          || data.createdAt is timestamp
+          || (data.createdAt is string && data.createdAt.size() <= 100))
+        && (!data.keys().hasAny(["createdBy"])
+          || (data.createdBy is string && data.createdBy.size() <= 200))
+        && (!data.keys().hasAny(["updatedAt"])
+          || data.updatedAt is timestamp
+          || (data.updatedAt is string && data.updatedAt.size() <= 100))
+        && (!data.keys().hasAny(["updatedBy"])
+          || (data.updatedBy is string && data.updatedBy.size() <= 200));
     }
 
     function validReceptionNote() {
@@ -255,8 +266,9 @@ service cloud.firestore {
     // Reception/nursing operational notes are not part of the clinical record.
     match /ram_care_patient_reception_notes/{patientId} {
       // Free-text notes can accidentally contain diagnoses or other sensitive data.
-      // Keep them admin-only until a reviewed operational-only schema replaces them.
-      allow read, write: if isAdmin();
+      // Keep them admin-only and enforce the declared note schema on all writes.
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() && validReceptionNote();
       allow delete: if isAdmin();
     }
 

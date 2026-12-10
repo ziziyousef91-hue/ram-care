@@ -484,6 +484,30 @@ test("manager finance writes reject negative costs, non-list payments, and unkno
 });
 
 
+test("manager reception-note writes enforce the restricted schema", async () => {
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
+
+  await assertSucceeds(setDoc(doc(adminDb, "ram_care_patient_reception_notes", "valid-note-schema"), {
+    notes: "Synthetic operational note",
+    updatedAt: "2099-01-01T10:00:00.000Z",
+    updatedBy: ADMIN_UID,
+  }));
+
+  await assertFails(setDoc(doc(adminDb, "ram_care_patient_reception_notes", "unknown-field-note"), {
+    notes: "Synthetic operational note",
+    diagnosis: "must be rejected",
+  }));
+
+  await assertFails(setDoc(doc(adminDb, "ram_care_patient_reception_notes", "invalid-note-type"), {
+    notes: { text: "must be a string" },
+  }));
+
+  await assertFails(setDoc(doc(adminDb, "ram_care_patient_reception_notes", "oversized-note"), {
+    notes: "x".repeat(10001),
+  }));
+});
+
+
 test("admin authorization requires the trusted custom claim; a matching UID alone is insufficient", async () => {
   await testEnv.withSecurityRulesDisabled(async (context) => {
     await setDoc(doc(context.firestore(), "ram_care_patient_admin", "synthetic-admin-check"), {
