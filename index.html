@@ -2803,6 +2803,10 @@
         if (!navigator.onLine && keys.some(key => Array.isArray(imported[key]) && imported[key].length > 0)) {
           throw new Error("استعادة النسخة الاحتياطية تحتاج اتصالًا بالخادم؛ لم يتم تغيير أي بيانات.");
         }
+        // Reject the per-patient cap before allocating split payloads.
+        if (patientItems.length > 80) {
+          throw new Error("النسخة تحتوي على أكثر من 80 مريضًا؛ قسّمي النسخة إلى أجزاء أصغر قبل الاستعادة.");
+        }
         // Firestore batches are atomic but limited to 500 writes. Count every split
         // patient document and every operational record before creating the batch.
         const splitPatients = patientItems.map(item => splitPatientRecord(item));
@@ -2811,9 +2815,6 @@
           .filter(key => key !== "patients")
           .reduce((total, key) => total + (Array.isArray(imported[key]) ? imported[key].length : 0), 0);
         const totalWriteCount = splitWriteCount + operationalWriteCount;
-        if (patientItems.length > 80) {
-          throw new Error("النسخة تحتوي على أكثر من 80 مريضًا؛ قسّمي النسخة إلى أجزاء أصغر قبل الاستعادة.");
-        }
         if (totalWriteCount > 500) {
           throw new Error("النسخة تتجاوز حد 500 كتابة ذرّية. قسّميها إلى أجزاء أصغر؛ لم يتم حفظ أي جزء.");
         }
