@@ -16,38 +16,41 @@ const email = "reception-smoke@example.test";
 const password = "E2e-Test-Password-123!";
 
 function buildEmulatorHtml(adminUid = "1Z9LchbFtFhu26Xh452rG0419Ox1") {
-  let html = readFileSync(new URL("../../index.html", import.meta.url), "utf8");
+  let html = readFileSync(new URL("../../public/index.html", import.meta.url), "utf8");
   const replacements = [
     ['apiKey: "AIzaSyDRxpc9fLbB0NfZ7xrOpyjCdcHbFSbWIrU"', 'apiKey: "demo-key"'],
     ['authDomain: "ram-care-clinic-7496f.firebaseapp.com"', 'authDomain: "' + PROJECT_ID + '.firebaseapp.com"'],
     ['projectId: "ram-care-clinic-7496f"', 'projectId: "' + PROJECT_ID + '"'],
     [
-      "getFirestore, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot",
-      "getFirestore, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot, connectFirestoreEmulator"
+      "getFirestore,",
+      "getFirestore, connectFirestoreEmulator,"
     ],
     [
-      "getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut,",
-      "getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, connectAuthEmulator,"
+      "getAuth,",
+      "getAuth, connectAuthEmulator,"
     ],
     [
       "const db = getFirestore(app);",
-      'const db = getFirestore(app);\n    connectFirestoreEmulator(db, "127.0.0.1", 8080);'
+      'const db = getFirestore(app);\\n    connectFirestoreEmulator(db, "127.0.0.1", 8080);'
     ],
     [
       "const auth = getAuth(app);",
-      'const auth = getAuth(app);\n    connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });'
+      'const auth = getAuth(app);\\n    connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });'
+    ],
+    [
+      'const approvedProductionHosts = new Set(["ram-clinics-ui.pages.dev"]);',
+      'const approvedProductionHosts = new Set(["ram-clinics-ui.pages.dev", "127.0.0.1"]);'
     ],
   ];
   for (const [before, after] of replacements) {
-    if (!html.includes(before)) throw new Error("Test-only emulator injection point was not found: " + before);
+    if (!html.includes(before)) throw new Error("Test-only public entrypoint injection point was not found: " + before);
     html = html.replace(before, after);
   }
-  const adminUidLine = 'const ADMIN_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1"; // حساب المدير المؤقت المصرّح به';
-  if (!html.includes(adminUidLine)) throw new Error("Test-only admin UID injection point was not found.");
-  html = html.replace(adminUidLine, 'const ADMIN_UID = "' + adminUid + '"; // isolated test admin UID');
+  const adminUidPattern = /const ADMIN_UID = "[^"]+";[^\\n]*/;
+  if (!adminUidPattern.test(html)) throw new Error("Test-only admin UID injection point was not found in public/index.html.");
+  html = html.replace(adminUidPattern, 'const ADMIN_UID = "' + adminUid + '"; // isolated test admin UID');
   return html;
 }
-
 function decodeFirestoreValue(value) {
   if (!value || typeof value !== "object") return value;
   if (Object.hasOwn(value, "stringValue")) return value.stringValue;
@@ -124,15 +127,23 @@ function startTestServer(html, adminImportHtml = html) {
     "/admin-import.html": { type: "text/html; charset=utf-8", body: adminImportHtml },
     "/offline-queue-security.js": {
       type: "text/javascript; charset=utf-8",
-      body: readFileSync(new URL("../../offline-queue-security.js", import.meta.url), "utf8"),
+      body: readFileSync(new URL("../../public/offline-queue-security.js", import.meta.url), "utf8"),
     },
     "/backup-crypto.js": {
       type: "text/javascript; charset=utf-8",
-      body: readFileSync(new URL("../../backup-crypto.js", import.meta.url), "utf8"),
+      body: readFileSync(new URL("../../public/backup-crypto.js", import.meta.url), "utf8"),
+    },
+    "/patient-data-model.js": {
+      type: "text/javascript; charset=utf-8",
+      body: readFileSync(new URL("../../public/patient-data-model.js", import.meta.url), "utf8"),
+    },
+    "/patient-payment-browser.js": {
+      type: "text/javascript; charset=utf-8",
+      body: readFileSync(new URL("../../public/patient-payment-browser.js", import.meta.url), "utf8"),
     },
     "/manifest.json": {
       type: "application/manifest+json; charset=utf-8",
-      body: readFileSync(new URL("../../manifest.json", import.meta.url), "utf8"),
+      body: readFileSync(new URL("../../public/manifest.json", import.meta.url), "utf8"),
     },
   };
   const server = createServer((request, response) => {
