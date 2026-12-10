@@ -2790,10 +2790,6 @@
         // Strict preflight rejects unknown collections and malformed payloads before
         // the queue, visible state, or account-scoped caches can be changed.
         const prepared = prepareBackupImport(parsed, activeUserUid);
-        if (!encryptedFile && !window.confirm("تحذير: هذه نسخة احتياطية قديمة غير مشفّرة وقد تحتوي على بيانات طبية وشخصية. لا تكملي إلا إذا كنتِ تثقين في الملف ومكان حفظه. متابعة الاستيراد؟")) {
-          e.target.value = "";
-          return;
-        }
         const keys = ["patients", "bookings", "sessions", "subs", "inventory"];
         const imported = prepared.imported;
         const patientItems = imported.patients || [];
@@ -2817,6 +2813,12 @@
         const totalWriteCount = splitWriteCount + operationalWriteCount;
         if (totalWriteCount > 500) {
           throw new Error("النسخة تتجاوز حد 500 كتابة ذرّية. قسّميها إلى أجزاء أصغر؛ لم يتم حفظ أي جزء.");
+        }
+        // Ask for plaintext-backup confirmation only after all preflight/release
+        // gates pass, so rejected or oversized files do not prompt unnecessarily.
+        if (!encryptedFile && !window.confirm("تحذير: هذه نسخة احتياطية قديمة غير مشفّرة وقد تحتوي على بيانات طبية وشخصية. لا تكملي إلا إذا كنتِ تثقين في الملف ومكان حفظه. متابعة الاستيراد؟")) {
+          e.target.value = "";
+          return;
         }
 
         // Preflight has validated every record. Commit patients and all supported
