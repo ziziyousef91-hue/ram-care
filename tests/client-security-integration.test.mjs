@@ -52,6 +52,18 @@ test("login stays disabled until the approved-host guard and Firebase initializa
 });
 
 
+test("PWA entry points and service workers stay in sync after UI changes", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const publicHtml = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  const worker = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
+  const publicWorker = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
+
+  assert.equal(html, publicHtml, "the root and public application entry points must be identical");
+  assert.equal(worker, publicWorker, "the root and public service workers must be identical");
+  assert.match(worker, /const CACHE_NAME = "ram-care-cache-v9";/);
+});
+
+
 test("staff role handling validates profiles and uses the separated data model", () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const module = html.match(/<script type="module">([\s\S]*?)<\/script>/)?.[1] || "";
