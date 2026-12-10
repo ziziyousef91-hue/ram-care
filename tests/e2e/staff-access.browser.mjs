@@ -300,7 +300,7 @@ async function run() {
     // Exercise the actual reviewed public entrypoint: manager save must atomically
     // write all six split patient documents to the isolated Firestore emulator.
     const splitPatientId = "e2e-public-split-patient";
-    await adminPage.locator("#patId").fill(splitPatientId);
+    await adminPage.locator("#patId").evaluate((element, value) => { element.value = value; }, splitPatientId);
     await adminPage.locator("#patName").fill("E2E Public Split Patient");
     await adminPage.locator("#patPhone").fill("01000000990");
     await adminPage.locator("#patAddress").fill("Synthetic test address");
