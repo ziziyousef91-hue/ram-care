@@ -79,7 +79,7 @@ async function run() {
       "Pages entrypoint should include the main navigation control");
     assert.equal(await page.locator("#tabSettings").count(), 1,
       "settings navigation must exist in the reviewed Pages entrypoint");
-    assert.match(await page.locator("#tabSettings").textContent(), /الإعدادات|اعدادات|Settings/i,
+    assert.match(await page.locator("#tabSettings").textContent(), /إعدادات|الإعدادات|اعدادات|Settings/i,
       "settings navigation should have a recognizable label");
 
     assert.ok(pageErrors.every(message => message.includes("Blocked Firebase production initialization on unapproved hostname: 127.0.0.1")),
