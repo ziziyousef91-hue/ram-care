@@ -725,8 +725,22 @@ async function run() {
     await context.setOffline(false);
     await page.waitForFunction(() => navigator.onLine, undefined, { timeout: 10000 });
     await page.evaluate(() => window.dispatchEvent(new Event("online")));
-    await waitForDocumentState(testEnv, "ram_care_bookings", createdBooking.id, false);
-    await waitForEmptyPendingQueue(page, uid);
+    // Queue entries are removed only after the Firestore write is acknowledged.
+    // Wait for that acknowledgement before checking the emulator REST mirror.
+    try {
+      await waitForEmptyPendingQueue(page, uid, 20000);
+    } catch (error) {
+      const diagnostics = await page.evaluate(staffUid => ({
+        status: document.querySelector("#syncStatus")?.textContent || "",
+        online: navigator.onLine,
+        queue: localStorage.getItem("ram_care_v3_" + encodeURIComponent(staffUid) + "_pending_operations"),
+      }), uid);
+      const serverRecord = await fetchEmulatorDocument("ram_care_bookings", createdBooking.id);
+      throw new Error("Offline booking delete did not finish syncing. diagnostics="
+        + JSON.stringify(diagnostics) + " serverRecord=" + JSON.stringify(serverRecord)
+        + " cause=" + error.message);
+    }
+    await waitForDocumentState(testEnv, "ram_care_bookings", createdBooking.id, false, 30000);
 
     await testEnv.withSecurityRulesDisabled(async (contextWithoutRules) => {
       await updateDoc(
