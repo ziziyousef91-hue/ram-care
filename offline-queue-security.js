@@ -1,3 +1,5 @@
+import { splitPatientRecord, validatePatientPart } from "./patient-data-model.js";
+
 // Shared client-side offline queue envelope validation.
 // This prevents accidental cross-account replay; Firestore rules remain the security boundary.
 export const OFFLINE_QUEUE_SCHEMA_VERSION = 1;
@@ -45,18 +47,28 @@ const RECORD_SCHEMAS = {
   patients: {
     keys: ["id", "name", "phone", "address", "age", "job", "branch", "type", "doctor",
       "examFee", "stage", "history", "diagnosis", "medsCost", "sessionsPlan",
-      "treatment", "receptionNotes", "updatedAt"],
+      "treatment", "receptionNotes", "updatedAt", "clinicalNotes", "medicationPlan",
+      "payments", "balance", "createdAt", "createdBy", "updatedBy"],
     required: ["name", "phone", "branch", "type", "examFee", "stage", "medsCost", "updatedAt"],
     nonEmpty: ["name", "phone", "branch", "type", "stage"],
     strings: {
       name: 150, phone: 30, address: 500, job: 150, branch: 120, type: 120,
       doctor: 150, stage: 200, history: 10000, diagnosis: 10000,
-      sessionsPlan: 5000, treatment: 10000, receptionNotes: 10000
+      sessionsPlan: 5000, treatment: 10000, receptionNotes: 10000,
+      clinicalNotes: 10000, medicationPlan: 10000, createdBy: 200, updatedBy: 200
     },
-    numbers: { examFee: { min: 0 }, medsCost: { min: 0 } },
+    numbers: {
+      examFee: { min: 0 }, medsCost: { min: 0 },
+      balance: { min: -Number.MAX_SAFE_INTEGER, max: Number.MAX_SAFE_INTEGER }
+    },
     special: {
       age: value => value === "" || (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value)) && Number(value) >= 1 && Number(value) <= 120) || numberValue(value, { min: 1, max: 120 }),
-      updatedAt: validTimestamp
+      updatedAt: validTimestamp,
+      createdAt: validTimestamp,
+      payments: value => {
+        try { validatePatientPart("finance", { payments: value }); return true; }
+        catch { return false; }
+      }
     }
   },
   bookings: {
@@ -288,6 +300,13 @@ export function prepareBackupImport(parsed, uid, queuedAt = new Date().toISOStri
       seenIds.add(id);
       if (!validateRecordPayload(type, id, item)) {
         throw new TypeError("Backup record failed the strict schema for " + type + ": " + id);
+      }
+      // Primary patient backups are composed from six split documents. Validate
+      // that shape too; the generic queue schema alone cannot prove the fields
+      // will map safely back into the split collections.
+      if (type === "patients") {
+        try { splitPatientRecord(item); }
+        catch { throw new TypeError("Backup patient failed the split-model schema: " + id); }
       }
       const copy = { ...item };
       operations.push(createQueueOperation(uid, "upsert", type, id, copy, queuedAt));
