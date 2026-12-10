@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - 'ram-care-security-*'
+      - 'fix/**'
   pull_request:
     branches:
       - main
+      - 'ram-care-security-launch-2026-12-09'
   workflow_dispatch:
 
 permissions:
@@ -37,6 +39,9 @@ jobs:
 
       - name: Install Chromium for isolated browser tests
         run: npx playwright install --with-deps chromium
+
+      - name: Smoke-test the reviewed Cloudflare Pages entrypoint in Chromium
+        run: npm run test:public-e2e
 
       - name: Run staff browser end-to-end checks against local emulators
         run: npm run test:e2e

@@ -1,0 +1,66 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, resolve } from "node:path";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const htmlPath = resolve(root, "public/index.html");
+const html = readFileSync(htmlPath, "utf8");
+
+test("Cloudflare Pages public entrypoint exists and is the RAM CLINICS app", () => {
+  assert.match(html, /<title>RAM CLINICS\s*\|/i);
+  assert.match(html, /tabSettings|الإعدادات/);
+  assert.match(html, /approvedProductionHosts/);
+  assert.match(html, /if\s*\(user\.uid\s*===\s*ADMIN_UID\)/);
+  assert.doesNotMatch(html, /getIdTokenResult|claims\?\.admin/);
+});
+
+
+test("manager UI gate matches the checked-in production Firestore UID rule", () => {
+  const rulesPath = resolve(root, "firestore.rules");
+  assert.ok(existsSync(rulesPath), "production Firestore rules must exist");
+  const rules = readFileSync(rulesPath, "utf8");
+  const uidMatch = html.match(/const ADMIN_UID = "([^"]+)"/);
+  assert.ok(uidMatch, "entrypoint must declare the approved manager UID");
+  assert.match(html, /if\s*\(user\.uid\s*===\s*ADMIN_UID\)/);
+  assert.ok(
+    rules.includes(`request.auth.uid == "${uidMatch[1]}"`),
+    "manager UID in the UI must match the UID authorized by production Firestore rules"
+  );
+  assert.doesNotMatch(html, /getIdTokenResult|claims\?\.admin/);
+});
+
+test("all relative JavaScript modules imported by the public entrypoint exist", () => {
+  const imports = [...html.matchAll(/from\s+["'](\.\/[^"']+\.js)["']/g)].map(match => match[1]);
+  assert.ok(imports.length > 0, "expected relative JavaScript imports in public entrypoint");
+  for (const specifier of imports) {
+    const path = resolve(root, "public", specifier.slice(2));
+    assert.ok(existsSync(path), `missing public entrypoint dependency: ${specifier}`);
+  }
+});
+
+test("the public entrypoint does not use the retired combined patient collection", () => {
+  assert.doesNotMatch(html, /collection\(db,\s*["']ram_care_patients["']\)/);
+  assert.match(html, /ram_care_patient_contacts/);
+  assert.match(html, /ram_care_patient_medical/);
+  assert.match(html, /ram_care_patient_finance/);
+});
+
+
+test("patient contact limits and installed app cache match the reviewed public entrypoint", () => {
+  assert.match(html, /id="patName"[^>]*maxlength="150"/);
+  assert.match(html, /id="patPhone"[^>]*maxlength="30"/);
+  assert.match(html, /id="bkName"[^>]*maxlength="150"/);
+  assert.match(html, /id="bkPhone"[^>]*maxlength="30"/);
+
+  const manifestPath = resolve(root, "public/manifest.json");
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  assert.equal(manifest.name, "RAM CLINICS | إدارة العيادات");
+  assert.equal(manifest.short_name, "RAM CLINICS");
+
+  const serviceWorker = readFileSync(resolve(root, "public/sw.js"), "utf8");
+  assert.match(serviceWorker, /CACHE_NAME\s*=\s*"ram-care-cache-v6"/);
+  assert.match(serviceWorker, /"\.\/patient-data-model\.js"/);
+  assert.match(serviceWorker, /"\.\/patient-payment-browser\.js"/);
+});

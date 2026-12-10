@@ -87,10 +87,15 @@ service cloud.firestore {
     }
 
     function safeContactRecord(data) {
-      return data.keys().hasOnly(["name", "phone"])
+      // The admin split-model writes an ISO updatedAt string alongside contact fields.
+      // Keep the allowlist narrow while allowing that reviewed metadata field.
+      return data.keys().hasOnly(["name", "phone", "updatedAt"])
         && data.keys().hasAll(["name", "phone"])
         && data.name is string && data.name.size() > 0 && data.name.size() <= 150
-        && data.phone is string && data.phone.size() > 0 && data.phone.size() <= 30;
+        && data.phone is string && data.phone.size() > 0 && data.phone.size() <= 30
+        && (!data.keys().hasAny(["updatedAt"])
+          || data.updatedAt is timestamp
+          || (data.updatedAt is string && data.updatedAt.size() <= 100));
     }
 
     function validContactRecord() {

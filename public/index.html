@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RAM Clinics | إدارة العيادات</title>
+  <title>RAM CLINICS | إدارة العيادات</title>
   <meta name="theme-color" content="#0d9488" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg?v=edd24ba" />
   <style>
     :root {
       --bg: #0f172a;
@@ -218,7 +218,7 @@
 
   <section id="ramLoginGate" role="dialog" aria-modal="true" aria-labelledby="ramLoginTitle">
     <div class="login-card">
-      <h2 id="ramLoginTitle">تسجيل الدخول إلى RAM Clinics</h2>
+      <h2 id="ramLoginTitle">تسجيل الدخول إلى RAM CLINICS</h2>
       <p>سجّلي الدخول بحساب المدير أو الموظف المفعّل للوصول إلى الأقسام المسموح بها.</p>
       <form id="ramLoginForm" autocomplete="on">
         <label for="ramLoginEmail">البريد الإلكتروني</label>
@@ -236,7 +236,7 @@
   <!-- القائمة الجانبية المنسدلة عند الضغط على الـ 3 شرط -->
   <aside id="sideDrawer" class="side-drawer" aria-label="قائمة الأقسام">
     <div class="drawer-header">
-      <strong>أقسام RAM Clinics</strong>
+      <strong>أقسام RAM CLINICS</strong>
       <button type="button" id="closeDrawerBtn" class="secondary sm">✕</button>
     </div>
     <button type="button" class="drawer-item active" data-tab="tabPatients">1. المرضى والكشوفات</button>
@@ -245,6 +245,7 @@
     <button type="button" class="drawer-item" data-tab="tabSubscriptions">4. الاشتراكات</button>
     <button type="button" class="drawer-item" data-tab="tabInventory">5. الصيدلية والأجهزة والتسعير</button>
     <button type="button" class="drawer-item" data-tab="tabReports">6. التقارير والإحصائيات</button>
+    <button type="button" class="drawer-item" data-tab="tabSettings">7. الإعدادات</button>
   </aside>
 
   <div class="container">
@@ -252,7 +253,7 @@
       <div class="brand-row">
         <button type="button" id="openDrawerBtn" class="hamburger-btn" aria-label="فتح القائمة">☰</button>
         <div class="brand">
-          <h1>RAM Clinics</h1>
+          <h1>RAM CLINICS</h1>
           <p id="currentSectionLabel">السكشن الحالي: 1. المرضى والكشوفات</p>
         </div>
       </div>
@@ -291,7 +292,7 @@
         <div id="statActiveSubs" class="value">0</div>
       </div>
       <div class="stat-card">
-        <div class="label">إجمالي المدفوعات (ج.م)</div>
+        <div class="label">إجمالي القيم المالية المسجلة (ج.م)</div>
         <div id="statTotalRevenue" class="value">0</div>
       </div>
     </section>
@@ -306,11 +307,11 @@
           <div class="form-grid">
             <div class="field">
               <label>اسم المريض *</label>
-              <input id="patName" type="text" required placeholder="الاسم ثلاثي" />
+              <input id="patName" type="text" maxlength="150" required placeholder="الاسم ثلاثي" />
             </div>
             <div class="field">
               <label>رقم التليفون / واتساب *</label>
-              <input id="patPhone" type="tel" required placeholder="01xxxxxxxxx" />
+              <input id="patPhone" type="tel" maxlength="30" required placeholder="01xxxxxxxxx" />
             </div>
             <div class="field">
               <label>العنوان</label>
@@ -396,9 +397,52 @@
         </form>
       </section>
 
+      <section class="panel" id="patientPaymentPanel" style="display:none;">
+        <h2>سجل المدفوعات</h2>
+        <p class="meta">تسجيل دفعة جديدة لمريض موجود. تُحفظ الدفعة بمعرّف ثابت لمنع تكرارها عند إعادة المحاولة.</p>
+        <form id="patientPaymentForm">
+          <div class="form-grid">
+            <div class="field">
+              <label for="paymentPatientId">المريض *</label>
+              <select id="paymentPatientId" required>
+                <option value="">اختاري المريض</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="paymentAmount">قيمة الدفعة (ج.م) *</label>
+              <input id="paymentAmount" type="number" min="0.01" step="0.01" required />
+            </div>
+            <div class="field">
+              <label for="paymentDate">تاريخ الدفعة *</label>
+              <input id="paymentDate" type="date" required />
+            </div>
+            <div class="field">
+              <label for="paymentMethod">طريقة الدفع *</label>
+              <select id="paymentMethod" required>
+                <option value="نقدي">نقدي</option>
+                <option value="بطاقة">بطاقة</option>
+                <option value="تحويل بنكي">تحويل بنكي</option>
+                <option value="محفظة إلكترونية">محفظة إلكترونية</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="paymentReference">رقم مرجعي (اختياري)</label>
+              <input id="paymentReference" type="text" maxlength="160" />
+            </div>
+            <div class="field">
+              <label for="paymentNote">ملاحظة (اختياري)</label>
+              <input id="paymentNote" type="text" maxlength="500" />
+            </div>
+          </div>
+          <button type="submit">حفظ الدفعة</button>
+        </form>
+      </section>
+
       <section class="panel">
         <div class="toolbar">
-          <h2 style="margin:0;">كروت وسجلات المرضى</h2>
+          
+
+      <h2 style="margin:0;">كروت وسجلات المرضى</h2>
           <div style="display:flex; flex-wrap:wrap; gap:8px;">
             <input id="patSearch" type="search" placeholder="بحث بالاسم أو الهاتف أو الفرع..." style="width:230px;" />
             <button type="button" class="secondary no-print" onclick="window.print()">طباعة السجل</button>
@@ -417,11 +461,11 @@
           <div class="form-grid">
             <div class="field">
               <label>اسم المريض *</label>
-              <input id="bkName" type="text" required placeholder="اسم المريض" />
+              <input id="bkName" type="text" maxlength="150" required placeholder="اسم المريض" />
             </div>
             <div class="field">
               <label>رقم الهاتف / واتساب *</label>
-              <input id="bkPhone" type="tel" required placeholder="01xxxxxxxxx" />
+              <input id="bkPhone" type="tel" maxlength="30" required placeholder="01xxxxxxxxx" />
             </div>
             <div class="field">
               <label>الفرع *</label>
@@ -671,11 +715,41 @@
     </div>
 
     <div class="footer-note">
-      RAM Clinics — يعمل أونلاين وأوفلاين — <a href="./privacy.html">سياسة الخصوصية</a>
+      RAM CLINICS — يعمل أونلاين وأوفلاين — <a href="./privacy.html">سياسة الخصوصية</a>
     </div>
   </div>
 
   <!-- سكربت مستقل لضمان عمل زر القائمة الجانبية (☰) والوضع الليلي/النهاري فوراً -->
+  <!-- إعدادات التطبيق: أدوات آمنة لا تغيّر صلاحيات Firebase أو بيانات الإنتاج -->
+  <div id="tabSettings" class="tab-section">
+    <section class="panel">
+      <h2>إعدادات RAM CLINICS</h2>
+      <p class="muted">إعدادات العرض وحالة التطبيق. أي تغيير في الصلاحيات أو إعدادات قاعدة البيانات لا يتم من هذه الشاشة.</p>
+      <div class="grid-stats">
+        <div class="stat-card">
+          <div class="label">المظهر</div>
+          <div class="value" style="font-size:1rem">الوضع النهاري / الليلي</div>
+          <p class="muted">تغيير المظهر على هذا الجهاز فقط.</p>
+          <button type="button" id="settingsThemeBtn" class="primary">تغيير الوضع</button>
+        </div>
+        <div class="stat-card">
+          <div class="label">حالة الاتصال</div>
+          <div id="settingsSyncStatus" class="value" style="font-size:1rem">جارٍ التحقق…</div>
+          <p class="muted">هذه الحالة تعكس مؤشر المزامنة الظاهر أعلى التطبيق.</p>
+        </div>
+        <div class="stat-card">
+          <div class="label">حماية البيانات</div>
+          <div class="value" style="font-size:1rem">الصلاحيات من الخادم</div>
+          <p class="muted">لا تستخدمي هذه الشاشة لتغيير صلاحيات الموظفين أو مشاركة بيانات المرضى.</p>
+        </div>
+      </div>
+      <div class="notice" role="status" style="margin-top:16px">
+        <strong>تنبيه أمان:</strong>
+        لا تُدخلي بيانات مرضى حقيقية في نسخة المعاينة. إدارة المستخدمين، النسخ الاحتياطي والاستعادة، وإعدادات الفروع تحتاج ربطًا آمنًا واختبارات إضافية قبل إتاحتها.
+      </div>
+    </section>
+  </div>
+
   <script>
     (function () {
       const sideDrawer = document.getElementById("sideDrawer");
@@ -777,6 +851,25 @@
       } catch (e) {}
       applyThemeMode(savedTheme);
 
+      const settingsThemeBtn = document.getElementById("settingsThemeBtn");
+      const settingsSyncStatus = document.getElementById("settingsSyncStatus");
+      function refreshSettingsSyncStatus() {
+        const syncStatus = document.getElementById("syncStatus");
+        if (settingsSyncStatus) {
+          settingsSyncStatus.textContent = syncStatus ? syncStatus.textContent.trim() : "غير متاح";
+        }
+      }
+      if (settingsThemeBtn && themeBtn) {
+        settingsThemeBtn.addEventListener("click", function () {
+          themeBtn.click();
+        });
+      }
+      refreshSettingsSyncStatus();
+      const syncStatusNode = document.getElementById("syncStatus");
+      if (syncStatusNode && settingsSyncStatus && typeof MutationObserver !== "undefined") {
+        new MutationObserver(refreshSettingsSyncStatus).observe(syncStatusNode, { childList: true, characterData: true, subtree: true });
+      }
+
       if (themeBtn) {
         themeBtn.addEventListener("click", function (e) {
           e.preventDefault();
@@ -800,10 +893,12 @@
 
   <script type="module">
     import { getUserStorageKey, createQueueOperation, isValidQueueOperation, parsePendingQueue, serializePendingQueue, prepareBackupImport } from "./offline-queue-security.js";
+    import { splitPatientRecord, composePatientRecord } from "./patient-data-model.js";
+    import { recordPatientPaymentInBrowser } from "./patient-payment-browser.js";
     import { encryptBackup, decryptBackup, isEncryptedBackup } from "./backup-crypto.js";
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import {
-      getFirestore, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot
+      getFirestore, collection, doc, getDoc, getDocFromServer, setDoc, deleteDoc, onSnapshot, writeBatch, waitForPendingWrites
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
     import {
       getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut,
@@ -820,13 +915,24 @@
       measurementId: "G-ZZL5LKJS93"
     };
 
+    // Safety boundary: branch previews and alternate hosts must never connect to production Firebase.
+    // Only the explicitly approved production hostname may initialize the live project.
+    const approvedProductionHosts = new Set(["ram-clinics-ui.pages.dev"]);
+    if (!approvedProductionHosts.has(location.hostname)) {
+      const notice = "نسخة معاينة غير متصلة ببيانات العيادة الحقيقية. لا تستخدمي بيانات دخول حقيقية هنا.";
+      const message = document.getElementById("ramLoginMessage");
+      if (message) message.textContent = notice;
+      const submit = document.getElementById("ramLoginSubmit");
+      if (submit) submit.disabled = true;
+      throw new Error("Blocked Firebase production initialization on unapproved hostname: " + location.hostname);
+    }
+
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
     const auth = getAuth(app);
-    const ADMIN_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1"; // حساب المدير المؤقت المصرّح به
+    const ADMIN_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1"; // Approved production manager UID; never use the isolated test-project UID.
 
     const cols = {
-      patients: collection(db, "ram_care_patients"),
       bookings: collection(db, "ram_care_bookings"),
       sessions: collection(db, "ram_care_sessions"),
       subs: collection(db, "ram_care_subscriptions"),
@@ -837,6 +943,15 @@
       medical: collection(db, "ram_care_patient_medical"),
       treatment: collection(db, "ram_care_patient_treatment")
     };
+    const adminPatientCollections = {
+      contacts: "ram_care_patient_contacts",
+      admin: "ram_care_patient_admin",
+      medical: "ram_care_patient_medical",
+      treatment: "ram_care_patient_treatment",
+      finance: "ram_care_patient_finance",
+      receptionNotes: "ram_care_patient_reception_notes"
+    };
+    const adminPatientParts = Object.fromEntries(Object.keys(adminPatientCollections).map(key => [key, new Map()]));
     const queueCols = { ...cols, ...staffCols };
 
     // These v2 keys are legacy-only and are never read for a non-admin account.
@@ -949,7 +1064,7 @@
     }
 
     // لا نقرأ بيانات المرضى من التخزين المحلي قبل تأكيد صلاحية المدير.
-    // تُستعاد البيانات فقط داخل onAuthStateChanged بعد التأكد من ADMIN_UID.
+    // تُستعاد البيانات فقط بعد التحقق من admin:true الموثوق في رمز Firebase Auth.
     let state = {
       patients: [],
       bookings: [],
@@ -985,13 +1100,15 @@
       if (syncStatusEl) syncStatusEl.textContent = message;
     }
 
-    // Cache and queue restoration is permitted only after Firebase confirms the admin UID.
+    // Cache and queue restoration is permitted only after Firebase verifies the trusted admin claim.
     function restoreLocalDataForAdmin(uid = ADMIN_UID) {
       activeUserUid = uid;
       staffData = { contacts: [], medical: [], treatment: [] };
       queueRestoreBlocked = false;
       state = {
-        patients: readUserCacheArray("patients", uid),
+        // Patient records are hydrated only from the separated primary collections.
+        // Never restore the retired combined patient cache into the active UI.
+        patients: [],
         bookings: readUserCacheArray("bookings", uid),
         sessions: readUserCacheArray("sessions", uid),
         subs: readUserCacheArray("subs", uid),
@@ -1038,7 +1155,7 @@
 
       if (!queueRestoreBlocked) {
         for (const op of pendingOperations) {
-          if (!op || op.uid !== uid || !Array.isArray(state[op.type]) || !op.id) continue;
+          if (!op || op.uid !== uid || op.type === "patients" || !Array.isArray(state[op.type]) || !op.id) continue;
           if (op.op === "delete") {
             state[op.type] = state[op.type].filter(item => item && item.id !== op.id);
           } else if (op.op === "upsert" && op.item) {
@@ -1059,6 +1176,7 @@
       isAdminAuthenticated = false;
       isUserAuthenticated = false;
       staffData = { contacts: [], medical: [], treatment: [] };
+      for (const records of Object.values(adminPatientParts)) records.clear();
       stopFirestoreListeners();
       Object.keys(cols).forEach(type => {
         state[type] = [];
@@ -1289,6 +1407,8 @@
       const isAdmin = currentRole === "admin";
       const canSeePatientForm = isAdmin || currentRole === "reception" || currentRole === "doctor";
       document.getElementById("patientFormPanel").style.display = canSeePatientForm ? "block" : "none";
+      const paymentPanel = document.getElementById("patientPaymentPanel");
+      if (paymentPanel) paymentPanel.style.display = isAdmin && isAdminAuthenticated ? "block" : "none";
       document.getElementById("sessionFormPanel").style.display = isAdmin ? "block" : "none";
       document.getElementById("subFormPanel").style.display = isAdmin ? "block" : "none";
       document.getElementById("invFormPanel").style.display = isAdmin ? "block" : "none";
@@ -1356,18 +1476,25 @@
       try {
         while (pendingOperations.length && navigator.onLine) {
           const op = pendingOperations[0];
-          if (!isValidQueueOperation(op, activeUserUid) || !queueCols[op.type]
+          if (!isValidQueueOperation(op, activeUserUid) || op.type === "patients" || !queueCols[op.type]
               || !roleAllowsQueueOperation(currentRole, op.op, op.type)) {
             queueRestoreBlocked = true;
             setStatus("اكتشفت عملية أوفلاين غير صالحة أو خارج صلاحيات الحساب؛ توقفت المزامنة ولم أحذفها.");
             return;
           }
           if (op.op === "delete") {
-            await deleteDoc(doc(queueCols[op.type], op.id));
+            const target = doc(queueCols[op.type], op.id);
+            await deleteDoc(target);
+            // deleteDoc resolves only after the server acknowledges the delete once
+            // connectivity is restored. Keep the queue entry until pending writes
+            // settle; do not read the now-missing document, because Firestore rules
+            // may correctly deny a staff get on a nonexistent booking.
+            await waitForPendingWrites(db);
           } else if (op.op === "upsert" && op.item) {
             const payload = { ...op.item };
             if (["contacts", "medical", "treatment", "bookings"].includes(op.type)) delete payload.id;
             await setDoc(doc(queueCols[op.type], op.id), payload, { merge: true });
+            await waitForPendingWrites(db);
           }
           pendingOperations.shift();
           if (!saveQueue()) {
@@ -1419,6 +1546,29 @@
       }
       if (type === "bookings" && item && typeof item === "object") {
         item = { ...item, time: normalizeBookingTime(item.time) };
+      }
+
+      if (type === "patients" && currentRole === "admin") {
+        if (!navigator.onLine) {
+          setStatus("حفظ ملف المريض الجديد يحتاج اتصالًا بالخادم حتى يكتمل حفظ المجموعات الست بأمان.");
+          throw new Error("Patient writes are online-only until the split-model offline queue is verified.");
+        }
+        const split = splitPatientRecord(item);
+        const batch = writeBatch(db);
+        for (const [group, payload] of Object.entries(split.documents)) {
+          batch.set(doc(db, adminPatientCollections[group], item.id), payload, { merge: true });
+        }
+        await batch.commit();
+        for (const [group, payload] of Object.entries(split.documents)) adminPatientParts[group].set(item.id, payload);
+        const ids = new Set();
+        for (const records of Object.values(adminPatientParts)) for (const id of records.keys()) ids.add(id);
+        state.patients = Array.from(ids, id => composePatientRecord(id, Object.fromEntries(
+          Object.entries(adminPatientParts).map(([name, records]) => [name, records.get(id) || {}])
+        )));
+        storeUserCacheArray("patients", state.patients);
+        renderAll();
+        setStatus("تم حفظ ملف المريض في النموذج الجديد");
+        return;
       }
 
       if (currentRole !== "admin") {
@@ -1485,6 +1635,21 @@
         storeUserCacheArray("bookings", state.bookings);
         renderAll();
         await flushPendingOperations();
+        return;
+      }
+      if (type === "patients" && currentRole === "admin") {
+        if (!navigator.onLine) {
+          setStatus("حذف ملف المريض يحتاج اتصالًا بالخادم لحذف المجموعات المرتبطة معًا بأمان.");
+          throw new Error("Patient deletion is online-only until the split-model queue is verified.");
+        }
+        const batch = writeBatch(db);
+        for (const collectionName of Object.values(adminPatientCollections)) batch.delete(doc(db, collectionName, id));
+        await batch.commit();
+        for (const records of Object.values(adminPatientParts)) records.delete(id);
+        state.patients = state.patients.filter(patient => patient.id !== id);
+        storeUserCacheArray("patients", state.patients);
+        renderAll();
+        setStatus("تم حذف ملف المريض من مجموعات النموذج الجديد");
         return;
       }
       if (!cols[type]) throw new Error("Unknown record type: " + type);
@@ -1642,6 +1807,27 @@
       const uidAtStart = activeUserUid;
       const roleAtStart = currentRole;
       if (isAdminAuthenticated && currentRole === "admin") {
+        // The primary patient screen now composes only the separated collections.
+        // The retired ram_care_patients collection is intentionally not listened to.
+        for (const [group, collectionName] of Object.entries(adminPatientCollections)) {
+          const unsub = onSnapshot(collection(db, collectionName), { includeMetadataChanges: true }, snap => {
+            if (!isUserAuthenticated || !isAdminAuthenticated || activeUserUid !== uidAtStart) return;
+            adminPatientParts[group] = new Map(snap.docs.map(d => [d.id, { ...d.data() }]));
+            const ids = new Set();
+            for (const records of Object.values(adminPatientParts)) for (const id of records.keys()) ids.add(id);
+            state.patients = Array.from(ids, id => composePatientRecord(id, Object.fromEntries(
+              Object.entries(adminPatientParts).map(([name, records]) => [name, records.get(id) || {}])
+            ))).sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
+            storeUserCacheArray("patients", state.patients);
+            renderAll();
+            if (snap.metadata.fromCache) setStatus("ملفات المرضى من الكاش — جاري التحقق من الخادم");
+            else setStatus("تم تحميل مجموعة المرضى الجديدة: " + group);
+          }, e => {
+            console.error("Separated patient listener failed:", group, e);
+            setStatus(errorMessage(e) + " — تعذر تحميل مجموعة " + group);
+          });
+          firestoreUnsubscribers.push(unsub);
+        }
         Object.keys(cols).forEach(type => {
           const unsub = onSnapshot(cols[type], { includeMetadataChanges: true }, snap => {
             if (!isUserAuthenticated || !isAdminAuthenticated || activeUserUid !== uidAtStart) return;
@@ -1705,8 +1891,10 @@
       isAdminAuthenticated = false;
       isUserAuthenticated = false;
       stopFirestoreListeners();
+      state.patients = [];
       Object.keys(cols).forEach(type => { state[type] = []; });
       staffData = { contacts: [], medical: [], treatment: [] };
+      for (const records of Object.values(adminPatientParts)) records.clear();
       removeUserCaches(uid, removeQueue);
       pendingOperations = [];
       activeUserUid = null;
@@ -1721,7 +1909,7 @@
         window.alert("قائمة تعديلات الأوفلاين غير سليمة أو غير مؤكدة الهوية؛ لن تتم مزامنتها، وستظل محفوظة للمراجعة بعد تسجيل الخروج.");
       }
       const uidToClear = activeUserUid || (auth.currentUser && auth.currentUser.uid === ADMIN_UID ? ADMIN_UID : null);
-      if (!window.confirm("تسجيل الخروج من RAM Clinics؟ سيتم مسح الكاش المرتبط بهذا الحساب، مع الاحتفاظ بأي قائمة أوفلاين غير معتمدة.")) return;
+      if (!window.confirm("تسجيل الخروج من RAM CLINICS؟ سيتم مسح الكاش المرتبط بهذا الحساب، مع الاحتفاظ بأي قائمة أوفلاين غير معتمدة.")) return;
 
       // Do not discard queued patient changes. Try to sync them before allowing logout.
       if (pendingOperations.length && !preserveQueueOnLogout) {
@@ -1774,6 +1962,8 @@
         return;
       }
 
+      // Keep the UI gate aligned with the checked-in production Firestore rules,
+      // which authorize this verified Firebase Auth UID. Never trust a browser-selected role.
       if (user.uid === ADMIN_UID) {
         stopStaffProfileListener();
         const needsLocalRestore = !isAdminAuthenticated || activeUserUid !== user.uid;
@@ -1931,6 +2121,58 @@
       document.getElementById("cancelPatEdit").style.display = "none";
     };
 
+    const patientPaymentForm = document.getElementById("patientPaymentForm");
+    const paymentDateInput = document.getElementById("paymentDate");
+    if (paymentDateInput) paymentDateInput.value = new Date().toISOString().slice(0, 10);
+    patientPaymentForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin" || !activeUserUid) {
+        setStatus("تسجيل الدفعات متاح لحساب المدير الموثق فقط.");
+        return;
+      }
+      if (!navigator.onLine) {
+        setStatus("تسجيل الدفعات يحتاج اتصالًا بالخادم؛ لم تُحفظ أي دفعة.");
+        return;
+      }
+      const patientId = document.getElementById("paymentPatientId").value;
+      const amount = Number(document.getElementById("paymentAmount").value);
+      const date = document.getElementById("paymentDate").value;
+      const method = document.getElementById("paymentMethod").value;
+      if (!patientId || !state.patients.some(patient => patient.id === patientId)) {
+        alert("اختاري مريضًا موجودًا من القائمة.");
+        return;
+      }
+      if (!Number.isFinite(amount) || amount <= 0 || !date || !method) {
+        alert("راجعي قيمة الدفعة والتاريخ وطريقة الدفع.");
+        return;
+      }
+      const paymentId = typeof crypto.randomUUID === "function"
+        ? "pay_" + crypto.randomUUID()
+        : "pay_" + Date.now() + "_" + Math.random().toString(36).slice(2, 12);
+      const payment = {
+        id: paymentId,
+        amount: Math.round(amount * 100) / 100,
+        date,
+        method,
+        reference: document.getElementById("paymentReference").value.trim(),
+        note: document.getElementById("paymentNote").value.trim(),
+        createdAt: new Date().toISOString(),
+        createdBy: activeUserUid
+      };
+      try {
+        const result = await recordPatientPaymentInBrowser(db, patientId, payment);
+        patientPaymentForm.reset();
+        paymentDateInput.value = new Date().toISOString().slice(0, 10);
+        setStatus(result.duplicate
+          ? "الدفعة مسجلة بالفعل؛ لم يتم تكرارها."
+          : "تم حفظ الدفعة بنجاح. إجمالي الدفعات المسجلة لهذا المريض: " + result.totalPaid.toFixed(2) + " ج.م");
+      } catch (error) {
+        console.error("Patient payment save rejected:", error);
+        setStatus("لم تُحفظ الدفعة: " + (error?.message || "خطأ غير معروف"));
+        alert("لم يتم حفظ الدفعة. راجعي حالة الاتصال وصلاحيات الحساب ثم حاولي مرة أخرى.");
+      }
+    });
+
     document.getElementById("patSearch").addEventListener("input", renderPatients);
 
     function renderPatients() {
@@ -1945,6 +2187,15 @@
       document.getElementById("patientsDatalist").innerHTML = state.patients
         .map(p => `<option value="${esc(p.name)}">`).join("");
 
+      const paymentPatientSelect = document.getElementById("paymentPatientId");
+      if (paymentPatientSelect) {
+        const selectedPatientId = paymentPatientSelect.value;
+        paymentPatientSelect.innerHTML = '<option value="">اختاري المريض</option>' + state.patients
+          .map(p => '<option value="' + esc(p.id) + '">' + esc(p.name || "مريض بدون اسم") + ' — ' + esc(p.phone || "") + '</option>')
+          .join("");
+        if (state.patients.some(p => p.id === selectedPatientId)) paymentPatientSelect.value = selectedPatientId;
+      }
+
       const container = document.getElementById("patientsList");
       if (!list.length) {
         container.innerHTML = `<p class="meta">لا توجد ملفات مرضى مسجلة بعد.</p>`;
@@ -1954,7 +2205,7 @@
       container.innerHTML = list.map(p => {
         const patSessions = state.sessions.filter(s => s.patientName === p.name);
         const patSubs = state.subs.filter(s => s.patientName === p.name);
-        const msg = `مرحباً ${p.name}، كارت متابعة عيادة RAM Clinics (${p.branch}):\nالتخصص: ${p.type}\nالطبيب: ${p.doctor}\nالتشخيص: ${p.diagnosis || "-"}\nالبرنامج العلاجي: ${p.treatment || "-"}`;
+        const msg = `مرحباً ${p.name}، كارت متابعة عيادة RAM CLINICS (${p.branch}):\nالتخصص: ${p.type}\nالطبيب: ${p.doctor}\nالتشخيص: ${p.diagnosis || "-"}\nالبرنامج العلاجي: ${p.treatment || "-"}`;
 
         return `
           <article class="item-card">
@@ -1966,6 +2217,8 @@
             <div class="meta">الطبيب: ${esc(p.doctor)} | العنوان: ${esc(p.address || "-")} | الوظيفة: ${esc(p.job || "-")}</div>
             <div class="meta">الحالة: <span class="tag ok">${esc(p.stage)}</span></div>
             <div class="meta">الكشف: ${Number(p.examFee || 0)} ج.م | الأدوية: ${Number(p.medsCost || 0)} ج.م</div>
+            ${currentRole === "admin" ? `<div class="meta">إجمالي الدفعات المسجلة: <strong>${(Array.isArray(p.payments) ? p.payments : []).reduce((sum, payment) => sum + Number(payment.amount || 0), 0).toFixed(2)} ج.م</strong></div>
+            ${Array.isArray(p.payments) && p.payments.length ? `<div class="box-detail"><strong>سجل الدفعات:</strong><ul>${p.payments.map(payment => `<li>${esc(payment.date)} — ${Number(payment.amount).toFixed(2)} ج.م — ${esc(payment.method)}${payment.reference ? " — مرجع: " + esc(payment.reference) : ""}${payment.note ? " — " + esc(payment.note) : ""}</li>`).join("")}</ul></div>` : ""}` : ""}
             <div class="box-detail"><strong>التاريخ المرضي:</strong> ${esc(p.history || "لا يوجد")}
 <strong>التشخيص:</strong> ${esc(p.diagnosis || "في انتظار كشف الطبيب")}
 <strong>البرنامج العلاجي والأدوية:</strong> ${esc(p.treatment || "-")}
@@ -2065,7 +2318,7 @@
         return;
       }
       container.innerHTML = state.bookings.map(b => {
-        const msg = `مرحباً ${b.name}، تذكير بموعدك في عيادة RAM Clinics (${b.branch}) يوم ${b.date} الساعة ${formatBookingTime(b.time)} (${b.visitType}). نرحب بكم دائماً.`;
+        const msg = `مرحباً ${b.name}، تذكير بموعدك في عيادة RAM CLINICS (${b.branch}) يوم ${b.date} الساعة ${formatBookingTime(b.time)} (${b.visitType}). نرحب بكم دائماً.`;
         return `
           <article class="item-card">
             <div class="card-top">
@@ -2343,12 +2596,13 @@
       const medsSum = filteredPatients.reduce((acc, p) => acc + Number(p.medsCost || 0), 0);
       const sesSum = filteredSessions.reduce((acc, s) => acc + Number(s.price || 0), 0);
       const subPaidSum = filteredSubs.reduce((acc, s) => acc + Number(s.paid || 0), 0);
-      const totalCollected = examSum + medsSum + sesSum + subPaidSum;
+      // Legacy exam/medication/session values are recorded amounts, not proof of cash received.
+      const totalRecordedValues = examSum + medsSum + sesSum + subPaidSum;
 
       document.getElementById("reportSummaryBox").innerHTML =
         `عدد المرضى المطابقين: <strong>${filteredPatients.length}</strong> | عدد الجلسات: <strong>${filteredSessions.length}</strong> | عدد الاشتراكات: <strong>${filteredSubs.length}</strong>\n` +
-        `إيرادات الكشوفات: <strong>${examSum} ج.م</strong> | الأدوية: <strong>${medsSum} ج.م</strong> | الجلسات الفردية: <strong>${sesSum} ج.م</strong> | مدفوعات الاشتراكات: <strong>${subPaidSum} ج.م</strong>\n` +
-        `الإجمالي المحصل للفترة: <strong>${totalCollected} ج.م</strong>`;
+        `رسوم الكشف المسجلة: <strong>${examSum} ج.م</strong> | تكلفة الأدوية المسجلة: <strong>${medsSum} ج.م</strong> | قيمة الجلسات المسجلة: <strong>${sesSum} ج.م</strong> | مدفوعات الاشتراكات المسجلة: <strong>${subPaidSum} ج.م</strong>\n` +
+        `إجمالي القيم المسجلة (ليس إثباتًا للتحصيل النقدي): <strong>${totalRecordedValues} ج.م</strong><br><small>تنبيه: رسوم الكشف والأدوية والجلسات لا تؤكد وحدها استلام المبلغ. يلزم توثيق التحصيل قبل اعتماد إجمالي الإيرادات.</small>`;
 
       const docMap = {};
       filteredSessions.forEach(s => {
@@ -2483,7 +2737,7 @@
       if (!window.confirm("ستُشفّر النسخة الاحتياطية بكلمة مرور تختارينها. احتفظي بكلمة المرور منفصلة؛ لا يمكن استعادة الملف بدونها. متابعة؟")) return;
       try {
         const password = await requestBackupPassword({
-          title: "تشفير نسخة RAM Clinics",
+          title: "تشفير نسخة RAM CLINICS",
           confirmPassword: true,
           minimumLength: 12
         });
@@ -2516,7 +2770,7 @@
         const encryptedFile = isEncryptedBackup(fileContents);
         let parsed = fileContents;
         if (encryptedFile) {
-          const password = await requestBackupPassword({ title: "فك تشفير نسخة RAM Clinics الاحتياطية" });
+          const password = await requestBackupPassword({ title: "فك تشفير نسخة RAM CLINICS الاحتياطية" });
           if (!password) {
             alert("تم إلغاء استيراد النسخة الاحتياطية.");
             e.target.value = "";
@@ -2534,14 +2788,49 @@
         }
         const keys = ["patients", "bookings", "sessions", "subs", "inventory"];
         const imported = prepared.imported;
-        const queued = prepared.operations.map(({ op, type, id, item }) => ({ op, type, id, item }));
+        const patientItems = imported.patients || [];
+        if (patientItems.length && !navigator.onLine) {
+          throw new Error("Importing patient backups requires an online connection for the split patient model.");
+        }
+        // Six documents per patient fit in one atomic Firestore batch up to 80 patients.
+        // Reject larger imports before any mutation rather than risk a partial patient restore.
+        if (patientItems.length > 80) {
+          throw new Error("This backup has more than 80 patients; split-model restore batching must be completed before importing it.");
+        }
+        const queued = prepared.operations
+          .filter(operation => operation.type !== "patients")
+          .map(({ op, type, id, item }) => ({ op, type, id, item }));
 
-        // Persist the complete queue before changing visible state or caches.
-        enqueueOperationsBatch(queued);
-        for (const key of keys) {
+        if (patientItems.length) {
+          const patientBatch = writeBatch(db);
+          const splitPatients = patientItems.map(item => splitPatientRecord(item));
+          for (const split of splitPatients) {
+            for (const [group, payload] of Object.entries(split.documents)) {
+              patientBatch.set(doc(db, adminPatientCollections[group], split.id), payload, { merge: true });
+            }
+          }
+          await patientBatch.commit();
+          for (const split of splitPatients) {
+            for (const [group, payload] of Object.entries(split.documents)) {
+              adminPatientParts[group].set(split.id, payload);
+            }
+          }
+          const patientIds = new Set();
+          for (const records of Object.values(adminPatientParts)) {
+            for (const id of records.keys()) patientIds.add(id);
+          }
+          state.patients = Array.from(patientIds, id => composePatientRecord(id, Object.fromEntries(
+            Object.entries(adminPatientParts).map(([group, records]) => [group, records.get(id) || {}])
+          )));
+          storeUserCacheArray("patients", state.patients);
+        }
+
+        // Patient data is committed atomically to the six new collections; other
+        // collections continue through the verified, account-scoped offline queue.
+        if (queued.length) enqueueOperationsBatch(queued);
+        for (const key of keys.filter(key => key !== "patients")) {
           if (Object.prototype.hasOwnProperty.call(imported, key)) {
-            // Restore is a non-destructive merge: imported IDs replace matches, and
-            // records not present in the backup are not silently deleted from the clinic.
+            // Restore is a non-destructive merge; absent IDs are never deleted.
             const mergedById = new Map(state[key].filter(item => item && item.id).map(item => [item.id, item]));
             for (const item of imported[key]) mergedById.set(item.id, item);
             state[key] = Array.from(mergedById.values());
@@ -2549,8 +2838,8 @@
           }
         }
         renderAll();
-        void flushPendingOperations();
-        alert("تم التحقق من النسخة ووضع جميع السجلات في قائمة المزامنة. راجعي حالة المزامنة قبل الاعتماد عليها.");
+        if (queued.length) void flushPendingOperations();
+        alert("تم التحقق من النسخة. ملفات المرضى حُفظت في المجموعات الجديدة، وبقية السجلات وُضعت في قائمة المزامنة.");
       } catch (err) {
         console.error("Backup import rejected:", err);
         alert("لم يتم اعتماد النسخة الاحتياطية. راجعي سلامة الملف وقائمة المزامنة ثم حاولي مرة أخرى.");
@@ -2574,11 +2863,13 @@
       }).length;
       document.getElementById("statActiveSubs").textContent = activeSubs;
 
-      const examRev = state.patients.reduce((a, p) => a + Number(p.examFee || 0), 0);
-      const medsRev = state.patients.reduce((a, p) => a + Number(p.medsCost || 0), 0);
-      const sesRev = state.sessions.reduce((a, s) => a + Number(s.price || 0), 0);
-      const subRev = state.subs.reduce((a, s) => a + Number(s.paid || 0), 0);
-      document.getElementById("statTotalRevenue").textContent = examRev + medsRev + sesRev + subRev;
+      // These are recorded values, not proof that cash was received.
+      const recordedExamFees = state.patients.reduce((a, p) => a + Number(p.examFee || 0), 0);
+      const recordedMedicationCosts = state.patients.reduce((a, p) => a + Number(p.medsCost || 0), 0);
+      const recordedSessionValues = state.sessions.reduce((a, s) => a + Number(s.price || 0), 0);
+      const recordedSubscriptionPayments = state.subs.reduce((a, s) => a + Number(s.paid || 0), 0);
+      document.getElementById("statTotalRevenue").textContent =
+        recordedExamFees + recordedMedicationCosts + recordedSessionValues + recordedSubscriptionPayments;
     }
 
     function renderAll() {

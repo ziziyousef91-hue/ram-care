@@ -16,18 +16,18 @@ const email = "reception-smoke@example.test";
 const password = "E2e-Test-Password-123!";
 
 function buildEmulatorHtml(adminUid = "1Z9LchbFtFhu26Xh452rG0419Ox1") {
-  let html = readFileSync(new URL("../../index.html", import.meta.url), "utf8");
+  let html = readFileSync(new URL("../../public/index.html", import.meta.url), "utf8");
   const replacements = [
     ['apiKey: "AIzaSyDRxpc9fLbB0NfZ7xrOpyjCdcHbFSbWIrU"', 'apiKey: "demo-key"'],
     ['authDomain: "ram-care-clinic-7496f.firebaseapp.com"', 'authDomain: "' + PROJECT_ID + '.firebaseapp.com"'],
     ['projectId: "ram-care-clinic-7496f"', 'projectId: "' + PROJECT_ID + '"'],
     [
-      "getFirestore, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot",
-      "getFirestore, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot, connectFirestoreEmulator"
+      "getFirestore,",
+      "getFirestore, connectFirestoreEmulator,"
     ],
     [
-      "getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut,",
-      "getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, connectAuthEmulator,"
+      "getAuth,",
+      "getAuth, connectAuthEmulator,"
     ],
     [
       "const db = getFirestore(app);",
@@ -37,17 +37,20 @@ function buildEmulatorHtml(adminUid = "1Z9LchbFtFhu26Xh452rG0419Ox1") {
       "const auth = getAuth(app);",
       'const auth = getAuth(app);\n    connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });'
     ],
+    [
+      'const approvedProductionHosts = new Set(["ram-clinics-ui.pages.dev"]);',
+      'const approvedProductionHosts = new Set(["ram-clinics-ui.pages.dev", "127.0.0.1"]);'
+    ],
   ];
   for (const [before, after] of replacements) {
-    if (!html.includes(before)) throw new Error("Test-only emulator injection point was not found: " + before);
+    if (!html.includes(before)) throw new Error("Test-only public entrypoint injection point was not found: " + before);
     html = html.replace(before, after);
   }
-  const adminUidLine = 'const ADMIN_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1"; // حساب المدير المؤقت المصرّح به';
-  if (!html.includes(adminUidLine)) throw new Error("Test-only admin UID injection point was not found.");
-  html = html.replace(adminUidLine, 'const ADMIN_UID = "' + adminUid + '"; // isolated test admin UID');
+  const adminUidPattern = /const ADMIN_UID = "[^"]+";[^\n]*/;
+  if (!adminUidPattern.test(html)) throw new Error("Test-only admin UID injection point was not found in public/index.html.");
+  html = html.replace(adminUidPattern, 'const ADMIN_UID = "' + adminUid + '"; // isolated test admin UID');
   return html;
 }
-
 function decodeFirestoreValue(value) {
   if (!value || typeof value !== "object") return value;
   if (Object.hasOwn(value, "stringValue")) return value.stringValue;
@@ -124,15 +127,23 @@ function startTestServer(html, adminImportHtml = html) {
     "/admin-import.html": { type: "text/html; charset=utf-8", body: adminImportHtml },
     "/offline-queue-security.js": {
       type: "text/javascript; charset=utf-8",
-      body: readFileSync(new URL("../../offline-queue-security.js", import.meta.url), "utf8"),
+      body: readFileSync(new URL("../../public/offline-queue-security.js", import.meta.url), "utf8"),
     },
     "/backup-crypto.js": {
       type: "text/javascript; charset=utf-8",
-      body: readFileSync(new URL("../../backup-crypto.js", import.meta.url), "utf8"),
+      body: readFileSync(new URL("../../public/backup-crypto.js", import.meta.url), "utf8"),
+    },
+    "/patient-data-model.js": {
+      type: "text/javascript; charset=utf-8",
+      body: readFileSync(new URL("../../public/patient-data-model.js", import.meta.url), "utf8"),
+    },
+    "/patient-payment-browser.js": {
+      type: "text/javascript; charset=utf-8",
+      body: readFileSync(new URL("../../public/patient-payment-browser.js", import.meta.url), "utf8"),
     },
     "/manifest.json": {
       type: "application/manifest+json; charset=utf-8",
-      body: readFileSync(new URL("../../manifest.json", import.meta.url), "utf8"),
+      body: readFileSync(new URL("../../public/manifest.json", import.meta.url), "utf8"),
     },
   };
   const server = createServer((request, response) => {
@@ -204,6 +215,14 @@ async function run() {
       firestore: { rules: emulatorRules },
     });
     await testEnv.clearFirestore();
+
+    // Regression: the manager's six-part patient split writes an ISO updatedAt
+    // string to the contacts document; the proposed rules must accept that exact schema.
+    const rulesAdminDb = testEnv.authenticatedContext(backupAdminUid).firestore();
+    await assert.doesNotReject(() => setDoc(
+      doc(rulesAdminDb, "ram_care_patient_contacts", "rules-contact-updated-at"),
+      { name: "Schema Test", phone: "01000000000", updatedAt: new Date().toISOString() }
+    ));
     await testEnv.withSecurityRulesDisabled(async (context) => {
       const firestore = context.firestore();
       await setDoc(doc(firestore, "ram_care_users", uid), { role: "reception", active: true });
@@ -277,6 +296,62 @@ async function run() {
     await adminPage.locator("#ramLoginPassword").fill(backupAdminPassword);
     await adminPage.locator("#ramLoginSubmit").click();
     await adminPage.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
+
+    // Exercise the actual reviewed public entrypoint: manager save must atomically
+    // write all six split patient documents to the isolated Firestore emulator.
+    const splitPatientId = "e2e-public-split-patient";
+    await adminPage.locator("#patId").evaluate((element, value) => { element.value = value; }, splitPatientId);
+    await adminPage.locator("#patName").fill("E2E Public Split Patient");
+    await adminPage.locator("#patPhone").fill("01000000990");
+    await adminPage.locator("#patAddress").fill("Synthetic test address");
+    await adminPage.locator("#patAge").fill("38");
+    await adminPage.locator("#patJob").fill("Synthetic test job");
+    await adminPage.locator("#patHistory").fill("E2E split medical history");
+    await adminPage.locator("#patDiagnosis").fill("E2E split diagnosis");
+    await adminPage.locator("#patTreatment").fill("E2E split treatment plan");
+    await adminPage.locator("#patSessionsPlan").fill("E2E split sessions plan");
+    await adminPage.locator("#patReceptionNotes").fill("E2E split reception note");
+    await adminPage.locator("#patExamFee").fill("150");
+    await adminPage.locator("#patMedsCost").fill("40");
+    await adminPage.locator("#patientForm button[type='submit']").click();
+    await adminPage.waitForFunction(
+      () => document.querySelector("#patId")?.value === "",
+      undefined,
+      { timeout: 20000 }
+    );
+
+    const splitCollections = {
+      contacts: "ram_care_patient_contacts",
+      admin: "ram_care_patient_admin",
+      medical: "ram_care_patient_medical",
+      treatment: "ram_care_patient_treatment",
+      finance: "ram_care_patient_finance",
+      receptionNotes: "ram_care_patient_reception_notes",
+    };
+    const splitParts = {};
+    for (const collectionName of Object.values(splitCollections)) {
+      splitParts[collectionName] = await waitForDocumentState(testEnv, collectionName, splitPatientId, true);
+    }
+    assert.deepEqual(
+      Object.keys(splitParts[splitCollections.contacts].data).sort(),
+      ["name", "phone", "updatedAt"].sort(),
+      "the public manager UI must keep clinical and finance data out of the contacts document"
+    );
+    assert.equal(splitParts[splitCollections.contacts].data.name, "E2E Public Split Patient");
+    assert.equal(splitParts[splitCollections.admin].data.address, "Synthetic test address");
+    assert.equal(splitParts[splitCollections.medical].data.history, "E2E split medical history");
+    assert.equal(splitParts[splitCollections.medical].data.diagnosis, "E2E split diagnosis");
+    assert.equal(splitParts[splitCollections.treatment].data.treatmentPlan, "E2E split treatment plan");
+    assert.equal(splitParts[splitCollections.treatment].data.sessionsPlan, "E2E split sessions plan");
+    assert.equal(splitParts[splitCollections.finance].data.examFee, 150);
+    assert.equal(splitParts[splitCollections.finance].data.medsCost, 40);
+    assert.equal(
+      splitParts[splitCollections.receptionNotes].data.receptionNotes,
+      "E2E split reception note"
+    );
+    const legacyCombinedRecord = await fetchEmulatorDocument("ram_care_patients", splitPatientId);
+    assert.equal(legacyCombinedRecord.exists, false,
+      "the reviewed public manager workflow must not create a combined legacy patient document");
     const invalidBackupCases = [
       {
         name: "unknown collection",
@@ -347,16 +422,16 @@ async function run() {
       mimeType: "application/json",
       buffer: Buffer.from(JSON.stringify(encryptedFixture)),
     });
-    const passwordDialog = adminPage.locator('dialog[aria-label="فك تشفير نسخة RAM Clinics الاحتياطية"]');
+    const passwordDialog = adminPage.locator('dialog[aria-label^="فك تشفير نسخة"]');
     await passwordDialog.waitFor({ state: "visible", timeout: 10000 });
     await passwordDialog.locator('input[type="password"]').fill("E2E-Encrypted-Backup-Passphrase-2026!");
     await passwordDialog.getByRole("button", { name: "متابعة" }).click();
     const encryptedDialogDetails = await encryptedImportDialog;
     assert.equal(encryptedDialogDetails.type, "alert", "encrypted import should show a completion notice");
-    assert.ok(encryptedDialogDetails.message.includes("تم التحقق من النسخة ووضع جميع السجلات في قائمة المزامنة"),
+    assert.ok(encryptedDialogDetails.message.includes("ملفات المرضى حُفظت في المجموعات الجديدة"),
       "encrypted import should pass through strict preflight and queue confirmation");
     const encryptedImportedRecord = await waitForDocumentState(
-      testEnv, "ram_care_patients", encryptedImportId, true
+      testEnv, "ram_care_patient_contacts", encryptedImportId, true
     );
     assert.equal(encryptedImportedRecord.name, "E2E Encrypted Import Patient");
     assert.equal(encryptedImportedRecord.data.phone, "01000000995");
@@ -399,13 +474,13 @@ async function run() {
     assert.equal(validDialogDetails.type, "alert", "valid import should show a completion notice");
     assert.ok(validImportDialogs.some(dialog => dialog.type === "confirm" && dialog.message.includes("غير مشفّرة")),
       "legacy plaintext backup should require an explicit warning confirmation");
-    assert.ok(validDialogDetails.message.includes("تم التحقق من النسخة ووضع جميع السجلات في قائمة المزامنة"),
+    assert.ok(validDialogDetails.message.includes("ملفات المرضى حُفظت في المجموعات الجديدة"),
       "valid import notice should explain the queue/sync path");
     const importedRecord = await waitForDocumentState(
-      testEnv, "ram_care_patients", validImportId, true
+      testEnv, "ram_care_patient_contacts", validImportId, true
     );
     assert.equal(importedRecord.name, "E2E Valid Import Patient",
-      "valid backup import should persist the synthetic patient record to the Firestore emulator");
+      "valid backup import should persist the synthetic contact document to the Firestore emulator");
     assert.equal(importedRecord.data.phone, "01000000996");
     assert.equal(importedRecord.data.diagnosis, undefined,
       "the synthetic valid import fixture should not unexpectedly include clinical detail");
@@ -650,8 +725,22 @@ async function run() {
     await context.setOffline(false);
     await page.waitForFunction(() => navigator.onLine, undefined, { timeout: 10000 });
     await page.evaluate(() => window.dispatchEvent(new Event("online")));
-    await waitForDocumentState(testEnv, "ram_care_bookings", createdBooking.id, false);
-    await waitForEmptyPendingQueue(page, uid);
+    // Queue entries are removed only after the Firestore write is acknowledged.
+    // Wait for that acknowledgement before checking the emulator REST mirror.
+    try {
+      await waitForEmptyPendingQueue(page, uid, 20000);
+    } catch (error) {
+      const diagnostics = await page.evaluate(staffUid => ({
+        status: document.querySelector("#syncStatus")?.textContent || "",
+        online: navigator.onLine,
+        queue: localStorage.getItem("ram_care_v3_" + encodeURIComponent(staffUid) + "_pending_operations"),
+      }), uid);
+      const serverRecord = await fetchEmulatorDocument("ram_care_bookings", createdBooking.id);
+      throw new Error("Offline booking delete did not finish syncing. diagnostics="
+        + JSON.stringify(diagnostics) + " serverRecord=" + JSON.stringify(serverRecord)
+        + " cause=" + error.message);
+    }
+    await waitForDocumentState(testEnv, "ram_care_bookings", createdBooking.id, false, 30000);
 
     await testEnv.withSecurityRulesDisabled(async (contextWithoutRules) => {
       await updateDoc(
