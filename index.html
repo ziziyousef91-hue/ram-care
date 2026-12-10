@@ -898,7 +898,7 @@
     import { encryptBackup, decryptBackup, isEncryptedBackup } from "./backup-crypto.js";
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import {
-      getFirestore, collection, doc, getDoc, getDocFromServer, setDoc, deleteDoc, onSnapshot, writeBatch, waitForPendingWrites
+      getFirestore, collection, doc, getDoc, getDocFromServer, setDoc, deleteDoc, onSnapshot, writeBatch, runTransaction, waitForPendingWrites
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
     import {
       getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut,
@@ -2824,13 +2824,17 @@
           return;
         }
 
-        // Preflight has validated every record. Commit patients and all supported
-        // companion collections in ONE batch so a rejected write cannot leave a
-        // partially restored backup. No offline queue is mutated by this import.
-        const importBatch = writeBatch(db);
+        // Build a complete target list, then use a transaction to enforce
+        // create-only restore semantics. Existing IDs are conflicts, not merge
+        // targets: never overwrite a real record from a backup import.
+        const writeEntries = [];
         for (const split of splitPatients) {
           for (const [group, payload] of Object.entries(split.documents)) {
-            importBatch.set(doc(db, adminPatientCollections[group], split.id), payload, { merge: true });
+            writeEntries.push({
+              ref: doc(db, adminPatientCollections[group], split.id),
+              payload,
+              collectionName: adminPatientCollections[group],
+            });
           }
         }
         for (const key of keys.filter(key => key !== "patients")) {
@@ -2838,17 +2842,37 @@
             const payload = { ...item };
             // Match the regular queue writer's canonical schema for bookings.
             if (key === "bookings") delete payload.id;
-            importBatch.set(doc(queueCols[key], item.id), payload, { merge: true });
+            writeEntries.push({
+              ref: doc(queueCols[key], item.id),
+              payload,
+              collectionName: key,
+            });
           }
         }
-        if (totalWriteCount > 0) await importBatch.commit();
+        if (writeEntries.length !== totalWriteCount) {
+          throw new Error("تم إيقاف الاستعادة بسبب عدم تطابق عدد السجلات قبل الحفظ.");
+        }
+        await runTransaction(db, async transaction => {
+          // Complete all reads before any write. Concurrent imports or new records
+          // conflict with this transaction, so no existing record can be replaced.
+          const existingSnapshots = await Promise.all(
+            writeEntries.map(entry => transaction.get(entry.ref))
+          );
+          if (existingSnapshots.some(snapshot => snapshot.exists())) {
+            const conflict = new Error(
+              "Restore conflict: existing target documents were found. No data was changed."
+            );
+            conflict.code = "backup-restore-conflict";
+            throw conflict;
+          }
+          for (const entry of writeEntries) transaction.set(entry.ref, entry.payload);
+        });
 
-        // Only publish imported state to this tab after the server acknowledges the
-        // complete batch. Merge local maps because Firestore uses merge:true.
+        // Update local patient parts only after the server confirms the entire
+        // create-only transaction. A conflict leaves state and caches unchanged.
         for (const split of splitPatients) {
           for (const [group, payload] of Object.entries(split.documents)) {
-            const previousPart = adminPatientParts[group].get(split.id) || {};
-            adminPatientParts[group].set(split.id, { ...previousPart, ...payload });
+            adminPatientParts[group].set(split.id, payload);
           }
         }
         if (patientItems.length) {
@@ -2875,7 +2899,11 @@
         alert("تم التحقق من النسخة. ملفات المرضى حُفظت في المجموعات الجديدة، وبقية السجلات حُفظت معها في عملية ذرّية واحدة.");
       } catch (err) {
         console.error("Backup import rejected:", err);
-        alert("لم يتم اعتماد النسخة الاحتياطية. راجعي سلامة الملف وقائمة المزامنة ثم حاولي مرة أخرى.");
+        if (err?.code === "backup-restore-conflict") {
+          alert("لم تُستعد النسخة لأن بعض معرّفات السجلات موجودة بالفعل. لم يتم تغيير أي بيانات؛ راجعي التعارضات يدويًا أو استخدمي نسخة مخصصة للتجربة.");
+        } else {
+          alert("لم يتم اعتماد النسخة الاحتياطية. راجعي سلامة الملف وقائمة المزامنة ثم حاولي مرة أخرى.");
+        }
       }
       e.target.value = "";
     });
