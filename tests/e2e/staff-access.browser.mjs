@@ -386,6 +386,7 @@ async function run() {
     // Exercise encrypted backup import end-to-end: password dialog, decryption,
     // strict preflight, atomic split writes, and emulator persistence.
     const encryptedImportId = "e2e-encrypted-backup-import";
+    const backupTimestamp = new Date().toISOString();
     const encryptedFixture = await encryptBackup({
       patients: [{
         id: encryptedImportId,
@@ -393,10 +394,29 @@ async function run() {
         phone: "01000000995",
         branch: "فرع تجريبي",
         type: "تغذية علاجية",
-        examFee: 0,
+        examFee: 100,
         stage: "موجّه للطبيب للكشف",
         medsCost: 0,
-        updatedAt: new Date().toISOString(),
+        history: "Synthetic backup history",
+        diagnosis: "Synthetic backup diagnosis",
+        clinicalNotes: "Synthetic backup clinical note",
+        medicationPlan: "Synthetic backup medication plan",
+        treatment: "Synthetic backup treatment plan",
+        sessionsPlan: "Synthetic backup session plan",
+        receptionNotes: "Synthetic backup note",
+        payments: [{
+          id: "e2e-backup-payment-001",
+          amount: 25.5,
+          date: "2026-12-09",
+          method: "cash",
+          createdAt: backupTimestamp,
+          createdBy: backupAdminUid,
+        }],
+        balance: 74.5,
+        createdAt: backupTimestamp,
+        createdBy: backupAdminUid,
+        updatedAt: backupTimestamp,
+        updatedBy: backupAdminUid,
       }],
     }, "E2E-Encrypted-Backup-Passphrase-2026!");
     const encryptedImportDialog = new Promise(resolve => {
@@ -433,7 +453,23 @@ async function run() {
     const encryptedFinanceRecord = await waitForDocumentState(
       testEnv, "ram_care_patient_finance", encryptedImportId, true
     );
-    assert.equal(encryptedFinanceRecord.data.examFee, 0);
+    assert.equal(encryptedFinanceRecord.data.examFee, 100);
+    assert.equal(encryptedFinanceRecord.data.balance, 74.5);
+    assert.equal(encryptedFinanceRecord.data.payments.length, 1);
+    assert.equal(encryptedFinanceRecord.data.payments[0].id, "e2e-backup-payment-001");
+    assert.equal(encryptedFinanceRecord.data.payments[0].amount, 25.5);
+
+    const encryptedMedicalRecord = await waitForDocumentState(
+      testEnv, "ram_care_patient_medical", encryptedImportId, true
+    );
+    assert.equal(encryptedMedicalRecord.data.diagnosis, "Synthetic backup diagnosis");
+    assert.equal(encryptedMedicalRecord.data.clinicalNotes, "Synthetic backup clinical note");
+    const encryptedTreatmentRecord = await waitForDocumentState(
+      testEnv, "ram_care_patient_treatment", encryptedImportId, true
+    );
+    assert.equal(encryptedTreatmentRecord.data.medicationPlan, "Synthetic backup medication plan");
+    assert.equal(encryptedTreatmentRecord.data.treatmentPlan, "Synthetic backup treatment plan");
+    assert.equal(encryptedTreatmentRecord.data.sessionsPlan, "Synthetic backup session plan");
 
     const validImportId = "e2e-valid-backup-import";
     const validBackup = {
