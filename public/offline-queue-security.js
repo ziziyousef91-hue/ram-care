@@ -48,7 +48,7 @@ const RECORD_SCHEMAS = {
     keys: ["id", "name", "phone", "address", "age", "job", "branch", "type", "doctor",
       "examFee", "stage", "history", "diagnosis", "medsCost", "sessionsPlan",
       "treatment", "receptionNotes", "updatedAt", "clinicalNotes", "medicationPlan",
-      "payments", "balance", "createdAt", "createdBy", "updatedBy"
+      "payments", "balance", "createdAt", "createdBy", "updatedBy"],
     required: ["name", "phone", "branch", "type", "examFee", "stage", "medsCost", "updatedAt"],
     nonEmpty: ["name", "phone", "branch", "type", "stage"],
     strings: {
