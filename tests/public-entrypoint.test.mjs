@@ -60,9 +60,10 @@ test("patient contact limits and installed app cache match the reviewed public e
   assert.equal(manifest.short_name, "RAM CLINICS");
 
   const serviceWorker = readFileSync(resolve(root, "public/sw.js"), "utf8");
-  assert.match(serviceWorker, /CACHE_NAME\s*=\s*"ram-care-cache-v6"/);
+  assert.match(serviceWorker, /CACHE_NAME\s*=\s*"ram-care-cache-v7"/);
   assert.match(serviceWorker, /"\.\/patient-data-model\.js"/);
   assert.match(serviceWorker, /"\.\/patient-payment-browser\.js"/);
+  assert.match(serviceWorker, /"\.\/patient-readiness-audit\.js"/);
 });
 
 test("production entrypoint and privacy notice do not imply that staff access is already enabled", () => {

@@ -748,6 +748,12 @@
         صلاحيات الإنتاج حاليًا لحساب المدير المصرّح به فقط؛ حسابات الموظفين لم تُفعّل بعد. النسخ الاحتياطي والاستعادة متاحان للمدير فقط، واحفظي النسخ المشفّرة في مكان آمن. إعدادات الفروع وإدارة حسابات الموظفين غير متاحتين من هذه الشاشة.
       </div>
     </section>
+    <section class="panel" id="staffDataAuditPanel" style="margin-top:16px; display:none;">
+      <h3>فحص جاهزية بيانات الموظفين</h3>
+      <p class="muted">فحص قراءة فقط لسلامة تقسيم ملفات المرضى والحجوزات. يعرض أعداد السجلات غير المطابقة دون عرض أسماء أو أرقام أو تفاصيل طبية. لا يغيّر البيانات ولا ينشر قواعد Firebase ولا يفعّل صلاحيات الموظفين.</p>
+      <button type="button" id="runStaffReadinessAuditBtn" class="secondary">بدء فحص الجاهزية</button>
+      <div id="staffReadinessAuditResult" class="notice" role="status" aria-live="polite" style="display:none; white-space:pre-line; margin-top:12px;"></div>
+    </section>
   </div>
 
   <script>
@@ -895,10 +901,11 @@
     import { getUserStorageKey, createQueueOperation, isValidQueueOperation, parsePendingQueue, serializePendingQueue, prepareBackupImport } from "./offline-queue-security.js";
     import { splitPatientRecord, composePatientRecord } from "./patient-data-model.js";
     import { recordPatientPaymentInBrowser } from "./patient-payment-browser.js";
+    import { auditPatientReadiness } from "./patient-readiness-audit.js";
     import { encryptBackup, decryptBackup, isEncryptedBackup } from "./backup-crypto.js";
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import {
-      getFirestore, collection, doc, getDoc, getDocFromServer, setDoc, deleteDoc, onSnapshot, writeBatch, waitForPendingWrites
+      getFirestore, collection, doc, getDoc, getDocFromServer, getDocs, setDoc, deleteDoc, onSnapshot, writeBatch, waitForPendingWrites
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
     import {
       getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut,
@@ -1409,6 +1416,8 @@
       document.getElementById("patientFormPanel").style.display = canSeePatientForm ? "block" : "none";
       const paymentPanel = document.getElementById("patientPaymentPanel");
       if (paymentPanel) paymentPanel.style.display = isAdmin && isAdminAuthenticated ? "block" : "none";
+      const staffDataAuditPanel = document.getElementById("staffDataAuditPanel");
+      if (staffDataAuditPanel) staffDataAuditPanel.style.display = isAdmin && isAdminAuthenticated ? "block" : "none";
       document.getElementById("sessionFormPanel").style.display = isAdmin ? "block" : "none";
       document.getElementById("subFormPanel").style.display = isAdmin ? "block" : "none";
       document.getElementById("invFormPanel").style.display = isAdmin ? "block" : "none";
@@ -2172,6 +2181,83 @@
         alert("لم يتم حفظ الدفعة. راجعي حالة الاتصال وصلاحيات الحساب ثم حاولي مرة أخرى.");
       }
     });
+
+
+    const runStaffReadinessAuditBtn = document.getElementById("runStaffReadinessAuditBtn");
+    const staffReadinessAuditResult = document.getElementById("staffReadinessAuditResult");
+    if (runStaffReadinessAuditBtn && staffReadinessAuditResult) {
+      runStaffReadinessAuditBtn.addEventListener("click", async () => {
+        if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin" || !activeUserUid) {
+          setStatus("فحص الجاهزية متاح لحساب المدير الموثّق فقط.");
+          return;
+        }
+        if (!navigator.onLine) {
+          setStatus("فحص الجاهزية يحتاج اتصالًا بالخادم؛ لم يتم تعديل أي بيانات.");
+          return;
+        }
+        runStaffReadinessAuditBtn.disabled = true;
+        staffReadinessAuditResult.style.display = "block";
+        staffReadinessAuditResult.textContent = "جارٍ فحص بنية البيانات — قراءة فقط...";
+        try {
+          const auditCollections = {
+            contacts: "ram_care_patient_contacts",
+            admin: "ram_care_patient_admin",
+            medical: "ram_care_patient_medical",
+            treatment: "ram_care_patient_treatment",
+            finance: "ram_care_patient_finance",
+            receptionNotes: "ram_care_patient_reception_notes",
+            bookings: "ram_care_bookings",
+            legacy: "ram_care_patients"
+          };
+          const snapshots = await Promise.all(Object.entries(auditCollections).map(async ([key, name]) => [
+            key, await getDocs(collection(db, name))
+          ]));
+          if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin") {
+            staffReadinessAuditResult.textContent = "انتهت جلسة المدير قبل اكتمال الفحص. أعيدي تسجيل الدخول إذا كنتِ ترغبين في إعادة الفحص.";
+            return;
+          }
+          const rows = Object.fromEntries(snapshots.map(([key, snapshot]) => [
+            key, snapshot.docs.map(record => ({ id: record.id, data: record.data() }))
+          ]));
+          const audit = auditPatientReadiness({
+            contacts: rows.contacts,
+            admin: rows.admin,
+            medical: rows.medical,
+            treatment: rows.treatment,
+            finance: rows.finance,
+            receptionNotes: rows.receptionNotes,
+            bookings: rows.bookings,
+            legacyPatientRecords: rows.legacy.length
+          });
+          const lines = [
+            audit.ready
+              ? "النتيجة: اجتاز الفحص البنيوي الأولي."
+              : audit.noPatientRecords
+                ? "النتيجة: لا توجد ملفات مرضى لفحص اكتمال تقسيمها؛ يلزم اعتماد يدوي قبل أي تفعيل."
+                : "النتيجة: توجد نقاط تحتاج مراجعة قبل اعتماد جاهزية البيانات.",
+            "سجلات التواصل: " + audit.counts.contacts + " — غير مطابقة: " + audit.invalid.contacts,
+            "السجلات الإدارية: " + audit.counts.admin + " — غير مطابقة: " + audit.invalid.admin,
+            "السجلات الطبية: " + audit.counts.medical + " — غير مطابقة: " + audit.invalid.medical,
+            "خطط العلاج: " + audit.counts.treatment + " — غير مطابقة: " + audit.invalid.treatment,
+            "السجلات المالية: " + audit.counts.finance + " — غير مطابقة: " + audit.invalid.finance,
+            "ملاحظات المتابعة: " + audit.counts.receptionNotes + " — غير مطابقة: " + audit.invalid.receptionNotes,
+            "الحجوزات: " + audit.counts.bookings + " — غير مطابقة: " + audit.invalid.bookings,
+            "ملفات ناقصة أجزاء من المجموعات الست: " + audit.incompletePatientSplits,
+            "سجلات قديمة غير مرحّلة من النموذج السابق: " + audit.counts.legacyPatientRecords,
+            "الفحص لا يعرض بيانات المريض، ولا يغيّر أو يحذف أي سجل، ولا يغيّر علامة الجاهزية أو قواعد Firebase.",
+            "حتى عند اجتياز الفحص، تفعيل حسابات الموظفين يحتاج مراجعة واعتمادًا مستقلين."
+          ];
+          staffReadinessAuditResult.textContent = lines.join("\n");
+          setStatus("اكتمل فحص القراءة فقط؛ لم يتم تغيير البيانات أو الصلاحيات.");
+        } catch (error) {
+          console.error("Read-only staff-data readiness audit failed:", error);
+          staffReadinessAuditResult.textContent = "تعذر إكمال الفحص بسبب الاتصال أو الصلاحيات. لم يتم تغيير أي بيانات.";
+          setStatus("تعذر فحص الجاهزية؛ لم يتم تعديل أي بيانات.");
+        } finally {
+          runStaffReadinessAuditBtn.disabled = false;
+        }
+      });
+    }
 
     document.getElementById("patSearch").addEventListener("input", renderPatients);
 
