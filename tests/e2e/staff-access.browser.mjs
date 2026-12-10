@@ -411,7 +411,7 @@ async function run() {
       mimeType: "application/json",
       buffer: Buffer.from(JSON.stringify(encryptedFixture)),
     });
-    const passwordDialog = adminPage.locator('dialog[aria-label="فك تشفير نسخة RAM Clinics الاحتياطية"]');
+    const passwordDialog = adminPage.locator('dialog[aria-label="فك تشفير نسخة RAM CLINICS الاحتياطية"]');
     await passwordDialog.waitFor({ state: "visible", timeout: 10000 });
     await passwordDialog.locator('input[type="password"]').fill("E2E-Encrypted-Backup-Passphrase-2026!");
     await passwordDialog.getByRole("button", { name: "متابعة" }).click();
