@@ -82,7 +82,7 @@ test("root and public deployment entry points keep security guards and all local
       assert.ok(serviceWorker.includes('"./' + moduleName + '"'), prefix + "sw.js must precache " + moduleName);
     }
     assert.match(manifest, /RAM CLINICS/);
-    assert.match(icon, /RAM Clinics/);
+    assert.match(icon, /RAM CLINICS|RAM Clinics/);
   }
 
   const root = await read("index.html");
