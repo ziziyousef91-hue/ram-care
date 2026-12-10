@@ -296,6 +296,62 @@ async function run() {
     await adminPage.locator("#ramLoginPassword").fill(backupAdminPassword);
     await adminPage.locator("#ramLoginSubmit").click();
     await adminPage.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
+
+    // Exercise the actual reviewed public entrypoint: manager save must atomically
+    // write all six split patient documents to the isolated Firestore emulator.
+    const splitPatientId = "e2e-public-split-patient";
+    await adminPage.locator("#patId").fill(splitPatientId);
+    await adminPage.locator("#patName").fill("E2E Public Split Patient");
+    await adminPage.locator("#patPhone").fill("01000000990");
+    await adminPage.locator("#patAddress").fill("Synthetic test address");
+    await adminPage.locator("#patAge").fill("38");
+    await adminPage.locator("#patJob").fill("Synthetic test job");
+    await adminPage.locator("#patHistory").fill("E2E split medical history");
+    await adminPage.locator("#patDiagnosis").fill("E2E split diagnosis");
+    await adminPage.locator("#patTreatment").fill("E2E split treatment plan");
+    await adminPage.locator("#patSessionsPlan").fill("E2E split sessions plan");
+    await adminPage.locator("#patReceptionNotes").fill("E2E split reception note");
+    await adminPage.locator("#patExamFee").fill("150");
+    await adminPage.locator("#patMedsCost").fill("40");
+    await adminPage.locator("#patientForm button[type='submit']").click();
+    await adminPage.waitForFunction(
+      () => document.querySelector("#syncStatus")?.textContent?.includes("تم حفظ ملف المريض في النموذج الجديد"),
+      undefined,
+      { timeout: 20000 }
+    );
+
+    const splitCollections = {
+      contacts: "ram_care_patient_contacts",
+      admin: "ram_care_patient_admin",
+      medical: "ram_care_patient_medical",
+      treatment: "ram_care_patient_treatment",
+      finance: "ram_care_patient_finance",
+      receptionNotes: "ram_care_patient_reception_notes",
+    };
+    const splitParts = {};
+    for (const collectionName of Object.values(splitCollections)) {
+      splitParts[collectionName] = await waitForDocumentState(testEnv, collectionName, splitPatientId, true);
+    }
+    assert.deepEqual(
+      Object.keys(splitParts[splitCollections.contacts].data).sort(),
+      ["name", "phone", "updatedAt"].sort(),
+      "the public manager UI must keep clinical and finance data out of the contacts document"
+    );
+    assert.equal(splitParts[splitCollections.contacts].data.name, "E2E Public Split Patient");
+    assert.equal(splitParts[splitCollections.admin].data.address, "Synthetic test address");
+    assert.equal(splitParts[splitCollections.medical].data.history, "E2E split medical history");
+    assert.equal(splitParts[splitCollections.medical].data.diagnosis, "E2E split diagnosis");
+    assert.equal(splitParts[splitCollections.treatment].data.treatmentPlan, "E2E split treatment plan");
+    assert.equal(splitParts[splitCollections.treatment].data.sessionsPlan, "E2E split sessions plan");
+    assert.equal(splitParts[splitCollections.finance].data.examFee, 150);
+    assert.equal(splitParts[splitCollections.finance].data.medsCost, 40);
+    assert.equal(
+      splitParts[splitCollections.receptionNotes].data.receptionNotes,
+      "E2E split reception note"
+    );
+    const legacyCombinedRecord = await fetchEmulatorDocument("ram_care_patients", splitPatientId);
+    assert.equal(legacyCombinedRecord.exists, false,
+      "the reviewed public manager workflow must not create a combined legacy patient document");
     const invalidBackupCases = [
       {
         name: "unknown collection",
