@@ -113,7 +113,7 @@ test("primary app exposes an in-app settings section without changing Firebase p
 });
 
 
-test("backup restore commits all imported domains in one bounded atomic batch", async () => {
+test("backup restore is one bounded create-only transaction across all imported domains", async () => {
   const root = await read("index.html");
   const publicHtml = await read("public/index.html");
   assert.equal(root, publicHtml, "root and public entry points must stay identical");
@@ -123,11 +123,14 @@ test("backup restore commits all imported domains in one bounded atomic batch", 
   const importHandler = root.slice(start, end);
   assert.match(importHandler, /if \(pendingOperations\.length\)/);
   assert.match(importHandler, /const totalWriteCount = splitWriteCount \+ operationalWriteCount/);
+  assert.match(importHandler, /if \(totalWriteCount === 0\)/);
   assert.match(importHandler, /if \(totalWriteCount > 500\)/);
-  assert.match(importHandler, /const importBatch = writeBatch\(db\)/);
-  assert.match(importHandler, /await importBatch\.commit\(\)/);
-  assert.equal((importHandler.match(/\.commit\(\)/g) || []).length, 1,
-    "patients and companion collections must share exactly one Firestore batch commit");
+  assert.match(importHandler, /await runTransaction\(db, async transaction =>/);
+  assert.match(importHandler, /transaction\.get\(entry\.ref\)/);
+  assert.match(importHandler, /snapshot\.exists\(\)/);
+  assert.match(importHandler, /transaction\.set\(entry\.ref, entry\.payload\)/);
+  assert.doesNotMatch(importHandler, /\{ merge: true \}/,
+    "backup restore must reject conflicts rather than overwrite existing records");
   assert.doesNotMatch(importHandler, /enqueueOperationsBatch\(/,
     "backup restore must not split writes between Firestore and a separate offline queue");
 });
