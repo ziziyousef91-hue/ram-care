@@ -48,3 +48,14 @@ test("payment data is normalized and invalid patient IDs are rejected", () => {
   assert.equal(split.documents.finance.payments[0].amount, 10.13);
   assert.throws(() => splitPatientRecord({ id: "bad/id", name: "Invalid" }), /invalid document ID/i);
 });
+
+test("contact fields are capped to the exact Firestore rule limits", () => {
+  const name = "N".repeat(180);
+  const phone = "1".repeat(45);
+  const split = splitPatientRecord({ id: "pat_contact_limits", name, phone });
+  assert.equal(split.documents.contacts.name.length, 150);
+  assert.equal(split.documents.contacts.phone.length, 30);
+  const composed = composePatientRecord("pat_contact_limits", split.documents);
+  assert.equal(composed.name.length, 150);
+  assert.equal(composed.phone.length, 30);
+});
