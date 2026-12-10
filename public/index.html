@@ -108,6 +108,7 @@
       background: var(--primary); color: #fff; font-weight: 600; transition: 0.2s;
     }
     button:hover { background: var(--primary-hover); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; filter: grayscale(0.2); }
     button.secondary { background: var(--card-2); color: var(--text); border: 1px solid var(--border); }
     button.danger { background: var(--danger); }
     button.success { background: var(--success); }
@@ -225,9 +226,9 @@
         <input id="ramLoginEmail" type="email" autocomplete="username" required />
         <label for="ramLoginPassword">كلمة المرور</label>
         <input id="ramLoginPassword" type="password" autocomplete="current-password" required />
-        <button id="ramLoginSubmit" type="submit">تسجيل الدخول</button>
+        <button id="ramLoginSubmit" type="submit" disabled>تسجيل الدخول</button>
       </form>
-      <p id="ramLoginMessage" role="status" aria-live="polite">يلزم الاتصال بالإنترنت لأول تسجيل دخول.</p>
+      <p id="ramLoginMessage" role="status" aria-live="polite">جاري التحقق من نطاق التطبيق وتجهيز تسجيل الدخول...</p>
     </div>
   </section>
 
@@ -1883,6 +1884,8 @@
         firestoreUnsubscribers.push(unsub);
       }
     }
+    // Enable login only after the approved-host guard and Firebase initialization have succeeded.
+    loginSubmit.disabled = false;
     loginForm.addEventListener("submit", async e => {
       e.preventDefault();
       loginSubmit.disabled = true;
