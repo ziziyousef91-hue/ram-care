@@ -704,6 +704,8 @@
           <div style="display:flex; flex-wrap:wrap; gap:8px;">
             <button type="button" id="exportExcelBtn" class="success">تصدير Excel (CSV)</button>
             <button type="button" id="backupJsonBtn" class="secondary">تحميل نسخة احتياطية مشفّرة</button>
+            <button type="button" id="rollbackBackupImportBtn" class="warning" hidden>تراجع فوري عن آخر استعادة</button>
+            <small id="rollbackBackupImportHint" hidden>التراجع متاح في الجلسة الحالية فقط، ويُرفض إذا تغيّر أي سجل بعد الاستعادة.</small>
             <label class="drawer-item" style="cursor:pointer; width:auto; padding:8px 14px;">
               استيراد نسخة بيانات
               <input id="importJsonInput" type="file" accept=".json,.rambackup" style="display:none;" />
@@ -1077,6 +1079,7 @@
     let queueRestoreBlocked = false;
     let isSyncingQueue = false;
     let isUserAuthenticated = false;
+    let lastBackupImportJournal = null;
     let authStateGeneration = 0;
     let staffData = { contacts: [], medical: [], treatment: [] };
     const firstServerSnapshotReceived = new Set();
@@ -1175,6 +1178,11 @@
       const previousUid = activeUserUid;
       isAdminAuthenticated = false;
       isUserAuthenticated = false;
+      lastBackupImportJournal = null;
+      const rollbackButton = document.getElementById("rollbackBackupImportBtn");
+      const rollbackHint = document.getElementById("rollbackBackupImportHint");
+      if (rollbackButton) rollbackButton.hidden = true;
+      if (rollbackHint) rollbackHint.hidden = true;
       staffData = { contacts: [], medical: [], treatment: [] };
       for (const records of Object.values(adminPatientParts)) records.clear();
       stopFirestoreListeners();
@@ -1438,9 +1446,15 @@
       }
       const exportButton = document.getElementById("exportExcelBtn");
       const backupButton = document.getElementById("backupJsonBtn");
+      const rollbackButton = document.getElementById("rollbackBackupImportBtn");
+      const rollbackHint = document.getElementById("rollbackBackupImportHint");
       const importInput = document.getElementById("importJsonInput");
       if (exportButton) exportButton.hidden = !isAdmin;
       if (backupButton) backupButton.hidden = !isAdmin;
+      const rollbackAvailable = Boolean(isAdmin && lastBackupImportJournal
+        && lastBackupImportJournal.uid === activeUserUid);
+      if (rollbackButton) rollbackButton.hidden = !rollbackAvailable;
+      if (rollbackHint) rollbackHint.hidden = !rollbackAvailable;
       if (importInput && importInput.closest("label")) importInput.closest("label").style.display = isAdmin ? "" : "none";
       renderAll();
     }
@@ -2737,6 +2751,15 @@
       });
     }
 
+    function stableBackupJson(value) {
+      if (Array.isArray(value)) return "[" + value.map(stableBackupJson).join(",") + "]";
+      if (value && typeof value === "object") {
+        return "{" + Object.keys(value).sort()
+          .map(key => JSON.stringify(key) + ":" + stableBackupJson(value[key])).join(",") + "}";
+      }
+      return JSON.stringify(value);
+    }
+
     document.getElementById("backupJsonBtn").onclick = async () => {
       if (!isAdminAuthenticated || !activeUserUid) {
         alert("يلزم تسجيل دخول المدير قبل تصدير البيانات.");
@@ -2770,6 +2793,11 @@
       try {
         if (queueRestoreBlocked || !isAdminAuthenticated || !activeUserUid) {
           alert("تم إيقاف الاستيراد لأن جلسة الحساب أو قائمة الأوفلاين تحتاج مراجعة.");
+          e.target.value = "";
+          return;
+        }
+        if (lastBackupImportJournal?.uid === activeUserUid
+            && !window.confirm("يوجد تراجع فوري عن استعادة سابقة. نجاح استعادة جديدة سيستبدل إمكانية التراجع عنها. متابعة؟")) {
           e.target.value = "";
           return;
         }
@@ -2868,6 +2896,18 @@
           for (const entry of writeEntries) transaction.set(entry.ref, entry.payload);
         });
 
+        // Session-only undo is allowed only for these exact newly-created records.
+        // The undo path re-reads and compares every document before deleting any.
+        lastBackupImportJournal = {
+          uid: activeUserUid,
+          entries: writeEntries.map(entry => ({
+            ref: entry.ref,
+            payload: entry.payload,
+            collectionName: entry.collectionName,
+            id: entry.ref.id,
+          })),
+        };
+
         // Update local patient parts only after the server confirms the entire
         // create-only transaction. A conflict leaves state and caches unchanged.
         for (const split of splitPatients) {
@@ -2896,7 +2936,11 @@
           }
         }
         renderAll();
-        alert("تم التحقق من النسخة. ملفات المرضى حُفظت في المجموعات الجديدة، وبقية السجلات حُفظت معها في عملية ذرّية واحدة.");
+        const rollbackButton = document.getElementById("rollbackBackupImportBtn");
+        const rollbackHint = document.getElementById("rollbackBackupImportHint");
+        if (rollbackButton) rollbackButton.hidden = false;
+        if (rollbackHint) rollbackHint.hidden = false;
+        alert("تم التحقق من النسخة وحفظ جميع السجلات في عملية ذرّية واحدة. زر التراجع الفوري متاح في هذه الجلسة ما دامت السجلات لم تتغير.");
       } catch (err) {
         console.error("Backup import rejected:", err);
         if (err?.code === "backup-restore-conflict") {
@@ -2907,6 +2951,73 @@
       }
       e.target.value = "";
     });
+
+    document.getElementById("rollbackBackupImportBtn").onclick = async () => {
+      const journal = lastBackupImportJournal;
+      if (!isAdminAuthenticated || !activeUserUid || !journal || journal.uid !== activeUserUid) {
+        alert("لا يوجد تراجع معتمد لهذا الحساب في الجلسة الحالية.");
+        return;
+      }
+      if (!window.confirm("سيتم حذف السجلات التي أضافتها آخر استعادة فقط، بشرط ألا يكون أي منها قد تغيّر. متابعة التراجع؟")) return;
+
+      try {
+        await runTransaction(db, async transaction => {
+          // First read and verify every imported document. A single changed/missing
+          // record aborts the whole rollback, preserving the complete imported set.
+          const snapshots = await Promise.all(journal.entries.map(entry => transaction.get(entry.ref)));
+          const unchanged = snapshots.every((snapshot, index) => snapshot.exists()
+            && stableBackupJson(snapshot.data()) === stableBackupJson(journal.entries[index].payload));
+          if (!unchanged) {
+            const conflict = new Error("Rollback refused: imported records changed after restore.");
+            conflict.code = "backup-rollback-conflict";
+            throw conflict;
+          }
+          for (const entry of journal.entries) transaction.delete(entry.ref);
+        });
+
+        const patientCollections = new Set(Object.values(adminPatientCollections));
+        const importedPatientIds = new Set(journal.entries
+          .filter(entry => patientCollections.has(entry.collectionName))
+          .map(entry => entry.id));
+        if (importedPatientIds.size) {
+          for (const records of Object.values(adminPatientParts)) {
+            for (const patientId of importedPatientIds) records.delete(patientId);
+          }
+          state.patients = state.patients.filter(patient => !importedPatientIds.has(patient.id));
+          storeUserCacheArray("patients", state.patients);
+        }
+
+        const collectionState = {
+          ram_care_bookings: "bookings",
+          ram_care_sessions: "sessions",
+          ram_care_subscriptions: "subs",
+          ram_care_inventory: "inventory",
+        };
+        const changedTypes = new Set();
+        for (const entry of journal.entries) {
+          const type = collectionState[entry.collectionName];
+          if (!type) continue;
+          state[type] = state[type].filter(item => item && item.id !== entry.id);
+          changedTypes.add(type);
+        }
+        for (const type of changedTypes) storeUserCacheArray(type, state[type]);
+
+        lastBackupImportJournal = null;
+        const rollbackButton = document.getElementById("rollbackBackupImportBtn");
+        const rollbackHint = document.getElementById("rollbackBackupImportHint");
+        if (rollbackButton) rollbackButton.hidden = true;
+        if (rollbackHint) rollbackHint.hidden = true;
+        renderAll();
+        alert("تم التراجع بنجاح. حُذفت سجلات آخر استعادة فقط، ولم يتم المساس بالسجلات الأخرى.");
+      } catch (err) {
+        console.error("Backup rollback rejected:", err);
+        if (err?.code === "backup-rollback-conflict") {
+          alert("لم يُحذف أي سجل: تغيّر سجل واحد على الأقل بعد الاستعادة. احتفظت بالبيانات كلها؛ راجعيها يدويًا.");
+        } else {
+          alert("تعذر التراجع عن الاستعادة. لم يتم اعتماد حذف جزئي؛ راجعي الاتصال وحالة السجلات ثم حاولي مرة أخرى.");
+        }
+      }
+    };
 
     // ========== تحديث الإحصائيات والواجهة ==========
     function renderStats() {
