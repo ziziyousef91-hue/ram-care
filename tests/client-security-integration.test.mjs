@@ -54,7 +54,14 @@ test("staff role handling validates profiles and uses the separated data model",
   assert.match(module, /ram_care_patient_medical/);
   assert.match(module, /ram_care_patient_treatment/);
   assert.match(module, /updatedBy:\s*activeUserUid/);
-  assert.match(module, /enqueueOperationsBatch\(queued\)/);
+  const backupImportStart = module.indexOf("const prepared = prepareBackupImport(parsed, activeUserUid);");
+  const backupImportEnd = module.indexOf('console.error("Backup import rejected:"', backupImportStart);
+  assert.ok(backupImportStart >= 0 && backupImportEnd > backupImportStart);
+  const backupImport = module.slice(backupImportStart, backupImportEnd);
+  assert.match(backupImport, /const importBatch = writeBatch\(db\)/);
+  assert.match(backupImport, /await importBatch\.commit\(\)/);
+  assert.doesNotMatch(backupImport, /enqueueOperationsBatch\(queued\)/,
+    "backup restore must not split writes between Firestore and the offline queue");
   assert.match(module, /const mergedById = new Map\(state\[key\]/);
   assert.match(module, /!pendingOperations\.length && !queueRestoreBlocked/);
   assert.match(module, /ستُشفّر النسخة الاحتياطية بكلمة مرور/);
