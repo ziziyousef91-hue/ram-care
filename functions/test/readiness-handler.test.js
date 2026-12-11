@@ -10,7 +10,7 @@ class TestHttpsError extends Error {
   }
 }
 
-const ADMIN_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1";
+const ADMIN_UID = "synthetic-test-admin-uid";
 const MARKER_PATH = "ram_care_security_config/staffCollectionsV1";
 const COLLECTIONS = [
   "ram_care_patient_contacts",
@@ -59,9 +59,20 @@ function handlerFor(fake, options = {}) {
     db: fake.db,
     HttpsError: TestHttpsError,
     auditPatientReadiness,
+    adminUid: ADMIN_UID,
     ...options,
   });
 }
+
+test("fails closed when no administrator UID is configured", async () => {
+  const fake = fakeDb();
+  const handler = handlerFor(fake, { adminUid: undefined });
+  await assert.rejects(handler({ auth: { uid: ADMIN_UID } }), (error) => {
+    assert.equal(error.code, "permission-denied");
+    return true;
+  });
+  assert.equal(fake.writes.length, 0);
+});
 
 test("rejects callers other than the configured administrator before reading data", async () => {
   const fake = fakeDb();
