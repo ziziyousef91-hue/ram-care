@@ -81,7 +81,7 @@ test("fails closed without a trusted administrator custom claim", async () => {
   assert.equal(fake.writes.length, 0);
 });
 
-test("rejects callers other than the configured administrator before reading data", async () => {
+test("rejects callers without the trusted admin claim before reading data", async () => {
   const fake = fakeDb();
   const handler = handlerFor(fake);
   await assert.rejects(handler({ auth: { uid: "synthetic-staff" } }), (error) => {
