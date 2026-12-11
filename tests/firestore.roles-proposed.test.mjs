@@ -396,6 +396,29 @@ test("staff list queries require an approved schema-audit marker and work for cl
   await assertFails(getDoc(doc(receptionDb, "ram_care_patient_contacts", "patient-1")));
 });
 
+test("all active staff roles are denied access to financial legacy sessions subscriptions and inventory", async () => {
+  await approveStaffCollections();
+  const staffRoles = [
+    ["reception", TEST_UIDS.reception],
+    ["doctor", TEST_UIDS.doctor],
+    ["nursing", TEST_UIDS.nursing],
+    ["intern", TEST_UIDS.intern],
+  ];
+  const restrictedRecords = [
+    ["ram_care_sessions", "legacy-session-1", { patientName: "Synthetic Session", price: 100, docShare: 50 }],
+    ["ram_care_subscriptions", "legacy-sub-1", { patientName: "Synthetic Subscription", total: 1000, paid: 500 }],
+    ["ram_care_inventory", "legacy-inventory-1", { item: "Synthetic Inventory Item", qty: 1, price: 10 }],
+  ];
+
+  for (const [role, uid] of staffRoles) {
+    const db = testEnv.authenticatedContext(uid).firestore();
+    for (const [collectionName, existingId, proposedRecord] of restrictedRecords) {
+      await assertFails(getDoc(doc(db, collectionName, existingId)));
+      await assertFails(setDoc(doc(db, collectionName, "staff-write-" + role), proposedRecord));
+    }
+  }
+});
+
 test("deactivating a staff profile blocks subsequent contact reads and writes", async () => {
   const adminDb = testEnv.authenticatedContext(ADMIN_UID).firestore();
   const staffDb = testEnv.authenticatedContext(TEST_UIDS.reception).firestore();
