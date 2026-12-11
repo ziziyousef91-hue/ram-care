@@ -61,8 +61,18 @@ test("a non-admin user stays blocked even if the client supplies a fake admin ro
   }
 });
 
-test("only the allowlisted manager UID can read, create, update, and delete records", async () => {
+test("a known manager UID without the trusted admin claim remains denied", async () => {
   const db = testEnv.authenticatedContext(ADMIN_UID).firestore();
+  for (const collectionName of PROTECTED_COLLECTIONS) {
+    const ref = doc(db, collectionName, "security-test-record");
+    await assertFails(getDoc(ref));
+    await assertFails(setDoc(ref, { testOnly: true }));
+    await assertFails(deleteDoc(ref));
+  }
+});
+
+test("only a token with the trusted admin claim can read, create, update, and delete records", async () => {
+  const db = testEnv.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
   for (const collectionName of PROTECTED_COLLECTIONS) {
     const ref = doc(db, collectionName, "security-test-record");
     await assertSucceeds(setDoc(ref, { testOnly: true, version: 1 }));
