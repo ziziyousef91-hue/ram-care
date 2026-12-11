@@ -607,11 +607,46 @@ async function run() {
     await adminPage.locator("#invPrice").fill("12.5");
     await adminPage.locator("#invQty").fill("4");
     await adminPage.locator('#invForm button[type="submit"]').click();
-    await adminPage.waitForFunction(({ ownerUid, name }) => {
-      const raw = localStorage.getItem("ram_care_v3_" + encodeURIComponent(ownerUid) + "_inventory");
-      try { return raw && JSON.parse(raw).some(item => item.name === name && item.id); }
-      catch { return false; }
-    }, { ownerUid: backupAdminUid, name: inventoryName }, { timeout: 10000 });
+    try {
+      await adminPage.waitForFunction(({ ownerUid, name }) => {
+        const raw = localStorage.getItem("ram_care_v3_" + encodeURIComponent(ownerUid) + "_inventory");
+        try { return raw && JSON.parse(raw).some(item => item.name === name && item.id); }
+        catch { return false; }
+      }, { ownerUid: backupAdminUid, name: inventoryName }, { timeout: 10000 });
+    } catch (error) {
+      const diagnostics = await adminPage.evaluate(({ ownerUid, name }) => {
+        const key = "ram_care_v3_" + encodeURIComponent(ownerUid) + "_inventory";
+        const raw = localStorage.getItem(key);
+        let parsed = null;
+        try { parsed = raw ? JSON.parse(raw) : null; } catch {}
+        const field = id => {
+          const element = document.getElementById(id);
+          return element ? {
+            value: element.value,
+            disabled: element.disabled,
+            visible: Boolean(element.getClientRects().length),
+            validity: element.checkValidity?.(),
+            validationMessage: element.validationMessage || ""
+          } : null;
+        };
+        return {
+          expectedUid: ownerUid,
+          firebaseUser: window.firebase?.auth?.currentUser?.uid || null,
+          inventoryKey: key,
+          inventoryRaw: raw,
+          matchingItem: Array.isArray(parsed) ? parsed.find(item => item.name === name) || null : null,
+          inventoryCount: Array.isArray(parsed) ? parsed.length : null,
+          syncStatus: document.querySelector("#syncStatus")?.textContent || "",
+          role: document.querySelector("#roleSelect")?.value || "",
+          formValid: document.querySelector("#invForm")?.checkValidity(),
+          sectionDisplay: getComputedStyle(document.querySelector("#tabInventory")).display,
+          fields: Object.fromEntries(["invCategory", "invName", "invPrice", "invQty"].map(id => [id, field(id)])),
+          pendingQueue: localStorage.getItem("ram_care_v3_" + encodeURIComponent(ownerUid) + "_pending_operations")
+        };
+      }, { ownerUid: backupAdminUid, name: inventoryName });
+      throw new Error("Synthetic inventory save did not appear in the manager cache. Diagnostics="
+        + JSON.stringify(diagnostics) + "; cause=" + error.message);
+    }
     const savedInventory = await adminPage.evaluate(({ ownerUid, name }) => {
       const raw = localStorage.getItem("ram_care_v3_" + encodeURIComponent(ownerUid) + "_inventory");
       return JSON.parse(raw || "[]").find(item => item.name === name) || null;
