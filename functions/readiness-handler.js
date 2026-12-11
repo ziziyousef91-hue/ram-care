@@ -1,4 +1,3 @@
-const DEFAULT_ADMIN_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1";
 const DEFAULT_MAX_DOCS_PER_COLLECTION = 5000;
 const MARKER_PATH = "ram_care_security_config/staffCollectionsV1";
 const AUDIT_COLLECTIONS = {
@@ -16,7 +15,7 @@ export function createReadinessHandler({
   db,
   HttpsError,
   auditPatientReadiness,
-  adminUid = DEFAULT_ADMIN_UID,
+  adminUid,
   maxDocsPerCollection = DEFAULT_MAX_DOCS_PER_COLLECTION,
 }) {
   async function readAuditCollection(name) {
@@ -41,7 +40,7 @@ export function createReadinessHandler({
   }
 
   return async function auditAndApproveStaffReadiness(request) {
-    if (!request.auth || request.auth.uid !== adminUid) {
+    if (!adminUid || !request.auth || request.auth.uid !== adminUid) {
       throw new HttpsError("permission-denied", "Only the configured clinic administrator may run this audit.");
     }
 
