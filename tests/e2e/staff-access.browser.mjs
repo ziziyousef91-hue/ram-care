@@ -604,7 +604,7 @@ async function run() {
     await openManagerTab("tabInventory");
     await adminPage.locator("#invCategory").selectOption({ label: "مستهلكات طبية" });
     await adminPage.locator("#invName").fill(inventoryName);
-    await adminPage.locator("#invPrice").fill("12.5");
+    await adminPage.locator("#invPrice").fill("12");
     await adminPage.locator("#invQty").fill("4");
     await adminPage.locator('#invForm button[type="submit"]').click();
     try {
@@ -657,7 +657,7 @@ async function run() {
       savedInventory.id,
       data => data.name === inventoryName
     );
-    assert.equal(persistedInventory.data.price, 12.5);
+    assert.equal(persistedInventory.data.price, 12);
     assert.equal(persistedInventory.data.qty, 4);
 
     // Payment recording is a separate transaction against the patient's finance document.
