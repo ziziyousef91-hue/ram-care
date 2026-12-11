@@ -60,7 +60,7 @@ test("PWA entry points and service workers stay in sync after UI changes", () =>
 
   assert.equal(html, publicHtml, "the root and public application entry points must be identical");
   assert.equal(worker, publicWorker, "the root and public service workers must be identical");
-  assert.match(worker, /const CACHE_NAME = "ram-care-cache-v\\d+";/);
+  assert.match(worker, /const CACHE_NAME = "ram-care-cache-v\d+";/);
 });
 
 
