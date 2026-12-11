@@ -8,27 +8,27 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const htmlPath = resolve(root, "public/index.html");
 const html = readFileSync(htmlPath, "utf8");
 
-test("Cloudflare Pages public entrypoint exists and is the RAM CLINICS app", () => {
+test("Cloudflare Pages public entrypoint exists and uses trusted administrator claims", () => {
   assert.match(html, /<title>RAM CLINICS\s*\|/i);
   assert.match(html, /tabSettings|الإعدادات/);
   assert.match(html, /approvedProductionHosts/);
-  assert.match(html, /if\s*\(user\.uid\s*===\s*ADMIN_UID\)/);
-  assert.doesNotMatch(html, /getIdTokenResult|claims\?\.admin/);
+  assert.match(html, /getIdTokenResult/);
+  assert.match(html, /tokenResult\?\.claims\?\.admin\s*===\s*true/);
+  assert.doesNotMatch(html, /if\s*\(user\.uid\s*===\s*LEGACY_CACHE_ADMIN_UID\)/);
 });
 
-
-test("manager UI gate matches the checked-in production Firestore UID rule", () => {
+test("UI, production Firestore rules, and proposed role rules share the trusted admin claim", () => {
   const rulesPath = resolve(root, "firestore.rules");
+  const proposedRulesPath = resolve(root, "firestore.roles-proposed.rules");
   assert.ok(existsSync(rulesPath), "production Firestore rules must exist");
+  assert.ok(existsSync(proposedRulesPath), "proposed role rules must exist");
   const rules = readFileSync(rulesPath, "utf8");
-  const uidMatch = html.match(/const ADMIN_UID = "([^"]+)"/);
-  assert.ok(uidMatch, "entrypoint must declare the approved manager UID");
-  assert.match(html, /if\s*\(user\.uid\s*===\s*ADMIN_UID\)/);
-  assert.ok(
-    rules.includes(`request.auth.uid == "${uidMatch[1]}"`),
-    "manager UID in the UI must match the UID authorized by production Firestore rules"
-  );
-  assert.doesNotMatch(html, /getIdTokenResult|claims\?\.admin/);
+  const proposedRules = readFileSync(proposedRulesPath, "utf8");
+  assert.match(html, /tokenResult\?\.claims\?\.admin\s*===\s*true/);
+  assert.match(rules, /request\.auth\.token\.admin\s*==\s*true/);
+  assert.match(proposedRules, /request\.auth\.token\.admin\s*==\s*true/);
+  assert.doesNotMatch(html, /if\s*\(user\.uid\s*===\s*ADMIN_UID\)/);
+  assert.doesNotMatch(rules, /request\.auth\.uid\s*==/);
 });
 
 test("all relative JavaScript modules imported by the public entrypoint exist", () => {
