@@ -15,7 +15,6 @@ export function createReadinessHandler({
   db,
   HttpsError,
   auditPatientReadiness,
-  adminUid,
   maxDocsPerCollection = DEFAULT_MAX_DOCS_PER_COLLECTION,
 }) {
   async function readAuditCollection(name) {
@@ -40,8 +39,8 @@ export function createReadinessHandler({
   }
 
   return async function auditAndApproveStaffReadiness(request) {
-    if (!adminUid || !request.auth || request.auth.uid !== adminUid) {
-      throw new HttpsError("permission-denied", "Only the configured clinic administrator may run this audit.");
+    if (!request?.auth || request.auth.token?.admin !== true) {
+      throw new HttpsError("permission-denied", "Only an administrator with the trusted Firebase Auth admin claim may run this audit.");
     }
 
     let collections;
