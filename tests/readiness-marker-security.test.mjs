@@ -22,7 +22,7 @@ beforeEach(async () => {
 });
 
 test("even the admin client cannot create, update, or delete the readiness marker", async () => {
-  const db = env.authenticatedContext(ADMIN_UID).firestore();
+  const db = env.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
   const marker = doc(db, "ram_care_security_config", "staffCollectionsV1");
   const ready = { contactsReady: true, bookingsReady: true, medicalReady: true, treatmentReady: true };
   await assertFails(setDoc(marker, ready));
