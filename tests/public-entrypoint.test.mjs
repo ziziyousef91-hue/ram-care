@@ -69,6 +69,17 @@ test("patient contact limits and installed app cache match the reviewed public e
   assert.match(serviceWorker, /"\.\/patient-readiness-audit\.js"/);
 });
 
+test("staff readiness approval is separate, admin-only, confirmed, and re-audited before writing", () => {
+  assert.match(html, /id="approveStaffReadinessBtn"[^>]*disabled/);
+  assert.match(html, /approveStaffReadinessBtn\.addEventListener\("click"/);
+  assert.match(html, /currentRole !== "admin" \|\| !activeUserUid/);
+  assert.match(html, /window\.confirm\("هل تؤكدين اعتماد مجموعات التواصل/);
+  assert.match(html, /const freshAudit = await auditStaffReadinessFromServer\(\)/);
+  assert.match(html, /freshAudit\.ready !== true \|\| freshAudit\.auditComplete !== true/);
+  assert.match(html, /setDoc\(doc\(db, "ram_care_security_config", "staffCollectionsV1"\)/);
+  assert.match(html, /هذا لا ينشر قواعد Firebase ولا يفعّل حسابات الموظفين وحده/);
+});
+
 test("production entrypoint and privacy notice do not imply that staff access is already enabled", () => {
   assert.match(html, /الدخول متاح حاليًا لحساب المدير المصرّح به فقط/);
   assert.match(html, /تفعيل حسابات الموظفين ينتظر اعتماد مراجعة الأمان وجاهزية البيانات/);
