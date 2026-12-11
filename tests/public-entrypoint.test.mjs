@@ -93,7 +93,7 @@ test("production entrypoint and privacy notice do not imply that staff access is
 
 
 test("staff navigation exposes only approved non-financial sections", () => {
-  const accessBlock = html.match(/const STAFF_ALLOWED_TABS = Object\.freeze\([\s\S]*?function roleCanAccessTab\(role, targetId\) \{[\s\S]*?\n      \}/);
+  const accessBlock = html.match(/const STAFF_ALLOWED_TABS = Object\.freeze\([\s\S]*?function roleCanAccessTab\(role, targetId\) \{[\s\S]*?\n\s+\}/);
   assert.ok(accessBlock, "role-aware tab allowlist must exist");
   assert.match(accessBlock[0], /reception: Object\.freeze\(\["tabPatients", "tabBookings", "tabSettings"\]\)/);
   assert.match(accessBlock[0], /doctor: Object\.freeze\(\["tabPatients", "tabBookings", "tabSettings"\]\)/);
