@@ -254,6 +254,31 @@ test("medical and treatment fields reject nested objects on staff writes", async
   }));
 });
 
+test("booking writes reject malformed date, time, and empty branch values", async () => {
+  await approveStaffCollections();
+  const db = testEnv.authenticatedContext(TEST_UIDS.reception).firestore();
+  const valid = {
+    name: "Synthetic Booking Patient",
+    phone: "01000000010",
+    branch: "Main",
+    visitType: "exam",
+    date: "2099-01-04",
+    time: "12:30",
+    status: "مؤكد",
+  };
+
+  await assertSucceeds(setDoc(doc(db, "ram_care_bookings", "valid-format"), valid));
+  await assertFails(setDoc(doc(db, "ram_care_bookings", "invalid-date"), {
+    ...valid, date: "next Tuesday",
+  }));
+  await assertFails(setDoc(doc(db, "ram_care_bookings", "invalid-time"), {
+    ...valid, time: "25:90",
+  }));
+  await assertFails(setDoc(doc(db, "ram_care_bookings", "empty-branch"), {
+    ...valid, branch: "",
+  }));
+});
+
 test("staff cannot create or escalate role profiles, list all staff, or self-grant admin via auth claims", async () => {
   const db = testEnv.authenticatedContext(TEST_UIDS.reception, {
     role: "admin",
