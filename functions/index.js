@@ -8,5 +8,10 @@ initializeApp();
 const db = getFirestore();
 
 export const auditAndApproveStaffReadiness = onCall(
-  createReadinessHandler({ db, HttpsError, auditPatientReadiness })
+  createReadinessHandler({
+    db,
+    HttpsError,
+    auditPatientReadiness,
+    adminUid: process.env.READINESS_ADMIN_UID,
+  })
 );
