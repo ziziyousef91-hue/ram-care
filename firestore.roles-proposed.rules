@@ -48,7 +48,8 @@ service cloud.firestore {
 
     // Firestore rules are not filters: list queries cannot silently skip a
     // malformed document. Staff collection listing is enabled only after an
-    // admin completes the separate-data migration audit and marks that domain ready.
+    // admin reviews the structural readiness audit and marks that domain ready.
+    // A verified clean first launch is valid when every audited collection is empty.
     function staffCollectionApproved(collectionName) {
       return signedIn()
         && exists(staffReadinessPath())
