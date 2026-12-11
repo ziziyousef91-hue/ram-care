@@ -101,7 +101,7 @@ test("staff navigation exposes only approved non-financial sections", () => {
   assert.match(accessBlock[0], /intern: Object\.freeze\(\["tabSettings"\]\)/);
   assert.doesNotMatch(accessBlock[0], /tabSessions|tabSubscriptions|tabInventory|tabReports/,
     "legacy financial or unapproved data sections must not be staff-enabled");
-  assert.match(html, /if \\(btn\\.style\\.display === "none"\\)/);
+  assert.match(html, /if \(btn\.style\.display === "none"\)/);
   assert.match(html, /const allowed = roleCanAccessTab\(currentRole, targetId\);\s*btn\.style\.display = allowed \? "" : "none";/);
   assert.match(html, /sessionFormPanel"\)\.style\.display = isAdmin \? "block" : "none"/);
   assert.match(html, /subFormPanel"\)\.style\.display = isAdmin \? "block" : "none"/);
