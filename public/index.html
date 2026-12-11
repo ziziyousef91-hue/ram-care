@@ -801,22 +801,10 @@
         drawerBackdrop.addEventListener("click", closeMenu);
       }
 
-      const STAFF_ALLOWED_TABS = Object.freeze({
-        reception: Object.freeze(["tabPatients", "tabBookings", "tabSettings"]),
-        doctor: Object.freeze(["tabPatients", "tabBookings", "tabSettings"]),
-        nursing: Object.freeze(["tabPatients", "tabBookings", "tabSettings"]),
-        intern: Object.freeze(["tabSettings"])
-      });
-
-      function roleCanAccessTab(role, targetId) {
-        return role === "admin" || (STAFF_ALLOWED_TABS[role] || []).includes(targetId);
-      }
-
       document.querySelectorAll(".drawer-item[data-tab]").forEach(function (btn) {
         btn.addEventListener("click", function () {
           const targetId = btn.getAttribute("data-tab");
-          if (isUserAuthenticated && !roleCanAccessTab(currentRole, targetId)) {
-            setStatus("هذا القسم غير متاح لهذا الدور حاليًا.");
+          if (btn.style.display === "none") {
             closeMenu();
             return;
           }
@@ -1428,6 +1416,17 @@
 
     // UI visibility follows a server-validated profile; Firestore rules enforce real access.
     const roleSelect = document.getElementById("roleSelect");
+    const STAFF_ALLOWED_TABS = Object.freeze({
+      reception: Object.freeze(["tabPatients", "tabBookings", "tabSettings"]),
+      doctor: Object.freeze(["tabPatients", "tabBookings", "tabSettings"]),
+      nursing: Object.freeze(["tabPatients", "tabBookings", "tabSettings"]),
+      intern: Object.freeze(["tabSettings"])
+    });
+
+    function roleCanAccessTab(role, targetId) {
+      return role === "admin" || (STAFF_ALLOWED_TABS[role] || []).includes(targetId);
+    }
+
     function applyPermissions() {
       if (!isUserAuthenticated) currentRole = roleSelect.value || "admin";
       const isAdmin = currentRole === "admin";
