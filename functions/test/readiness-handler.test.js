@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { auditPatientReadiness } from "./readiness-audit.js";
-import { createReadinessHandler } from "./readiness-handler.js";
+import { auditPatientReadiness } from "../readiness-audit.js";
+import { createReadinessHandler } from "../readiness-handler.js";
 
 class TestHttpsError extends Error {
   constructor(code, message) {
