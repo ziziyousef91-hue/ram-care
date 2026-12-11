@@ -232,10 +232,9 @@ service cloud.firestore {
           && hasActiveRole(["reception", "doctor", "nursing", "intern"])
           && safeStaffReadiness(resource.data));
       allow list: if isAdmin();
-      allow create, update: if isAdmin()
-        && documentId == "staffCollectionsV1"
-        && safeStaffReadiness(request.resource.data);
-      allow delete: if isAdmin();
+      // Readiness approval is server-owned. Admin SDK in the callable function
+      // bypasses these rules; no browser/client, including the admin client, may mutate it.
+      allow create, update, delete: if false;
     }
 
     // Safety default: unmodeled collections remain admin-only. Exclude every
