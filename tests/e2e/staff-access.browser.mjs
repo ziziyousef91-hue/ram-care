@@ -515,6 +515,143 @@ async function run() {
     }, { testUid: backupAdminUid, id: validImportId });
     assert.equal(importedLocalRecord?.name, "E2E Valid Import Patient",
       "valid import should update the authorized admin's UID-scoped cache");
+
+    // Exercise the manager's main business workflows against isolated Firebase emulators.
+    // All fixtures below are synthetic and are never sent to the production project.
+    const waitForRecordData = async (collectionName, documentId, predicate, timeoutMs = 15000) => {
+      const deadline = Date.now() + timeoutMs;
+      let last = null;
+      while (Date.now() < deadline) {
+        last = await fetchEmulatorDocument(collectionName, documentId);
+        if (last.status !== 200 && last.status !== 404) {
+          throw new Error("Unable to read isolated workflow fixture: " + JSON.stringify(last));
+        }
+        if (last.exists && predicate(last.data)) return last;
+        await new Promise(resolve => setTimeout(resolve, 200));
+      }
+      throw new Error("Timed out waiting for " + collectionName + "/" + documentId
+        + "; last result=" + JSON.stringify(last));
+    };
+    const openManagerTab = async tabId => {
+      await adminPage.locator("#openDrawerBtn").click();
+      await adminPage.locator('.drawer-item[data-tab="' + tabId + '"]').click();
+    };
+
+    const sessionPatientName = "E2E Workflow Session Patient";
+    await openManagerTab("tabSessions");
+    await adminPage.locator("#sesPatientName").fill(sessionPatientName);
+    await adminPage.locator("#sesType").fill("E2E Synthetic Session");
+    await adminPage.locator("#sesPrice").fill("250");
+    await adminPage.locator("#sesDoctor").fill("E2E Test Doctor");
+    await adminPage.locator("#sesDocPercent").fill("40");
+    await adminPage.locator("#sesDate").fill("2099-03-01");
+    await adminPage.locator("#sesStatus").selectOption({ label: "لم تتم بعد" });
+    await adminPage.locator('#sessionForm button[type="submit"]').click();
+    await adminPage.waitForFunction(({ ownerUid, patientName }) => {
+      const raw = localStorage.getItem("ram_care_v3_" + encodeURIComponent(ownerUid) + "_sessions");
+      try { return raw && JSON.parse(raw).some(item => item.patientName === patientName && item.id); }
+      catch { return false; }
+    }, { ownerUid: backupAdminUid, patientName: sessionPatientName }, { timeout: 10000 });
+    const savedSession = await adminPage.evaluate(({ ownerUid, patientName }) => {
+      const raw = localStorage.getItem("ram_care_v3_" + encodeURIComponent(ownerUid) + "_sessions");
+      return JSON.parse(raw || "[]").find(item => item.patientName === patientName) || null;
+    }, { ownerUid: backupAdminUid, patientName: sessionPatientName });
+    assert.ok(savedSession?.id, "manager UI should assign a stable ID to a saved session");
+    const persistedSession = await waitForRecordData("ram_care_sessions", savedSession.id, data => data.status === "لم تتم بعد");
+    assert.equal(persistedSession.data.price, 250);
+    assert.equal(persistedSession.data.docShare, 100);
+    await adminPage.locator('[data-toggle-ses="' + savedSession.id + '"]').click();
+    const completedSession = await waitForRecordData("ram_care_sessions", savedSession.id, data => data.status === "تمت");
+    assert.equal(completedSession.data.status, "تمت", "session completion must persist to Firestore");
+
+    const subscriptionPatientName = "E2E Workflow Subscription Patient";
+    await openManagerTab("tabSubscriptions");
+    await adminPage.locator("#subPatientName").fill(subscriptionPatientName);
+    await adminPage.locator("#subType").fill("E2E Synthetic Package");
+    await adminPage.locator("#subCount").fill("3");
+    await adminPage.locator("#subTotal").fill("900");
+    await adminPage.locator("#subPaid").fill("600");
+    await adminPage.locator("#subStaff").fill("E2E Test Staff");
+    await adminPage.locator("#subStaffPercent").fill("40");
+    await adminPage.locator('#subForm button[type="submit"]').click();
+    await adminPage.waitForFunction(({ ownerUid, patientName }) => {
+      const raw = localStorage.getItem("ram_care_v3_" + encodeURIComponent(ownerUid) + "_subs");
+      try { return raw && JSON.parse(raw).some(item => item.patientName === patientName && item.id); }
+      catch { return false; }
+    }, { ownerUid: backupAdminUid, patientName: subscriptionPatientName }, { timeout: 10000 });
+    const savedSubscription = await adminPage.evaluate(({ ownerUid, patientName }) => {
+      const raw = localStorage.getItem("ram_care_v3_" + encodeURIComponent(ownerUid) + "_subs");
+      return JSON.parse(raw || "[]").find(item => item.patientName === patientName) || null;
+    }, { ownerUid: backupAdminUid, patientName: subscriptionPatientName });
+    assert.ok(savedSubscription?.id, "manager UI should assign a stable ID to a saved subscription");
+    const persistedSubscription = await waitForRecordData(
+      "ram_care_subscriptions",
+      savedSubscription.id,
+      data => Array.isArray(data.slots) && data.slots.length === 3
+    );
+    assert.equal(persistedSubscription.data.remaining, 300);
+    assert.equal(persistedSubscription.data.staffShare, 360);
+    await adminPage.locator('[data-toggle-slot="' + savedSubscription.id + '|0"]').click();
+    const updatedSubscription = await waitForRecordData(
+      "ram_care_subscriptions",
+      savedSubscription.id,
+      data => Array.isArray(data.slots) && data.slots[0]?.done === true
+    );
+    assert.equal(updatedSubscription.data.slots[0].date, new Date().toISOString().slice(0, 10),
+      "completed subscription slot should persist its completion date");
+
+    const inventoryName = "E2E Synthetic Inventory Item";
+    await openManagerTab("tabInventory");
+    await adminPage.locator("#invCategory").selectOption({ label: "مستهلكات طبية" });
+    await adminPage.locator("#invName").fill(inventoryName);
+    await adminPage.locator("#invPrice").fill("12.5");
+    await adminPage.locator("#invQty").fill("4");
+    await adminPage.locator('#invForm button[type="submit"]').click();
+    await adminPage.waitForFunction(({ ownerUid, name }) => {
+      const raw = localStorage.getItem("ram_care_v3_" + encodeURIComponent(ownerUid) + "_inventory");
+      try { return raw && JSON.parse(raw).some(item => item.name === name && item.id); }
+      catch { return false; }
+    }, { ownerUid: backupAdminUid, name: inventoryName }, { timeout: 10000 });
+    const savedInventory = await adminPage.evaluate(({ ownerUid, name }) => {
+      const raw = localStorage.getItem("ram_care_v3_" + encodeURIComponent(ownerUid) + "_inventory");
+      return JSON.parse(raw || "[]").find(item => item.name === name) || null;
+    }, { ownerUid: backupAdminUid, name: inventoryName });
+    assert.ok(savedInventory?.id, "manager UI should assign a stable ID to a saved inventory item");
+    const persistedInventory = await waitForRecordData(
+      "ram_care_inventory",
+      savedInventory.id,
+      data => data.name === inventoryName
+    );
+    assert.equal(persistedInventory.data.price, 12.5);
+    assert.equal(persistedInventory.data.qty, 4);
+
+    // Payment recording is a separate transaction against the patient's finance document.
+    await openManagerTab("tabPatients");
+    await adminPage.waitForFunction(patientId => {
+      const select = document.querySelector("#paymentPatientId");
+      return select && Array.from(select.options).some(option => option.value === patientId);
+    }, splitPatientId, { timeout: 15000 });
+    await adminPage.locator("#paymentPatientId").selectOption({ value: splitPatientId });
+    await adminPage.locator("#paymentAmount").fill("75.50");
+    await adminPage.locator("#paymentDate").fill("2099-03-03");
+    await adminPage.locator("#paymentMethod").selectOption("نقدي");
+    await adminPage.locator("#paymentReference").fill("E2E-SYNTHETIC-REF");
+    await adminPage.locator("#paymentNote").fill("Synthetic payment workflow test");
+    await adminPage.locator('#patientPaymentForm button[type="submit"]').click();
+    const paymentFinance = await waitForRecordData(
+      "ram_care_patient_finance",
+      splitPatientId,
+      data => Array.isArray(data.payments) && data.payments.some(payment =>
+        payment.amount === 75.5 && payment.reference === "E2E-SYNTHETIC-REF"
+      )
+    );
+    const syntheticPayment = paymentFinance.data.payments.find(payment => payment.reference === "E2E-SYNTHETIC-REF");
+    assert.equal(syntheticPayment.method, "نقدي");
+    assert.equal(syntheticPayment.note, "Synthetic payment workflow test");
+    assert.equal(syntheticPayment.date, "2099-03-03");
+
+    console.log("Manager workflow E2E passed: session create/complete, subscription create/slot completion, inventory create, and payment recording against isolated Firebase emulators.");
+
     assert.deepEqual(adminPageErrors, [], "import UI should not raise uncaught browser errors");
     await adminContext.close();
     adminContext = null;
