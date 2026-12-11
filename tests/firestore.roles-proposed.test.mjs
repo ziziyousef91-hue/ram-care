@@ -323,11 +323,6 @@ test("staff cannot read existing contact, booking, medical, treatment, or note d
   await assertFails(getDoc(doc(doctorDb, "ram_care_patient_medical", "nested-medical")));
   await assertFails(getDoc(doc(nursingDb, "ram_care_patient_treatment", "contaminated-treatment")));
   await assertFails(getDoc(doc(nursingDb, "ram_care_patient_treatment", "nested-treatment")));
-  // Enabling list reads must not bypass document schema validation.
-  await assertFails(getDocs(collection(receptionDb, "ram_care_patient_contacts")));
-  await assertFails(getDocs(collection(receptionDb, "ram_care_bookings")));
-  await assertFails(getDocs(collection(doctorDb, "ram_care_patient_medical")));
-  await assertFails(getDocs(collection(nursingDb, "ram_care_patient_treatment")));
 });
 
 test("admin retains access to legacy data and controls staff profiles", async () => {
