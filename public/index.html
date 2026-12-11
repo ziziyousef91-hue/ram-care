@@ -901,6 +901,7 @@
     import { getUserStorageKey, createQueueOperation, isValidQueueOperation, parsePendingQueue, serializePendingQueue, prepareBackupImport, removeProcessedQueueOperation } from "./offline-queue-security.js";
     import { splitPatientRecord, composePatientRecord } from "./patient-data-model.js";
     import { recordPatientPaymentInBrowser } from "./patient-payment-browser.js";
+    import { getOrCreatePaymentAttempt } from "./payment-attempt.js";
     import { auditPatientReadiness } from "./patient-readiness-audit.js";
     import { encryptBackup, decryptBackup, isEncryptedBackup } from "./backup-crypto.js";
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
@@ -2132,6 +2133,7 @@
 
     const patientPaymentForm = document.getElementById("patientPaymentForm");
     const paymentDateInput = document.getElementById("paymentDate");
+    let pendingPaymentAttempt = null;
     if (paymentDateInput) paymentDateInput.value = new Date().toISOString().slice(0, 10);
     patientPaymentForm.addEventListener("submit", async event => {
       event.preventDefault();
@@ -2147,6 +2149,8 @@
       const amount = Number(document.getElementById("paymentAmount").value);
       const date = document.getElementById("paymentDate").value;
       const method = document.getElementById("paymentMethod").value;
+      const reference = document.getElementById("paymentReference").value.trim();
+      const note = document.getElementById("paymentNote").value.trim();
       if (!patientId || !state.patients.some(patient => patient.id === patientId)) {
         alert("اختاري مريضًا موجودًا من القائمة.");
         return;
@@ -2155,16 +2159,27 @@
         alert("راجعي قيمة الدفعة والتاريخ وطريقة الدفع.");
         return;
       }
-      const paymentId = typeof crypto.randomUUID === "function"
-        ? "pay_" + crypto.randomUUID()
-        : "pay_" + Date.now() + "_" + Math.random().toString(36).slice(2, 12);
+
+      // Reuse one idempotency ID while the same payment attempt is retried.
+      // A changed form payload starts a new attempt; successful completion clears it.
+      const normalizedAmount = Math.round(amount * 100) / 100;
+      const requestSignature = JSON.stringify({
+        uid: activeUserUid, patientId, amount: normalizedAmount, date, method, reference, note
+      });
+      pendingPaymentAttempt = getOrCreatePaymentAttempt(
+        pendingPaymentAttempt,
+        requestSignature,
+        () => typeof crypto.randomUUID === "function"
+          ? "pay_" + crypto.randomUUID()
+          : "pay_" + Date.now() + "_" + Math.random().toString(36).slice(2, 12)
+      );
       const payment = {
-        id: paymentId,
-        amount: Math.round(amount * 100) / 100,
+        id: pendingPaymentAttempt.id,
+        amount: normalizedAmount,
         date,
         method,
-        reference: document.getElementById("paymentReference").value.trim(),
-        note: document.getElementById("paymentNote").value.trim(),
+        reference,
+        note,
         createdAt: new Date().toISOString(),
         createdBy: activeUserUid
       };
@@ -2172,10 +2187,12 @@
         const result = await recordPatientPaymentInBrowser(db, patientId, payment);
         patientPaymentForm.reset();
         paymentDateInput.value = new Date().toISOString().slice(0, 10);
+        pendingPaymentAttempt = null;
         setStatus(result.duplicate
           ? "الدفعة مسجلة بالفعل؛ لم يتم تكرارها."
           : "تم حفظ الدفعة بنجاح. إجمالي الدفعات المسجلة لهذا المريض: " + result.totalPaid.toFixed(2) + " ج.م");
       } catch (error) {
+        // Keep the same attempt ID if the user retries the unchanged form after an ambiguous failure.
         console.error("Patient payment save rejected:", error);
         setStatus("لم تُحفظ الدفعة: " + (error?.message || "خطأ غير معروف"));
         alert("لم يتم حفظ الدفعة. راجعي حالة الاتصال وصلاحيات الحساب ثم حاولي مرة أخرى.");
