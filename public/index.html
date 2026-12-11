@@ -752,6 +752,8 @@
       <h3>فحص جاهزية بيانات الموظفين</h3>
       <p class="muted">فحص قراءة فقط لسلامة تقسيم ملفات المرضى والحجوزات. يعرض أعداد السجلات غير المطابقة دون عرض أسماء أو أرقام أو تفاصيل طبية. لا يغيّر البيانات ولا ينشر قواعد Firebase ولا يفعّل صلاحيات الموظفين.</p>
       <button type="button" id="runStaffReadinessAuditBtn" class="secondary">بدء فحص الجاهزية</button>
+      <button type="button" id="approveStaffReadinessBtn" class="primary" disabled style="margin-inline-start:8px;">اعتماد جاهزية الأقسام</button>
+      <p class="muted">الاعتماد لا ينشر قواعد Firebase ولا يفعّل دخول الموظفين وحده؛ يجب نشر قواعد الأدوار المعتمدة بشكل منفصل.</p>
       <div id="staffReadinessAuditResult" class="notice" role="status" aria-live="polite" style="display:none; white-space:pre-line; margin-top:12px;"></div>
     </section>
   </div>
@@ -802,6 +804,10 @@
       document.querySelectorAll(".drawer-item[data-tab]").forEach(function (btn) {
         btn.addEventListener("click", function () {
           const targetId = btn.getAttribute("data-tab");
+          if (btn.style.display === "none") {
+            closeMenu();
+            return;
+          }
           document.querySelectorAll(".drawer-item[data-tab]").forEach(function (b) {
             b.classList.remove("active");
           });
@@ -901,6 +907,7 @@
     import { getUserStorageKey, createQueueOperation, isValidQueueOperation, parsePendingQueue, serializePendingQueue, prepareBackupImport, removeProcessedQueueOperation } from "./offline-queue-security.js";
     import { splitPatientRecord, composePatientRecord } from "./patient-data-model.js";
     import { recordPatientPaymentInBrowser } from "./patient-payment-browser.js";
+    import { getOrCreatePaymentAttempt } from "./payment-attempt.js";
     import { auditPatientReadiness } from "./patient-readiness-audit.js";
     import { encryptBackup, decryptBackup, isEncryptedBackup } from "./backup-crypto.js";
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
@@ -1409,9 +1416,39 @@
 
     // UI visibility follows a server-validated profile; Firestore rules enforce real access.
     const roleSelect = document.getElementById("roleSelect");
+    const STAFF_ALLOWED_TABS = Object.freeze({
+      reception: Object.freeze(["tabPatients", "tabBookings", "tabSettings"]),
+      doctor: Object.freeze(["tabPatients", "tabBookings", "tabSettings"]),
+      nursing: Object.freeze(["tabPatients", "tabBookings", "tabSettings"]),
+      intern: Object.freeze(["tabSettings"])
+    });
+
+    function roleCanAccessTab(role, targetId) {
+      return role === "admin" || (STAFF_ALLOWED_TABS[role] || []).includes(targetId);
+    }
+
     function applyPermissions() {
       if (!isUserAuthenticated) currentRole = roleSelect.value || "admin";
       const isAdmin = currentRole === "admin";
+      const tabButtons = Array.from(document.querySelectorAll(".drawer-item[data-tab]"));
+      for (const btn of tabButtons) {
+        const targetId = btn.getAttribute("data-tab");
+        const allowed = roleCanAccessTab(currentRole, targetId);
+        btn.style.display = allowed ? "" : "none";
+        if (!allowed) {
+          const section = document.getElementById(targetId);
+          if (section) {
+            section.classList.remove("active");
+            section.style.display = "none";
+          }
+        }
+      }
+      const activeSection = Array.from(document.querySelectorAll(".tab-section"))
+        .find(section => section.classList.contains("active"));
+      if (!activeSection || !roleCanAccessTab(currentRole, activeSection.id)) {
+        const firstAllowedTab = tabButtons.find(btn => roleCanAccessTab(currentRole, btn.getAttribute("data-tab")));
+        if (firstAllowedTab) firstAllowedTab.click();
+      }
       const canSeePatientForm = isAdmin || currentRole === "reception" || currentRole === "doctor";
       document.getElementById("patientFormPanel").style.display = canSeePatientForm ? "block" : "none";
       const paymentPanel = document.getElementById("patientPaymentPanel");
@@ -2132,9 +2169,12 @@
 
     const patientPaymentForm = document.getElementById("patientPaymentForm");
     const paymentDateInput = document.getElementById("paymentDate");
+    let pendingPaymentAttempt = null;
+    let paymentSubmissionInProgress = false;
     if (paymentDateInput) paymentDateInput.value = new Date().toISOString().slice(0, 10);
     patientPaymentForm.addEventListener("submit", async event => {
       event.preventDefault();
+      if (paymentSubmissionInProgress) return;
       if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin" || !activeUserUid) {
         setStatus("تسجيل الدفعات متاح لحساب المدير الموثق فقط.");
         return;
@@ -2147,6 +2187,8 @@
       const amount = Number(document.getElementById("paymentAmount").value);
       const date = document.getElementById("paymentDate").value;
       const method = document.getElementById("paymentMethod").value;
+      const reference = document.getElementById("paymentReference").value.trim();
+      const note = document.getElementById("paymentNote").value.trim();
       if (!patientId || !state.patients.some(patient => patient.id === patientId)) {
         alert("اختاري مريضًا موجودًا من القائمة.");
         return;
@@ -2155,36 +2197,86 @@
         alert("راجعي قيمة الدفعة والتاريخ وطريقة الدفع.");
         return;
       }
-      const paymentId = typeof crypto.randomUUID === "function"
-        ? "pay_" + crypto.randomUUID()
-        : "pay_" + Date.now() + "_" + Math.random().toString(36).slice(2, 12);
+
+      // Reuse one idempotency ID while the same payment attempt is retried.
+      // A changed form payload starts a new attempt; successful completion clears it.
+      const normalizedAmount = Math.round(amount * 100) / 100;
+      const requestSignature = JSON.stringify({
+        uid: activeUserUid, patientId, amount: normalizedAmount, date, method, reference, note
+      });
+      pendingPaymentAttempt = getOrCreatePaymentAttempt(
+        pendingPaymentAttempt,
+        requestSignature,
+        () => typeof crypto.randomUUID === "function"
+          ? "pay_" + crypto.randomUUID()
+          : "pay_" + Date.now() + "_" + Math.random().toString(36).slice(2, 12)
+      );
       const payment = {
-        id: paymentId,
-        amount: Math.round(amount * 100) / 100,
+        id: pendingPaymentAttempt.id,
+        amount: normalizedAmount,
         date,
         method,
-        reference: document.getElementById("paymentReference").value.trim(),
-        note: document.getElementById("paymentNote").value.trim(),
+        reference,
+        note,
         createdAt: new Date().toISOString(),
         createdBy: activeUserUid
       };
+      const paymentControls = Array.from(patientPaymentForm.elements);
+      const previousDisabledStates = paymentControls.map(control => control.disabled);
+      paymentSubmissionInProgress = true;
+      paymentControls.forEach(control => { control.disabled = true; });
       try {
         const result = await recordPatientPaymentInBrowser(db, patientId, payment);
         patientPaymentForm.reset();
         paymentDateInput.value = new Date().toISOString().slice(0, 10);
+        if (pendingPaymentAttempt?.id === payment.id) pendingPaymentAttempt = null;
         setStatus(result.duplicate
           ? "الدفعة مسجلة بالفعل؛ لم يتم تكرارها."
           : "تم حفظ الدفعة بنجاح. إجمالي الدفعات المسجلة لهذا المريض: " + result.totalPaid.toFixed(2) + " ج.م");
       } catch (error) {
+        // Keep the same attempt ID if the user retries the unchanged form after an ambiguous failure.
         console.error("Patient payment save rejected:", error);
         setStatus("لم تُحفظ الدفعة: " + (error?.message || "خطأ غير معروف"));
         alert("لم يتم حفظ الدفعة. راجعي حالة الاتصال وصلاحيات الحساب ثم حاولي مرة أخرى.");
+      } finally {
+        paymentControls.forEach((control, index) => { control.disabled = previousDisabledStates[index]; });
+        paymentSubmissionInProgress = false;
       }
     });
 
 
     const runStaffReadinessAuditBtn = document.getElementById("runStaffReadinessAuditBtn");
+    const approveStaffReadinessBtn = document.getElementById("approveStaffReadinessBtn");
     const staffReadinessAuditResult = document.getElementById("staffReadinessAuditResult");
+    let lastStaffReadinessAuditPassed = false;
+    const auditStaffReadinessFromServer = async () => {
+      const auditCollections = {
+        contacts: "ram_care_patient_contacts",
+        admin: "ram_care_patient_admin",
+        medical: "ram_care_patient_medical",
+        treatment: "ram_care_patient_treatment",
+        finance: "ram_care_patient_finance",
+        receptionNotes: "ram_care_patient_reception_notes",
+        bookings: "ram_care_bookings",
+        legacy: "ram_care_patients"
+      };
+      const snapshots = await Promise.all(Object.entries(auditCollections).map(async ([key, name]) => [
+        key, await getDocsFromServer(collection(db, name))
+      ]));
+      const rows = Object.fromEntries(snapshots.map(([key, snapshot]) => [
+        key, snapshot.docs.map(record => ({ id: record.id, data: record.data() }))
+      ]));
+      return auditPatientReadiness({
+        contacts: rows.contacts,
+        admin: rows.admin,
+        medical: rows.medical,
+        treatment: rows.treatment,
+        finance: rows.finance,
+        receptionNotes: rows.receptionNotes,
+        bookings: rows.bookings,
+        legacyPatientRecords: rows.legacy.length
+      });
+    };
     if (runStaffReadinessAuditBtn && staffReadinessAuditResult) {
       runStaffReadinessAuditBtn.addEventListener("click", async () => {
         if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin" || !activeUserUid) {
@@ -2199,42 +2291,25 @@
         staffReadinessAuditResult.style.display = "block";
         staffReadinessAuditResult.textContent = "جارٍ فحص بنية البيانات — قراءة فقط...";
         try {
-          const auditCollections = {
-            contacts: "ram_care_patient_contacts",
-            admin: "ram_care_patient_admin",
-            medical: "ram_care_patient_medical",
-            treatment: "ram_care_patient_treatment",
-            finance: "ram_care_patient_finance",
-            receptionNotes: "ram_care_patient_reception_notes",
-            bookings: "ram_care_bookings",
-            legacy: "ram_care_patients"
-          };
-          const snapshots = await Promise.all(Object.entries(auditCollections).map(async ([key, name]) => [
-            key, await getDocsFromServer(collection(db, name))
-          ]));
+          lastStaffReadinessAuditPassed = false;
+          if (approveStaffReadinessBtn) approveStaffReadinessBtn.disabled = true;
+          const audit = await auditStaffReadinessFromServer();
           if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin") {
             staffReadinessAuditResult.textContent = "انتهت جلسة المدير قبل اكتمال الفحص. أعيدي تسجيل الدخول إذا كنتِ ترغبين في إعادة الفحص.";
             return;
           }
-          const rows = Object.fromEntries(snapshots.map(([key, snapshot]) => [
-            key, snapshot.docs.map(record => ({ id: record.id, data: record.data() }))
-          ]));
-          const audit = auditPatientReadiness({
-            contacts: rows.contacts,
-            admin: rows.admin,
-            medical: rows.medical,
-            treatment: rows.treatment,
-            finance: rows.finance,
-            receptionNotes: rows.receptionNotes,
-            bookings: rows.bookings,
-            legacyPatientRecords: rows.legacy.length
-          });
+          lastStaffReadinessAuditPassed = audit.ready === true && audit.auditComplete === true;
+          if (approveStaffReadinessBtn) approveStaffReadinessBtn.disabled = !lastStaffReadinessAuditPassed;
           const lines = [
-            audit.ready
-              ? "النتيجة: اجتاز الفحص البنيوي الأولي."
-              : audit.noPatientRecords
-                ? "النتيجة: لا توجد ملفات مرضى لفحص اكتمال تقسيمها؛ يلزم اعتماد يدوي قبل أي تفعيل."
-                : "النتيجة: توجد نقاط تحتاج مراجعة قبل اعتماد جاهزية البيانات.",
+            audit.cleanLaunchReady
+              ? "النتيجة: قاعدة البيانات فارغة بعد فحص جميع المجموعات بنجاح؛ هذه حالة انطلاق أولي سليمة ويمكن بدء إدخال السجلات."
+              : audit.ready
+                ? "النتيجة: اجتاز فحص بنية السجلات الحالية."
+                : audit.noPatientRecords && !audit.auditComplete
+                  ? "النتيجة: نتائج بعض المجموعات لم تكتمل؛ أعيدي الفحص من حساب المدير المتصل."
+                  : audit.noPatientRecords
+                    ? "النتيجة: لا توجد ملفات مرضى، لكن توجد سجلات أخرى أو نتائج تحتاج مراجعة قبل التفعيل."
+                    : "النتيجة: توجد نقاط تحتاج مراجعة قبل اعتماد جاهزية البيانات.",
             "سجلات التواصل: " + audit.counts.contacts + " — غير مطابقة: " + audit.invalid.contacts,
             "السجلات الإدارية: " + audit.counts.admin + " — غير مطابقة: " + audit.invalid.admin,
             "السجلات الطبية: " + audit.counts.medical + " — غير مطابقة: " + audit.invalid.medical,
@@ -2244,17 +2319,70 @@
             "الحجوزات: " + audit.counts.bookings + " — غير مطابقة: " + audit.invalid.bookings,
             "ملفات ناقصة أجزاء من المجموعات الست: " + audit.incompletePatientSplits,
             "سجلات قديمة غير مرحّلة من النموذج السابق: " + audit.counts.legacyPatientRecords,
-            "الفحص لا يعرض بيانات المريض، ولا يغيّر أو يحذف أي سجل، ولا يغيّر علامة الجاهزية أو قواعد Firebase.",
-            "حتى عند اجتياز الفحص، تفعيل حسابات الموظفين يحتاج مراجعة واعتمادًا مستقلين."
+            "الفحص لا يعرض تفاصيل السجلات ولا يحذف أي سجل.",
+            audit.ready
+              ? "يمكنك الآن اختيار اعتماد جاهزية الأقسام في خطوة منفصلة."
+              : "لا يمكن اعتماد الأقسام حتى يجتاز الفحص الكامل."
           ];
           staffReadinessAuditResult.textContent = lines.join("\n");
           setStatus("اكتمل فحص القراءة فقط؛ لم يتم تغيير البيانات أو الصلاحيات.");
         } catch (error) {
-          console.error("Read-only staff-data readiness audit failed:", error);
+          lastStaffReadinessAuditPassed = false;
+          if (approveStaffReadinessBtn) approveStaffReadinessBtn.disabled = true;
+          console.error("Staff-data readiness audit failed:", error);
           staffReadinessAuditResult.textContent = "تعذر إكمال الفحص بسبب الاتصال أو الصلاحيات. لم يتم تغيير أي بيانات.";
           setStatus("تعذر فحص الجاهزية؛ لم يتم تعديل أي بيانات.");
         } finally {
           runStaffReadinessAuditBtn.disabled = false;
+        }
+      });
+    }
+    if (approveStaffReadinessBtn && staffReadinessAuditResult) {
+      approveStaffReadinessBtn.addEventListener("click", async () => {
+        if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin" || !activeUserUid) {
+          setStatus("اعتماد جاهزية الأقسام متاح لحساب المدير الموثّق فقط.");
+          return;
+        }
+        if (!navigator.onLine) {
+          setStatus("اعتماد الجاهزية يحتاج اتصالًا بالخادم؛ لم يتم تغيير الصلاحيات.");
+          return;
+        }
+        if (!lastStaffReadinessAuditPassed) {
+          setStatus("ابدئي بفحص الجاهزية الكامل واجعليه ينجح قبل الاعتماد.");
+          approveStaffReadinessBtn.disabled = true;
+          return;
+        }
+        if (!window.confirm("هل تؤكدين اعتماد مجموعات التواصل والحجوزات والبيانات الطبية وخطط العلاج بعد إعادة فحصها من الخادم؟ هذا لا ينشر قواعد Firebase ولا يفعّل حسابات الموظفين وحده.")) {
+          return;
+        }
+        approveStaffReadinessBtn.disabled = true;
+        try {
+          const freshAudit = await auditStaffReadinessFromServer();
+          if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin" || !activeUserUid) {
+            throw new Error("Admin session changed during readiness approval.");
+          }
+          if (freshAudit.ready !== true || freshAudit.auditComplete !== true) {
+            lastStaffReadinessAuditPassed = false;
+            staffReadinessAuditResult.textContent = "تغيّرت نتيجة الفحص؛ لم يتم اعتماد الأقسام. أعيدي فحص الجاهزية.";
+            setStatus("فشل الفحص المتجدد؛ لم يتم تعديل علامة الجاهزية.");
+            return;
+          }
+          await setDoc(doc(db, "ram_care_security_config", "staffCollectionsV1"), {
+            contactsReady: true,
+            bookingsReady: true,
+            medicalReady: true,
+            treatmentReady: true
+          });
+          lastStaffReadinessAuditPassed = true;
+          staffReadinessAuditResult.textContent += "\nتم اعتماد جاهزية المجموعات الأربع بعد إعادة الفحص. هذا لا ينشر قواعد Firebase ولا يفعّل دخول الموظفين وحده.";
+          setStatus("تم حفظ علامة الجاهزية بعد نجاح الفحص المتجدد. قواعد الإنتاج لم تتغير.");
+        } catch (error) {
+          lastStaffReadinessAuditPassed = false;
+          console.error("Staff readiness approval failed:", error);
+          staffReadinessAuditResult.textContent += "\nتعذر اعتماد الجاهزية. لم يتم تغيير قواعد Firebase.";
+          setStatus("تعذر حفظ علامة الجاهزية؛ راجعي اتصال المدير وصلاحياته.");
+        } finally {
+          approveStaffReadinessBtn.disabled = !lastStaffReadinessAuditPassed;
         }
       });
     }

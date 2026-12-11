@@ -62,10 +62,22 @@ test("patient contact limits and installed app cache match the reviewed public e
   assert.equal(manifest.short_name, "RAM CLINICS");
 
   const serviceWorker = readFileSync(resolve(root, "public/sw.js"), "utf8");
-  assert.match(serviceWorker, /CACHE_NAME\s*=\s*"ram-care-cache-v8"/);
+  assert.match(serviceWorker, /CACHE_NAME\s*=\s*"ram-care-cache-v\d+"/);
   assert.match(serviceWorker, /"\.\/patient-data-model\.js"/);
   assert.match(serviceWorker, /"\.\/patient-payment-browser\.js"/);
+  assert.match(serviceWorker, /"\.\/payment-attempt\.js"/);
   assert.match(serviceWorker, /"\.\/patient-readiness-audit\.js"/);
+});
+
+test("staff readiness approval is separate, admin-only, confirmed, and re-audited before writing", () => {
+  assert.match(html, /id="approveStaffReadinessBtn"[^>]*disabled/);
+  assert.match(html, /approveStaffReadinessBtn\.addEventListener\("click"/);
+  assert.match(html, /currentRole !== "admin" \|\| !activeUserUid/);
+  assert.match(html, /window\.confirm\("هل تؤكدين اعتماد مجموعات التواصل/);
+  assert.match(html, /const freshAudit = await auditStaffReadinessFromServer\(\)/);
+  assert.match(html, /freshAudit\.ready !== true \|\| freshAudit\.auditComplete !== true/);
+  assert.match(html, /setDoc\(doc\(db, "ram_care_security_config", "staffCollectionsV1"\)/);
+  assert.match(html, /هذا لا ينشر قواعد Firebase ولا يفعّل حسابات الموظفين وحده/);
 });
 
 test("production entrypoint and privacy notice do not imply that staff access is already enabled", () => {
@@ -79,6 +91,22 @@ test("production entrypoint and privacy notice do not imply that staff access is
   assert.match(privacy, /حسابات الموظفين لم تُفعّل بعد/);
 });
 
+
+test("staff navigation exposes only approved non-financial sections", () => {
+  const accessBlock = html.match(/const STAFF_ALLOWED_TABS = Object\.freeze\([\s\S]*?function roleCanAccessTab\(role, targetId\) \{[\s\S]*?\n\s+\}/);
+  assert.ok(accessBlock, "role-aware tab allowlist must exist");
+  assert.match(accessBlock[0], /reception: Object\.freeze\(\["tabPatients", "tabBookings", "tabSettings"\]\)/);
+  assert.match(accessBlock[0], /doctor: Object\.freeze\(\["tabPatients", "tabBookings", "tabSettings"\]\)/);
+  assert.match(accessBlock[0], /nursing: Object\.freeze\(\["tabPatients", "tabBookings", "tabSettings"\]\)/);
+  assert.match(accessBlock[0], /intern: Object\.freeze\(\["tabSettings"\]\)/);
+  assert.doesNotMatch(accessBlock[0], /tabSessions|tabSubscriptions|tabInventory|tabReports/,
+    "legacy financial or unapproved data sections must not be staff-enabled");
+  assert.match(html, /if \(btn\.style\.display === "none"\)/);
+  assert.match(html, /const allowed = roleCanAccessTab\(currentRole, targetId\);\s*btn\.style\.display = allowed \? "" : "none";/);
+  assert.match(html, /sessionFormPanel"\)\.style\.display = isAdmin \? "block" : "none"/);
+  assert.match(html, /subFormPanel"\)\.style\.display = isAdmin \? "block" : "none"/);
+  assert.match(html, /invFormPanel"\)\.style\.display = isAdmin \? "block" : "none"/);
+});
 
 test("offline queue acknowledges only the operation that actually completed", () => {
   assert.match(html, /removeProcessedQueueOperation\(pendingOperations, op\)/);

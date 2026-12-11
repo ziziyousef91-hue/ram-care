@@ -254,6 +254,37 @@ test("medical and treatment fields reject nested objects on staff writes", async
   }));
 });
 
+test("booking writes reject malformed date, time, and empty branch values", async () => {
+  await approveStaffCollections();
+  const db = testEnv.authenticatedContext(TEST_UIDS.reception).firestore();
+  const valid = {
+    name: "Synthetic Booking Patient",
+    phone: "01000000010",
+    branch: "Main",
+    visitType: "exam",
+    date: "2099-01-04",
+    time: "12:30",
+    status: "مؤكد",
+  };
+
+  await assertSucceeds(setDoc(doc(db, "ram_care_bookings", "valid-format"), valid));
+  await assertFails(setDoc(doc(db, "ram_care_bookings", "invalid-date"), {
+    ...valid, date: "next Tuesday",
+  }));
+  await assertFails(setDoc(doc(db, "ram_care_bookings", "invalid-calendar-date"), {
+    ...valid, date: "2099-02-29",
+  }));
+  await assertSucceeds(setDoc(doc(db, "ram_care_bookings", "valid-leap-day"), {
+    ...valid, date: "2096-02-29",
+  }));
+  await assertFails(setDoc(doc(db, "ram_care_bookings", "invalid-time"), {
+    ...valid, time: "25:90",
+  }));
+  await assertFails(setDoc(doc(db, "ram_care_bookings", "empty-branch"), {
+    ...valid, branch: "",
+  }));
+});
+
 test("staff cannot create or escalate role profiles, list all staff, or self-grant admin via auth claims", async () => {
   const db = testEnv.authenticatedContext(TEST_UIDS.reception, {
     role: "admin",
@@ -394,6 +425,29 @@ test("staff list queries require an approved schema-audit marker and work for cl
   await assertFails(getDocs(collection(receptionDb, "ram_care_patient_contacts")));
   // The readiness gate must protect direct document reads as well as list queries.
   await assertFails(getDoc(doc(receptionDb, "ram_care_patient_contacts", "patient-1")));
+});
+
+test("all active staff roles are denied access to financial legacy sessions subscriptions and inventory", async () => {
+  await approveStaffCollections();
+  const staffRoles = [
+    ["reception", TEST_UIDS.reception],
+    ["doctor", TEST_UIDS.doctor],
+    ["nursing", TEST_UIDS.nursing],
+    ["intern", TEST_UIDS.intern],
+  ];
+  const restrictedRecords = [
+    ["ram_care_sessions", "legacy-session-1", { patientName: "Synthetic Session", price: 100, docShare: 50 }],
+    ["ram_care_subscriptions", "legacy-sub-1", { patientName: "Synthetic Subscription", total: 1000, paid: 500 }],
+    ["ram_care_inventory", "legacy-inventory-1", { item: "Synthetic Inventory Item", qty: 1, price: 10 }],
+  ];
+
+  for (const [role, uid] of staffRoles) {
+    const db = testEnv.authenticatedContext(uid).firestore();
+    for (const [collectionName, existingId, proposedRecord] of restrictedRecords) {
+      await assertFails(getDoc(doc(db, collectionName, existingId)));
+      await assertFails(setDoc(doc(db, collectionName, "staff-write-" + role), proposedRecord));
+    }
+  }
 });
 
 test("deactivating a staff profile blocks subsequent contact reads and writes", async () => {
