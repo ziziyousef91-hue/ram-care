@@ -12,6 +12,5 @@ export const auditAndApproveStaffReadiness = onCall(
     db,
     HttpsError,
     auditPatientReadiness,
-    adminUid: process.env.READINESS_ADMIN_UID,
   })
 );
