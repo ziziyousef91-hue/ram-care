@@ -2134,9 +2134,11 @@
     const patientPaymentForm = document.getElementById("patientPaymentForm");
     const paymentDateInput = document.getElementById("paymentDate");
     let pendingPaymentAttempt = null;
+    let paymentSubmissionInProgress = false;
     if (paymentDateInput) paymentDateInput.value = new Date().toISOString().slice(0, 10);
     patientPaymentForm.addEventListener("submit", async event => {
       event.preventDefault();
+      if (paymentSubmissionInProgress) return;
       if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin" || !activeUserUid) {
         setStatus("تسجيل الدفعات متاح لحساب المدير الموثق فقط.");
         return;
@@ -2183,11 +2185,15 @@
         createdAt: new Date().toISOString(),
         createdBy: activeUserUid
       };
+      const paymentControls = Array.from(patientPaymentForm.elements);
+      const previousDisabledStates = paymentControls.map(control => control.disabled);
+      paymentSubmissionInProgress = true;
+      paymentControls.forEach(control => { control.disabled = true; });
       try {
         const result = await recordPatientPaymentInBrowser(db, patientId, payment);
         patientPaymentForm.reset();
         paymentDateInput.value = new Date().toISOString().slice(0, 10);
-        pendingPaymentAttempt = null;
+        if (pendingPaymentAttempt?.id === payment.id) pendingPaymentAttempt = null;
         setStatus(result.duplicate
           ? "الدفعة مسجلة بالفعل؛ لم يتم تكرارها."
           : "تم حفظ الدفعة بنجاح. إجمالي الدفعات المسجلة لهذا المريض: " + result.totalPaid.toFixed(2) + " ج.م");
@@ -2196,6 +2202,9 @@
         console.error("Patient payment save rejected:", error);
         setStatus("لم تُحفظ الدفعة: " + (error?.message || "خطأ غير معروف"));
         alert("لم يتم حفظ الدفعة. راجعي حالة الاتصال وصلاحيات الحساب ثم حاولي مرة أخرى.");
+      } finally {
+        paymentControls.forEach((control, index) => { control.disabled = previousDisabledStates[index]; });
+        paymentSubmissionInProgress = false;
       }
     });
 
