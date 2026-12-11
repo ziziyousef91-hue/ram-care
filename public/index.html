@@ -801,9 +801,25 @@
         drawerBackdrop.addEventListener("click", closeMenu);
       }
 
+      const STAFF_ALLOWED_TABS = Object.freeze({
+        reception: Object.freeze(["tabPatients", "tabBookings", "tabSettings"]),
+        doctor: Object.freeze(["tabPatients", "tabBookings", "tabSettings"]),
+        nursing: Object.freeze(["tabPatients", "tabBookings", "tabSettings"]),
+        intern: Object.freeze(["tabSettings"])
+      });
+
+      function roleCanAccessTab(role, targetId) {
+        return role === "admin" || (STAFF_ALLOWED_TABS[role] || []).includes(targetId);
+      }
+
       document.querySelectorAll(".drawer-item[data-tab]").forEach(function (btn) {
         btn.addEventListener("click", function () {
           const targetId = btn.getAttribute("data-tab");
+          if (isUserAuthenticated && !roleCanAccessTab(currentRole, targetId)) {
+            setStatus("هذا القسم غير متاح لهذا الدور حاليًا.");
+            closeMenu();
+            return;
+          }
           document.querySelectorAll(".drawer-item[data-tab]").forEach(function (b) {
             b.classList.remove("active");
           });
@@ -1415,6 +1431,25 @@
     function applyPermissions() {
       if (!isUserAuthenticated) currentRole = roleSelect.value || "admin";
       const isAdmin = currentRole === "admin";
+      const tabButtons = Array.from(document.querySelectorAll(".drawer-item[data-tab]"));
+      for (const btn of tabButtons) {
+        const targetId = btn.getAttribute("data-tab");
+        const allowed = roleCanAccessTab(currentRole, targetId);
+        btn.style.display = allowed ? "" : "none";
+        if (!allowed) {
+          const section = document.getElementById(targetId);
+          if (section) {
+            section.classList.remove("active");
+            section.style.display = "none";
+          }
+        }
+      }
+      const activeSection = Array.from(document.querySelectorAll(".tab-section"))
+        .find(section => section.classList.contains("active"));
+      if (!activeSection || !roleCanAccessTab(currentRole, activeSection.id)) {
+        const firstAllowedTab = tabButtons.find(btn => roleCanAccessTab(currentRole, btn.getAttribute("data-tab")));
+        if (firstAllowedTab) firstAllowedTab.click();
+      }
       const canSeePatientForm = isAdmin || currentRole === "reception" || currentRole === "doctor";
       document.getElementById("patientFormPanel").style.display = canSeePatientForm ? "block" : "none";
       const paymentPanel = document.getElementById("patientPaymentPanel");
