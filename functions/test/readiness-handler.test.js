@@ -59,18 +59,25 @@ function handlerFor(fake, options = {}) {
     db: fake.db,
     HttpsError: TestHttpsError,
     auditPatientReadiness,
-    adminUid: ADMIN_UID,
     ...options,
   });
 }
 
-test("fails closed when no administrator UID is configured", async () => {
+test("fails closed without a trusted administrator custom claim", async () => {
   const fake = fakeDb();
-  const handler = handlerFor(fake, { adminUid: undefined });
-  await assert.rejects(handler({ auth: { uid: ADMIN_UID } }), (error) => {
-    assert.equal(error.code, "permission-denied");
-    return true;
-  });
+  const handler = handlerFor(fake);
+  const unauthorisedRequests = [
+    {},
+    { auth: { uid: ADMIN_UID } },
+    { auth: { uid: ADMIN_UID, token: { admin: false } } },
+    { auth: { uid: ADMIN_UID, token: { admin: "true" } } },
+  ];
+  for (const request of unauthorisedRequests) {
+    await assert.rejects(handler(request), (error) => {
+      assert.equal(error.code, "permission-denied");
+      return true;
+    });
+  }
   assert.equal(fake.writes.length, 0);
 });
 
@@ -86,7 +93,7 @@ test("rejects callers other than the configured administrator before reading dat
 
 test("approves a verified empty first-launch database and writes only server-owned readiness flags", async () => {
   const fake = fakeDb();
-  const result = await handlerFor(fake)({ auth: { uid: ADMIN_UID } });
+  const result = await handlerFor(fake)({ auth: { uid: ADMIN_UID, token: { admin: true } } });
   assert.equal(result.approved, true);
   assert.equal(result.cleanLaunchReady, true);
   assert.deepEqual(result.marker, {
@@ -102,7 +109,7 @@ test("closes the readiness marker when an audit collection exceeds the safe limi
   const fake = fakeDb({
     records: { ram_care_patient_contacts: [{ id: "synthetic-1" }, { id: "synthetic-2" }] },
   });
-  const result = await handlerFor(fake, { maxDocsPerCollection: 1 })({ auth: { uid: ADMIN_UID } });
+  const result = await handlerFor(fake, { maxDocsPerCollection: 1 })({ auth: { uid: ADMIN_UID, token: { admin: true } } });
   assert.equal(result.approved, false);
   assert.equal(result.reason, "collection_over_audit_limit");
   assert.deepEqual(fake.writes.at(-1), {
@@ -113,7 +120,7 @@ test("closes the readiness marker when an audit collection exceeds the safe limi
 
 test("attempts to close readiness after a collection read failure and reports unavailable", async () => {
   const fake = fakeDb({ failRead: "ram_care_patient_medical" });
-  await assert.rejects(handlerFor(fake)({ auth: { uid: ADMIN_UID } }), (error) => {
+  await assert.rejects(handlerFor(fake)({ auth: { uid: ADMIN_UID, token: { admin: true } } }), (error) => {
     assert.equal(error.code, "unavailable");
     assert.match(error.message, /readiness gate was closed/);
     return true;
@@ -126,7 +133,7 @@ test("attempts to close readiness after a collection read failure and reports un
 
 test("does not claim the gate was closed when the marker write also fails", async () => {
   const fake = fakeDb({ failRead: "ram_care_patient_medical", failMarkerWrite: true });
-  await assert.rejects(handlerFor(fake)({ auth: { uid: ADMIN_UID } }), (error) => {
+  await assert.rejects(handlerFor(fake)({ auth: { uid: ADMIN_UID, token: { admin: true } } }), (error) => {
     assert.equal(error.code, "unavailable");
     assert.match(error.message, /marker could not be closed/);
     return true;
@@ -135,7 +142,7 @@ test("does not claim the gate was closed when the marker write also fails", asyn
 
 test("reports unavailable if a completed audit cannot save its marker", async () => {
   const fake = fakeDb({ failMarkerWrite: true });
-  await assert.rejects(handlerFor(fake)({ auth: { uid: ADMIN_UID } }), (error) => {
+  await assert.rejects(handlerFor(fake)({ auth: { uid: ADMIN_UID, token: { admin: true } } }), (error) => {
     assert.equal(error.code, "unavailable");
     assert.match(error.message, /could not be saved/);
     return true;
