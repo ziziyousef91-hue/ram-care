@@ -5,9 +5,11 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    // Admin status must be granted by a trusted server through Firebase Auth custom claims.
+    // Never trust a client-editable Firestore profile as the source of admin authority.
     function isAdmin() {
       return signedIn()
-        && request.auth.uid == "1Z9LchbFtFhu26Xh452rG0419Ox1";
+        && request.auth.token.admin == true;
     }
 
     function userProfilePath() {
