@@ -188,6 +188,49 @@ async function createAuthUser(userEmail = email, userPassword = password) {
   return data.localId;
 }
 
+async function assertStaffNavigation(page, role) {
+  const allowedByRole = {
+    reception: new Set(["tabPatients", "tabBookings", "tabSettings"]),
+    doctor: new Set(["tabPatients", "tabBookings", "tabSettings"]),
+    nursing: new Set(["tabPatients", "tabBookings", "tabSettings"]),
+    intern: new Set(["tabSettings"]),
+  };
+  const allowed = allowedByRole[role];
+  assert.ok(allowed, "a known staff role is required for the navigation test");
+  const allTabs = [
+    "tabPatients", "tabBookings", "tabSessions", "tabSubscriptions",
+    "tabInventory", "tabReports", "tabSettings",
+  ];
+  const actual = await page.locator(".drawer-item[data-tab]").evaluateAll(buttons =>
+    buttons.map(button => ({
+      id: button.getAttribute("data-tab"),
+      visible: getComputedStyle(button).display !== "none",
+    }))
+  );
+  assert.deepEqual(actual.map(tab => tab.id).sort(), [...allTabs].sort(),
+    role + " navigation should expose the expected set of tabs");
+  for (const tab of allTabs) {
+    assert.equal(actual.find(item => item.id === tab).visible, allowed.has(tab),
+      role + " tab visibility must match the approved role allowlist: " + tab);
+    if (!allowed.has(tab)) {
+      assert.equal(
+        await page.locator("#" + tab).evaluate(element => getComputedStyle(element).display),
+        "none",
+        role + " must not render a restricted section: " + tab
+      );
+    }
+  }
+
+  // A direct DOM click on a hidden tab must not bypass the delegated UI guard.
+  const forbiddenTab = allTabs.find(tab => !allowed.has(tab));
+  if (forbiddenTab) {
+    const activeBefore = await page.locator(".tab-section.active").getAttribute("id");
+    await page.locator('.drawer-item[data-tab="' + forbiddenTab + '"]').evaluate(button => button.click());
+    assert.equal(await page.locator(".tab-section.active").getAttribute("id"), activeBefore,
+      role + " must not navigate to a restricted section by triggering a hidden tab");
+  }
+}
+
 async function run() {
   let testEnv;
   let browser;
@@ -715,6 +758,7 @@ async function run() {
     await page.locator("#ramLoginPassword").fill(password);
     await page.locator("#ramLoginSubmit").click();
     await page.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
+    await assertStaffNavigation(page, "reception");
 
     try {
       await page.waitForFunction(
@@ -976,6 +1020,7 @@ async function run() {
     await doctorPage.locator("#ramLoginPassword").fill(doctorPassword);
     await doctorPage.locator("#ramLoginSubmit").click();
     await doctorPage.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
+    await assertStaffNavigation(doctorPage, "doctor");
     await doctorPage.waitForFunction(
       marker => document.querySelector("#patientsList")?.textContent?.includes(marker),
       PRIVATE_DIAGNOSIS,
@@ -1012,6 +1057,7 @@ async function run() {
     await nursingPage.locator("#ramLoginPassword").fill(nursingPassword);
     await nursingPage.locator("#ramLoginSubmit").click();
     await nursingPage.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
+    await assertStaffNavigation(nursingPage, "nursing");
     await nursingPage.waitForFunction(
       marker => document.querySelector("#patientsList")?.textContent?.includes(marker),
       "E2E_PRIVATE_TREATMENT_PLAN",
@@ -1040,6 +1086,7 @@ async function run() {
     await internPage.locator("#ramLoginPassword").fill(internPassword);
     await internPage.locator("#ramLoginSubmit").click();
     await internPage.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
+    await assertStaffNavigation(internPage, "intern");
     const internText = await internPage.locator("body").innerText();
     assert.ok(!internText.includes("E2E Reception Patient"),
       "intern must not see patient contact records while their access policy is still unapproved");
