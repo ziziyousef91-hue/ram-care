@@ -253,7 +253,7 @@ async function run() {
     const backupAdminPassword = "E2e-Import-Admin-Password-123!";
     const backupAdminUid = await createAuthUser(backupAdminEmail, backupAdminPassword);
     const proposedRules = readFileSync(new URL("../../firestore.roles-proposed.rules", import.meta.url), "utf8");
-    const staticAdminRule = 'request.auth.uid == "1Z9LchbFtFhu26Xh452rG0419Ox1"';
+    const staticAdminRule = "request.auth.token.admin == true";
     if (!proposedRules.includes(staticAdminRule)) {
       throw new Error("Test-only admin UID rule injection point was not found.");
     }
