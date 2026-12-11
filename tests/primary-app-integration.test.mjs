@@ -77,7 +77,7 @@ test("root and public deployment entry points keep security guards and all local
     assert.match(ledger, /from "\.\/patient-data-model\.js";/);
     assert.match(offlineQueue, /export function getUserStorageKey/);
     assert.match(backupCrypto, /export async function encryptBackup/);
-    assert.match(serviceWorker, /ram-care-cache-v\\d+/);
+  assert.match(serviceWorker, /ram-care-cache-v\d+/);
     for (const moduleName of ["patient-data-model.js", "patient-payment-browser.js", "patient-payment-ledger.js"]) {
       assert.ok(serviceWorker.includes('"./' + moduleName + '"'), prefix + "sw.js must precache " + moduleName);
     }
