@@ -76,7 +76,8 @@ test("staff readiness approval is separate, admin-only, confirmed, and re-audite
   assert.match(html, /window\.confirm\("هل تؤكدين اعتماد مجموعات التواصل/);
   assert.match(html, /const freshAudit = await auditStaffReadinessFromServer\(\)/);
   assert.match(html, /freshAudit\.ready !== true \|\| freshAudit\.auditComplete !== true/);
-  assert.match(html, /setDoc\(doc\(db, "ram_care_security_config", "staffCollectionsV1"\)/);
+  assert.match(html, /callServerReadinessAudit\(\{\}\)/, "approval must delegate the readiness marker write to the server callable");
+  assert.doesNotMatch(html, /setDoc\(doc\(db, "ram_care_security_config", "staffCollectionsV1"\)/, "the browser must never write the server-owned readiness marker");
   assert.match(html, /هذا لا ينشر قواعد Firebase ولا يفعّل حسابات الموظفين وحده/);
 });
 
