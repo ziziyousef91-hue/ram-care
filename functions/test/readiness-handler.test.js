@@ -1,0 +1,132 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { auditPatientReadiness } from "./readiness-audit.js";
+import { createReadinessHandler } from "./readiness-handler.js";
+
+class TestHttpsError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.code = code;
+  }
+}
+
+const ADMIN_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1";
+const MARKER_PATH = "ram_care_security_config/staffCollectionsV1";
+const COLLECTIONS = [
+  "ram_care_patient_contacts",
+  "ram_care_patient_admin",
+  "ram_care_patient_medical",
+  "ram_care_patient_treatment",
+  "ram_care_patient_finance",
+  "ram_care_patient_reception_notes",
+  "ram_care_bookings",
+  "ram_care_patients",
+];
+
+function fakeDb({ records = {}, failRead = null, failMarkerWrite = false } = {}) {
+  const writes = [];
+  const db = {
+    collection(name) {
+      return {
+        limit(limit) {
+          return {
+            async get() {
+              if (name === failRead) throw new Error("synthetic read failure");
+              const docs = (records[name] || []).map((row, i) => ({
+                id: row.id || `synthetic-${i}`,
+                data: () => row.data ?? row,
+              }));
+              return { size: docs.length, docs, requestedLimit: limit };
+            },
+          };
+        },
+      };
+    },
+    doc(path) {
+      return {
+        async set(data) {
+          if (failMarkerWrite) throw new Error("synthetic marker write failure");
+          writes.push({ path, data });
+        },
+      };
+    },
+  };
+  return { db, writes };
+}
+
+function handlerFor(fake, options = {}) {
+  return createReadinessHandler({
+    db: fake.db,
+    HttpsError: TestHttpsError,
+    auditPatientReadiness,
+    ...options,
+  });
+}
+
+test("rejects callers other than the configured administrator before reading data", async () => {
+  const fake = fakeDb();
+  const handler = handlerFor(fake);
+  await assert.rejects(handler({ auth: { uid: "synthetic-staff" } }), (error) => {
+    assert.equal(error.code, "permission-denied");
+    return true;
+  });
+  assert.equal(fake.writes.length, 0);
+});
+
+test("approves a verified empty first-launch database and writes only server-owned readiness flags", async () => {
+  const fake = fakeDb();
+  const result = await handlerFor(fake)({ auth: { uid: ADMIN_UID } });
+  assert.equal(result.approved, true);
+  assert.equal(result.cleanLaunchReady, true);
+  assert.deepEqual(result.marker, {
+    contactsReady: true,
+    bookingsReady: true,
+    medicalReady: true,
+    treatmentReady: true,
+  });
+  assert.deepEqual(fake.writes, [{ path: MARKER_PATH, data: result.marker }]);
+});
+
+test("closes the readiness marker when an audit collection exceeds the safe limit", async () => {
+  const fake = fakeDb({
+    records: { ram_care_patient_contacts: [{ id: "synthetic-1" }, { id: "synthetic-2" }] },
+  });
+  const result = await handlerFor(fake, { maxDocsPerCollection: 1 })({ auth: { uid: ADMIN_UID } });
+  assert.equal(result.approved, false);
+  assert.equal(result.reason, "collection_over_audit_limit");
+  assert.deepEqual(fake.writes.at(-1), {
+    path: MARKER_PATH,
+    data: { contactsReady: false, bookingsReady: false, medicalReady: false, treatmentReady: false },
+  });
+});
+
+test("attempts to close readiness after a collection read failure and reports unavailable", async () => {
+  const fake = fakeDb({ failRead: "ram_care_patient_medical" });
+  await assert.rejects(handlerFor(fake)({ auth: { uid: ADMIN_UID } }), (error) => {
+    assert.equal(error.code, "unavailable");
+    assert.match(error.message, /readiness gate was closed/);
+    return true;
+  });
+  assert.deepEqual(fake.writes, [{
+    path: MARKER_PATH,
+    data: { contactsReady: false, bookingsReady: false, medicalReady: false, treatmentReady: false },
+  }]);
+});
+
+test("does not claim the gate was closed when the marker write also fails", async () => {
+  const fake = fakeDb({ failRead: "ram_care_patient_medical", failMarkerWrite: true });
+  await assert.rejects(handlerFor(fake)({ auth: { uid: ADMIN_UID } }), (error) => {
+    assert.equal(error.code, "unavailable");
+    assert.match(error.message, /marker could not be closed/);
+    return true;
+  });
+});
+
+test("reports unavailable if a completed audit cannot save its marker", async () => {
+  const fake = fakeDb({ failMarkerWrite: true });
+  await assert.rejects(handlerFor(fake)({ auth: { uid: ADMIN_UID } }), (error) => {
+    assert.equal(error.code, "unavailable");
+    assert.match(error.message, /could not be saved/);
+    return true;
+  });
+});
