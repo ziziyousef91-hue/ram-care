@@ -1,6 +1,7 @@
 import { initializeApp } from "firebase-admin/app";
-import { getFirestore, Timestamp } from "firebase-admin/firestore";
+import { getFirestore } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { auditPatientReadiness } from "./readiness-audit.js";
 
 initializeApp();
 const db = getFirestore();
@@ -8,116 +9,97 @@ const db = getFirestore();
 const ADMIN_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1";
 const MAX_DOCS_PER_COLLECTION = 5000;
 const MARKER_PATH = "ram_care_security_config/staffCollectionsV1";
+const AUDIT_COLLECTIONS = {
+  contacts: "ram_care_patient_contacts",
+  admin: "ram_care_patient_admin",
+  medical: "ram_care_patient_medical",
+  treatment: "ram_care_patient_treatment",
+  finance: "ram_care_patient_finance",
+  receptionNotes: "ram_care_patient_reception_notes",
+  bookings: "ram_care_bookings",
+  legacy: "ram_care_patients",
+};
 
-function hasOnlyKeys(data, allowed, required = []) {
-  const keys = Object.keys(data ?? {});
-  return keys.every((key) => allowed.includes(key))
-    && required.every((key) => Object.hasOwn(data ?? {}, key));
-}
-function isBoundedString(value, max, allowEmpty = false) {
-  return typeof value === "string" && value.length <= max
-    && (allowEmpty || value.trim().length > 0);
-}
-function isUpdatedAt(value) {
-  return value === undefined || value instanceof Timestamp
-    || (typeof value === "string" && value.length <= 100);
-}
-function isContact(data) {
-  return hasOnlyKeys(data, ["name", "phone", "updatedAt"], ["name", "phone"])
-    && isBoundedString(data.name, 150)
-    && isBoundedString(data.phone, 30)
-    && isUpdatedAt(data.updatedAt);
-}
-function isRealCalendarDate(value) {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(`${value}T00:00:00.000Z`);
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
-function isBooking(data) {
-  return hasOnlyKeys(data,
-    ["name", "phone", "branch", "visitType", "date", "time", "status", "arrived", "updatedAt"],
-    ["name", "phone", "branch", "visitType", "date", "time", "status"])
-    && isBoundedString(data.name, 150)
-    && isBoundedString(data.phone, 30)
-    && isBoundedString(data.branch, 120)
-    && isBoundedString(data.visitType, 80)
-    && isRealCalendarDate(data.date)
-    && typeof data.time === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(data.time)
-    && isBoundedString(data.status, 80, true)
-    && (data.arrived === undefined || typeof data.arrived === "boolean")
-    && isUpdatedAt(data.updatedAt);
-}
-function isMedical(data) {
-  return hasOnlyKeys(data, ["history", "diagnosis", "clinicalNotes", "updatedAt", "updatedBy"])
-    && ["history", "diagnosis", "clinicalNotes"].every((key) =>
-      data[key] === undefined || isBoundedString(data[key], 10000, true))
-    && isUpdatedAt(data.updatedAt)
-    && (data.updatedBy === undefined || isBoundedString(data.updatedBy, 200));
-}
-function isTreatment(data) {
-  return hasOnlyKeys(data, ["medicationPlan", "treatmentPlan", "sessionsPlan", "updatedAt", "updatedBy"])
-    && ["medicationPlan", "treatmentPlan"].every((key) =>
-      data[key] === undefined || isBoundedString(data[key], 10000, true))
-    && (data.sessionsPlan === undefined || isBoundedString(data.sessionsPlan, 5000, true))
-    && isUpdatedAt(data.updatedAt)
-    && (data.updatedBy === undefined || isBoundedString(data.updatedBy, 200));
-}
-
-const COLLECTIONS = [
-  { key: "contactsReady", name: "ram_care_patient_contacts", validate: isContact },
-  { key: "bookingsReady", name: "ram_care_bookings", validate: isBooking },
-  { key: "medicalReady", name: "ram_care_patient_medical", validate: isMedical },
-  { key: "treatmentReady", name: "ram_care_patient_treatment", validate: isTreatment },
-];
-
-async function auditCollection({ name, validate }) {
+async function readAuditCollection(name) {
   const snapshot = await db.collection(name).limit(MAX_DOCS_PER_COLLECTION + 1).get();
   if (snapshot.size > MAX_DOCS_PER_COLLECTION) {
-    return { ready: false, reason: "collection_over_audit_limit", count: snapshot.size };
-  }
-  let invalidCount = 0;
-  for (const doc of snapshot.docs) {
-    if (!validate(doc.data())) invalidCount += 1;
+    return { overLimit: true, rows: [], count: snapshot.size };
   }
   return {
-    ready: invalidCount === 0,
-    reason: invalidCount === 0 ? "schema_valid" : "invalid_documents",
+    overLimit: false,
     count: snapshot.size,
-    invalidCount,
+    rows: snapshot.docs.map((record) => ({ id: record.id, data: record.data() })),
   };
 }
 
-// The callable is the only intended client entry point for readiness approval.
-// Admin SDK writes bypass Firestore Rules; ordinary client writes are denied by rules.
+async function closeReadinessGate() {
+  await db.doc(MARKER_PATH).set({
+    contactsReady: false,
+    bookingsReady: false,
+    medicalReady: false,
+    treatmentReady: false,
+  });
+}
+
 export const auditAndApproveStaffReadiness = onCall(async (request) => {
   if (!request.auth || request.auth.uid !== ADMIN_UID) {
     throw new HttpsError("permission-denied", "Only the configured clinic administrator may run this audit.");
   }
 
-  const results = {};
-  let allReady = true;
+  let collections;
   try {
-    for (const collection of COLLECTIONS) {
-      const result = await auditCollection(collection);
-      results[collection.key] = result;
-      allReady = allReady && result.ready;
-    }
+    collections = Object.fromEntries(await Promise.all(
+      Object.entries(AUDIT_COLLECTIONS).map(async ([key, name]) => [key, await readAuditCollection(name)])
+    ));
   } catch {
-    // A failed/incomplete server read must never leave the gate open.
-    const closed = Object.fromEntries(COLLECTIONS.map(({ key }) => [key, false]));
-    await db.doc(MARKER_PATH).set(closed);
-    throw new HttpsError("unavailable", "Readiness audit could not complete; staff access remains closed.");
+    try { await closeReadinessGate(); } catch { /* preserve the original unavailable error */ }
+    throw new HttpsError("unavailable", "The server-side readiness audit could not complete; staff access remains closed.");
   }
 
-  const marker = Object.fromEntries(COLLECTIONS.map(({ key }) => [key, allReady && results[key].ready]));
-  await db.doc(MARKER_PATH).set(marker);
+  const overLimit = Object.values(collections).some((result) => result.overLimit);
+  if (overLimit) {
+    await closeReadinessGate();
+    return {
+      approved: false,
+      reason: "collection_over_audit_limit",
+      counts: Object.fromEntries(Object.entries(collections).map(([key, result]) => [key, result.count])),
+      message: "At least one collection exceeds the safe audit limit; readiness remains closed.",
+    };
+  }
+
+  const audit = auditPatientReadiness({
+    contacts: collections.contacts.rows,
+    admin: collections.admin.rows,
+    medical: collections.medical.rows,
+    treatment: collections.treatment.rows,
+    finance: collections.finance.rows,
+    receptionNotes: collections.receptionNotes.rows,
+    bookings: collections.bookings.rows,
+    legacyPatientRecords: collections.legacy.count,
+  });
+  const approved = audit.ready === true && audit.auditComplete === true;
+  const marker = {
+    contactsReady: approved,
+    bookingsReady: approved,
+    medicalReady: approved,
+    treatmentReady: approved,
+  };
+
+  try {
+    await db.doc(MARKER_PATH).set(marker);
+  } catch {
+    throw new HttpsError("unavailable", "The audit finished but the readiness marker could not be saved.");
+  }
 
   return {
-    approved: allReady,
-    collections: results,
+    approved,
+    cleanLaunchReady: audit.cleanLaunchReady,
+    counts: audit.counts,
+    invalid: audit.invalid,
+    incompletePatientSplits: audit.incompletePatientSplits,
     marker,
-    message: allReady
-      ? "All audited collections passed server-side schema checks."
-      : "Readiness was not approved. Invalid or over-limit collections remain closed.",
+    message: approved
+      ? "The full server-side audit passed."
+      : "Server-side audit did not pass; staff readiness remains closed.",
   };
 });

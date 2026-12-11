@@ -1,7 +1,7 @@
 import test, { before, after, beforeEach } from "node:test";
 import { readFileSync } from "node:fs";
 import { initializeTestEnvironment, assertFails, assertSucceeds } from "@firebase/rules-unit-testing";
-import { doc, setDoc, getDoc } from "firebase/firestore";
+import { doc, setDoc, getDoc, deleteDoc } from "firebase/firestore";
 
 const PROJECT_ID = "demo-ram-clinics-readiness-marker-test";
 const ADMIN_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1";
@@ -30,6 +30,7 @@ test("even the admin client cannot create, update, or delete the readiness marke
     await setDoc(doc(ctx.firestore(), "ram_care_security_config", "staffCollectionsV1"), ready);
   });
   await assertFails(setDoc(marker, { ...ready, contactsReady: false }));
+  await assertFails(deleteDoc(marker));
 });
 
 test("staff cannot forge a readiness marker", async () => {

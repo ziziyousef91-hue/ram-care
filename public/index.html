@@ -918,6 +918,9 @@
       getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut,
       setPersistence, browserLocalPersistence
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFunctions, httpsCallable
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyDRxpc9fLbB0NfZ7xrOpyjCdcHbFSbWIrU",
@@ -943,6 +946,8 @@
 
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
+    const functions = getFunctions(app);
+    const callServerReadinessAudit = httpsCallable(functions, "auditAndApproveStaffReadiness");
     const auth = getAuth(app);
     const ADMIN_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1"; // Approved production manager UID; never use the isolated test-project UID.
 
@@ -2367,15 +2372,19 @@
             setStatus("فشل الفحص المتجدد؛ لم يتم تعديل علامة الجاهزية.");
             return;
           }
-          await setDoc(doc(db, "ram_care_security_config", "staffCollectionsV1"), {
-            contactsReady: true,
-            bookingsReady: true,
-            medicalReady: true,
-            treatmentReady: true
-          });
+          // The callable repeats the complete audit with Admin SDK reads and owns the marker write.
+          // Never write staffCollectionsV1 directly from browser code, even for the admin session.
+          const serverResult = await callServerReadinessAudit({});
+          const serverAudit = serverResult?.data;
+          if (serverAudit?.approved !== true) {
+            lastStaffReadinessAuditPassed = false;
+            staffReadinessAuditResult.textContent += "\nرفض الخادم اعتماد الجاهزية؛ راجعي نتيجة التدقيق الخادمي قبل المحاولة مرة أخرى.";
+            setStatus("لم يعتمد الخادم جاهزية الأقسام؛ لم يتم فتح صلاحيات الموظفين.");
+            return;
+          }
           lastStaffReadinessAuditPassed = true;
-          staffReadinessAuditResult.textContent += "\nتم اعتماد جاهزية المجموعات الأربع بعد إعادة الفحص. هذا لا ينشر قواعد Firebase ولا يفعّل دخول الموظفين وحده.";
-          setStatus("تم حفظ علامة الجاهزية بعد نجاح الفحص المتجدد. قواعد الإنتاج لم تتغير.");
+          staffReadinessAuditResult.textContent += "\nاعتمد الخادم جاهزية المجموعات الأربع بعد إعادة فحص كامل من بيئة موثوقة. هذا لا ينشر قواعد Firebase ولا يفعّل دخول الموظفين وحده.";
+          setStatus("اعتمد الخادم علامة الجاهزية بعد نجاح الفحص. قواعد الإنتاج لم تتغير.");
         } catch (error) {
           lastStaffReadinessAuditPassed = false;
           console.error("Staff readiness approval failed:", error);
