@@ -37,6 +37,12 @@ jobs:
       - name: Run Firestore rules tests in the local emulator
         run: npm run test:rules
 
+      - name: Install server readiness function dependencies
+        run: npm --prefix functions install --no-audit --no-fund
+
+      - name: Test server readiness callable handler
+        run: npm --prefix functions test
+
       - name: Install Chromium for isolated browser tests
         run: npx playwright install --with-deps chromium
 
