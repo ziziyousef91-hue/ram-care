@@ -37,6 +37,22 @@ jobs:
       - name: Run Firestore rules tests in the local emulator
         run: npm run test:rules
 
+      - name: Set up Node.js 22 for Cloud Functions tests
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Install server readiness function dependencies
+        run: npm --prefix functions install --no-audit --no-fund
+
+      - name: Test server readiness callable handler
+        run: npm --prefix functions test
+
+      - name: Restore Node.js 24 for browser and emulator tests
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
       - name: Install Chromium for isolated browser tests
         run: npx playwright install --with-deps chromium
 

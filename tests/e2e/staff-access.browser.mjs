@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { encryptBackup } from "../../backup-crypto.js";
@@ -15,12 +17,12 @@ const INJECTED_BOOKING_ID = 'e2e-booking-quote"><img src=x data-e2e-booking-inje
 const email = "reception-smoke@example.test";
 const password = "E2e-Test-Password-123!";
 
-function buildEmulatorHtml(adminUid = "1Z9LchbFtFhu26Xh452rG0419Ox1") {
+function buildEmulatorHtml() {
   let html = readFileSync(new URL("../../public/index.html", import.meta.url), "utf8");
   const replacements = [
-    ['apiKey: "AIzaSyDRxpc9fLbB0NfZ7xrOpyjCdcHbFSbWIrU"', 'apiKey: "demo-key"'],
-    ['authDomain: "ram-care-clinic-7496f.firebaseapp.com"', 'authDomain: "' + PROJECT_ID + '.firebaseapp.com"'],
-    ['projectId: "ram-care-clinic-7496f"', 'projectId: "' + PROJECT_ID + '"'],
+    ['apiKey: "AIzaSyDdcF4WAlu3zmUo73guyM3aLq_J7C4ww-0"', 'apiKey: "demo-key"'],
+    ['authDomain: "ram-care-security-test.firebaseapp.com"', 'authDomain: "' + PROJECT_ID + '.firebaseapp.com"'],
+    ['projectId: "ram-care-security-test"', 'projectId: "' + PROJECT_ID + '"'],
     [
       "getFirestore,",
       "getFirestore, connectFirestoreEmulator,"
@@ -46,11 +48,21 @@ function buildEmulatorHtml(adminUid = "1Z9LchbFtFhu26Xh452rG0419Ox1") {
     if (!html.includes(before)) throw new Error("Test-only public entrypoint injection point was not found: " + before);
     html = html.replace(before, after);
   }
-  const adminUidPattern = /const ADMIN_UID = "[^"]+";[^\n]*/;
-  if (!adminUidPattern.test(html)) throw new Error("Test-only admin UID injection point was not found in public/index.html.");
-  html = html.replace(adminUidPattern, 'const ADMIN_UID = "' + adminUid + '"; // isolated test admin UID');
   return html;
 }
+
+function grantEmulatorAdminClaim(uid) {
+  const helperPath = fileURLToPath(new URL("../../functions/test/set-emulator-admin-claim.mjs", import.meta.url));
+  execFileSync(process.execPath, [helperPath, uid], {
+    env: {
+      ...process.env,
+      FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:9099",
+      GCLOUD_PROJECT: PROJECT_ID,
+    },
+    stdio: "inherit",
+  });
+}
+
 function decodeFirestoreValue(value) {
   if (!value || typeof value !== "object") return value;
   if (Object.hasOwn(value, "stringValue")) return value.stringValue;
@@ -252,24 +264,17 @@ async function run() {
     const backupAdminEmail = "backup-import-admin@example.test";
     const backupAdminPassword = "E2e-Import-Admin-Password-123!";
     const backupAdminUid = await createAuthUser(backupAdminEmail, backupAdminPassword);
+    grantEmulatorAdminClaim(backupAdminUid);
     const proposedRules = readFileSync(new URL("../../firestore.roles-proposed.rules", import.meta.url), "utf8");
-    const staticAdminRule = 'request.auth.uid == "1Z9LchbFtFhu26Xh452rG0419Ox1"';
-    if (!proposedRules.includes(staticAdminRule)) {
-      throw new Error("Test-only admin UID rule injection point was not found.");
-    }
-    const emulatorRules = proposedRules.replace(
-      staticAdminRule,
-      'request.auth.uid == "' + backupAdminUid + '"'
-    );
     testEnv = await initializeTestEnvironment({
       projectId: PROJECT_ID,
-      firestore: { rules: emulatorRules },
+      firestore: { rules: proposedRules },
     });
     await testEnv.clearFirestore();
 
     // Regression: the manager's six-part patient split writes an ISO updatedAt
     // string to the contacts document; the proposed rules must accept that exact schema.
-    const rulesAdminDb = testEnv.authenticatedContext(backupAdminUid).firestore();
+    const rulesAdminDb = testEnv.authenticatedContext(backupAdminUid, { admin: true }).firestore();
     await assert.doesNotReject(() => setDoc(
       doc(rulesAdminDb, "ram_care_patient_contacts", "rules-contact-updated-at"),
       { name: "Schema Test", phone: "01000000000", updatedAt: new Date().toISOString() }
@@ -326,7 +331,7 @@ async function run() {
       });
     });
 
-    server = startTestServer(buildEmulatorHtml(), buildEmulatorHtml(backupAdminUid));
+    server = startTestServer(buildEmulatorHtml());
     await new Promise((resolve, reject) => {
       server.once("error", reject);
       server.listen(0, "127.0.0.1", resolve);
