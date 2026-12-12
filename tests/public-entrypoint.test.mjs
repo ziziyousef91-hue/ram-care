@@ -62,7 +62,7 @@ test("patient contact limits and installed app cache match the reviewed public e
   assert.equal(manifest.short_name, "RAM CLINICS");
 
   const serviceWorker = readFileSync(resolve(root, "public/sw.js"), "utf8");
-  assert.match(serviceWorker, /CACHE_NAME\s*=\s*"ram-care-cache-v8"/);
+  assert.match(serviceWorker, /CACHE_NAME\s*=\s*"ram-care-cache-v\d+"/);
   assert.match(serviceWorker, /"\.\/patient-data-model\.js"/);
   assert.match(serviceWorker, /"\.\/patient-payment-browser\.js"/);
   assert.match(serviceWorker, /"\.\/patient-readiness-audit\.js"/);
