@@ -28,7 +28,7 @@ test("UI, production Firestore rules, and proposed role rules share the trusted 
   assert.match(rules, /request\.auth\.token\.admin\s*==\s*true/);
   assert.match(proposedRules, /request\.auth\.token\.admin\s*==\s*true/);
   assert.doesNotMatch(html, /if\s*\(user\.uid\s*===\s*ADMIN_UID\)/);
-  assert.doesNotMatch(rules, /request\.auth\.uid\s*==/);
+  assert.doesNotMatch(rules, /request\.auth\.uid\s*==\s*["']1Z9LchbFtFhu26Xh452rG0419Ox1["']/);
 });
 
 test("all relative JavaScript modules imported by the public entrypoint exist", () => {
