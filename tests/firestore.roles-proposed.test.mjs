@@ -8,7 +8,7 @@ import {
 import { collection, deleteDoc, doc, getDoc, getDocs, setDoc, updateDoc } from "firebase/firestore";
 
 const PROJECT_ID = "demo-ram-care-security-roles-test";
-const ADMIN_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1";
+const ADMIN_UID = "synthetic-test-admin-uid";
 const TEST_UIDS = {
   reception: "test-reception-uid",
   doctor: "test-doctor-uid",
@@ -19,15 +19,21 @@ const TEST_UIDS = {
 };
 let testEnv;
 
-async function approveStaffCollections(flags = {}) {
-  const db = testEnv.authenticatedContext(ADMIN_UID).firestore();
-  await setDoc(doc(db, "ram_care_security_config", "staffCollectionsV1"), {
-    contactsReady: true,
-    bookingsReady: true,
-    medicalReady: true,
-    treatmentReady: true,
-    ...flags,
+async function writeReadinessMarker(flags = {}) {
+  // Emulate the trusted Admin SDK/server path. Client contexts must never write this marker.
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "ram_care_security_config", "staffCollectionsV1"), {
+      contactsReady: true,
+      bookingsReady: true,
+      medicalReady: true,
+      treatmentReady: true,
+      ...flags,
+    });
   });
+}
+
+async function approveStaffCollections(flags = {}) {
+  await writeReadinessMarker(flags);
 }
 
 before(async () => {
@@ -326,7 +332,7 @@ test("staff cannot read existing contact, booking, medical, treatment, or note d
 });
 
 test("admin retains access to legacy data and controls staff profiles", async () => {
-  const db = testEnv.authenticatedContext(ADMIN_UID).firestore();
+  const db = testEnv.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
   await assertSucceeds(getDoc(doc(db, "ram_care_patients", "legacy-patient-1")));
   await assertSucceeds(updateDoc(doc(db, "ram_care_users", TEST_UIDS.reception), { active: false }));
   await assertSucceeds(setDoc(doc(db, "ram_care_patient_medical", "patient-2"), {
@@ -339,7 +345,7 @@ test("admin retains access to legacy data and controls staff profiles", async ()
 
 
 test("withdrawing readiness blocks staff writes to the matching collection", async () => {
-  const adminDb = testEnv.authenticatedContext(ADMIN_UID).firestore();
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
   const receptionDb = testEnv.authenticatedContext(TEST_UIDS.reception).firestore();
   const doctorDb = testEnv.authenticatedContext(TEST_UIDS.doctor).firestore();
   await approveStaffCollections({ contactsReady: false });
@@ -352,31 +358,25 @@ test("withdrawing readiness blocks staff writes to the matching collection", asy
     visitType: "exam", date: "2099-01-05", time: "13:00", status: "مؤكد",
   }));
 
-  await assertSucceeds(updateDoc(doc(adminDb, "ram_care_security_config", "staffCollectionsV1"), {
-    bookingsReady: false,
-  }));
+  await writeReadinessMarker({ bookingsReady: false, contactsReady: false });
   await assertFails(setDoc(doc(receptionDb, "ram_care_bookings", "blocked-booking"), {
     name: "Blocked synthetic booking", phone: "01000000903", branch: "test",
     visitType: "exam", date: "2099-01-06", time: "14:00", status: "مؤكد",
   }));
 
-  await assertSucceeds(updateDoc(doc(adminDb, "ram_care_security_config", "staffCollectionsV1"), {
-    medicalReady: false,
-  }));
+  await writeReadinessMarker({ medicalReady: false, contactsReady: false, bookingsReady: false });
   await assertFails(setDoc(doc(doctorDb, "ram_care_patient_medical", "blocked-medical"), {
     diagnosis: "synthetic blocked diagnosis", updatedBy: TEST_UIDS.doctor,
   }));
 
-  await assertSucceeds(updateDoc(doc(adminDb, "ram_care_security_config", "staffCollectionsV1"), {
-    treatmentReady: false,
-  }));
+  await writeReadinessMarker({ treatmentReady: false, contactsReady: false, bookingsReady: false, medicalReady: false });
   await assertFails(setDoc(doc(doctorDb, "ram_care_patient_treatment", "blocked-treatment"), {
     treatmentPlan: "synthetic blocked treatment", updatedBy: TEST_UIDS.doctor,
   }));
 });
 
 test("staff list queries require an approved schema-audit marker and work for clean collections", async () => {
-  const adminDb = testEnv.authenticatedContext(ADMIN_UID).firestore();
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
   const receptionDb = testEnv.authenticatedContext(TEST_UIDS.reception).firestore();
   const doctorDb = testEnv.authenticatedContext(TEST_UIDS.doctor).firestore();
   const nursingDb = testEnv.authenticatedContext(TEST_UIDS.nursing).firestore();
@@ -398,12 +398,14 @@ test("staff list queries require an approved schema-audit marker and work for cl
     await assertSucceeds(deleteDoc(doc(adminDb, collectionName, recordId)));
   }
 
-  await assertSucceeds(setDoc(doc(adminDb, "ram_care_security_config", "staffCollectionsV1"), {
+  // A client, including the manager, must not be able to create the marker.
+  await assertFails(setDoc(doc(adminDb, "ram_care_security_config", "staffCollectionsV1"), {
     contactsReady: true,
     bookingsReady: true,
     medicalReady: true,
     treatmentReady: true,
   }));
+  await writeReadinessMarker();
 
   await assertSucceeds(getDocs(collection(receptionDb, "ram_care_patient_contacts")));
   await assertSucceeds(getDocs(collection(receptionDb, "ram_care_bookings")));
@@ -419,9 +421,12 @@ test("staff list queries require an approved schema-audit marker and work for cl
     unexpected: "must be rejected",
   }));
 
-  await assertSucceeds(updateDoc(doc(adminDb, "ram_care_security_config", "staffCollectionsV1"), {
+  // The client cannot revoke or alter the marker either; server-side changes do revoke access.
+  await assertFails(updateDoc(doc(adminDb, "ram_care_security_config", "staffCollectionsV1"), {
     contactsReady: false,
   }));
+  await assertSucceeds(getDocs(collection(receptionDb, "ram_care_patient_contacts")));
+  await writeReadinessMarker({ contactsReady: false });
   await assertFails(getDocs(collection(receptionDb, "ram_care_patient_contacts")));
   // The readiness gate must protect direct document reads as well as list queries.
   await assertFails(getDoc(doc(receptionDb, "ram_care_patient_contacts", "patient-1")));
@@ -451,7 +456,7 @@ test("all active staff roles are denied access to financial legacy sessions subs
 });
 
 test("deactivating a staff profile blocks subsequent contact reads and writes", async () => {
-  const adminDb = testEnv.authenticatedContext(ADMIN_UID).firestore();
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
   const staffDb = testEnv.authenticatedContext(TEST_UIDS.reception).firestore();
   await approveStaffCollections();
   await assertSucceeds(getDoc(doc(staffDb, "ram_care_patient_contacts", "patient-1")));

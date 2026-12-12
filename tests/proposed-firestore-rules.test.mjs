@@ -17,12 +17,11 @@ test("proposed Firestore rules enforce direct per-role reads and writes", async 
   let env;
   try {
     const proposedRules = readFileSync(new URL("../firestore.roles-proposed.rules", import.meta.url), "utf8");
-    const productionAdminRule = 'request.auth.uid == "1Z9LchbFtFhu26Xh452rG0419Ox1"';
-    assert.ok(proposedRules.includes(productionAdminRule), "test must locate the reviewed admin UID rule");
-    const emulatorRules = proposedRules.replace(
-      productionAdminRule,
-      'request.auth.uid == "' + ADMIN_UID + '"'
+    assert.ok(
+      proposedRules.includes("request.auth.token.admin == true"),
+      "proposed rules must require a trusted admin custom claim"
     );
+    const emulatorRules = proposedRules;
 
     env = await initializeTestEnvironment({
       projectId: PROJECT_ID,
@@ -96,7 +95,7 @@ test("proposed Firestore rules enforce direct per-role reads and writes", async 
     const nursing = env.authenticatedContext(NURSING_UID).firestore();
     const intern = env.authenticatedContext(INTERN_UID).firestore();
     const inactive = env.authenticatedContext(INACTIVE_UID).firestore();
-    const admin = env.authenticatedContext(ADMIN_UID).firestore();
+    const admin = env.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
 
     // Each account can only read its own safe profile; roles cannot self-promote.
     await assertSucceeds(getDoc(doc(reception, "ram_care_users", RECEPTION_UID)));
