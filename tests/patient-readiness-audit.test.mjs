@@ -79,9 +79,56 @@ test("duplicate payment identifiers and malformed finance records fail the audit
   assert.equal(result.invalid.finance, 1);
 });
 
-test("an empty patient store is not silently declared ready", () => {
-  const result = auditPatientReadiness({});
-  assert.equal(result.ready, false);
+test("an explicitly verified empty database is ready for a clean first launch", () => {
+  const result = auditPatientReadiness({
+    contacts: [],
+    admin: [],
+    medical: [],
+    treatment: [],
+    finance: [],
+    receptionNotes: [],
+    bookings: [],
+    legacyPatientRecords: 0,
+  });
+  assert.equal(result.ready, true);
+  assert.equal(result.cleanLaunchReady, true);
+  assert.equal(result.auditComplete, true);
   assert.equal(result.noPatientRecords, true);
   assert.equal(result.incompletePatientSplits, 0);
+  assert.deepEqual(result.invalid, {
+    contacts: 0, admin: 0, medical: 0, treatment: 0, finance: 0, receptionNotes: 0, bookings: 0
+  });
+});
+
+test("missing read results are not treated as proof that the database is empty", () => {
+  const result = auditPatientReadiness({});
+  assert.equal(result.ready, false);
+  assert.equal(result.cleanLaunchReady, false);
+  assert.equal(result.auditComplete, false);
+  assert.equal(result.noPatientRecords, true);
+  assert.equal(result.incompletePatientSplits, 0);
+});
+
+test("a clean launch cannot pass if a booking exists without patient records", () => {
+  const input = {
+    contacts: [],
+    admin: [],
+    medical: [],
+    treatment: [],
+    finance: [],
+    receptionNotes: [],
+    bookings: [{
+      id: "booking-1",
+      data: {
+        name: "Synthetic Booking", phone: "01000000000", branch: "Test",
+        visitType: "Exam", date: "2099-01-01", time: "10:00",
+        status: "Pending", arrived: false,
+      },
+    }],
+    legacyPatientRecords: 0,
+  };
+  const result = auditPatientReadiness(input);
+  assert.equal(result.cleanLaunchReady, false);
+  assert.equal(result.ready, false);
+  assert.equal(result.noPatientRecords, true);
 });

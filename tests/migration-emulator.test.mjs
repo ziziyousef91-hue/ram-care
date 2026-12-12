@@ -16,7 +16,7 @@ import {
 import { splitPatientBackup } from "../scripts/split-patient-backup.mjs";
 
 const PROJECT_ID = "demo-ram-care-migration-e2e";
-const ADMIN_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1";
+const ADMIN_UID = "migration-synthetic-admin";
 const STAFF = {
   reception: "migration-reception-synthetic",
   doctor: "migration-doctor-synthetic",
@@ -164,7 +164,7 @@ test("synthetic split payloads reconcile in the Firestore emulator and retain ro
   const doctorDb = testEnv.authenticatedContext(STAFF.doctor).firestore();
   const nursingDb = testEnv.authenticatedContext(STAFF.nursing).firestore();
   const internDb = testEnv.authenticatedContext(STAFF.intern).firestore();
-  const adminDb = testEnv.authenticatedContext(ADMIN_UID).firestore();
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
 
   // Reception can read only the contact and booking payloads.
   await assertSucceeds(getDoc(doc(receptionDb, "ram_care_patient_contacts", "synthetic-patient-a")));

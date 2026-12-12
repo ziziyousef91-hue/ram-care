@@ -5,9 +5,11 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    // Admin status must be granted by a trusted server through Firebase Auth custom claims.
+    // Never trust a client-editable Firestore profile as the source of admin authority.
     function isAdmin() {
       return signedIn()
-        && request.auth.uid == "1Z9LchbFtFhu26Xh452rG0419Ox1";
+        && request.auth.token.admin == true;
     }
 
     function userProfilePath() {
@@ -48,7 +50,8 @@ service cloud.firestore {
 
     // Firestore rules are not filters: list queries cannot silently skip a
     // malformed document. Staff collection listing is enabled only after an
-    // admin completes the separate-data migration audit and marks that domain ready.
+    // admin reviews the structural readiness audit and marks that domain ready.
+    // A verified clean first launch is valid when every audited collection is empty.
     function staffCollectionApproved(collectionName) {
       return signedIn()
         && exists(staffReadinessPath())
@@ -71,10 +74,14 @@ service cloud.firestore {
         ])
         && data.name is string && data.name.size() > 0 && data.name.size() <= 150
         && data.phone is string && data.phone.size() > 0 && data.phone.size() <= 30
-        && data.branch is string && data.branch.size() <= 120
+        && data.branch is string && data.branch.size() > 0 && data.branch.size() <= 120
         && data.visitType is string && data.visitType.size() > 0 && data.visitType.size() <= 80
-        && data.date is string && data.date.size() <= 30
-        && data.time is string && data.time.size() <= 30
+        && data.date is string
+        && (
+          data.date.matches('^[0-9]{4}-((01|03|05|07|08|10|12)-(0[1-9]|[12][0-9]|3[01])|(04|06|09|11)-(0[1-9]|[12][0-9]|30)|02-(0[1-9]|1[0-9]|2[0-8]))$')
+          || data.date.matches('^([0-9]{2}(0[48]|[2468][048]|[13579][26])|(00|0[48]|[2468][048]|[13579][26])00)-02-29$')
+        )
+        && data.time is string && data.time.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
         && data.status is string && data.status.size() <= 80
         && (!data.keys().hasAny(["arrived"]) || data.arrived is bool)
         && (!data.keys().hasAny(["updatedAt"])
@@ -150,17 +157,6 @@ service cloud.firestore {
             && request.resource.data.updatedBy == request.auth.uid));
     }
 
-    function safeReceptionNote(data) {
-      return data.keys().hasOnly([
-          "notes", "createdAt", "createdBy", "updatedAt", "updatedBy"
-        ])
-        && data.keys().hasAll(["notes"])
-        && data.notes is string;
-    }
-
-    function validReceptionNote() {
-      return safeReceptionNote(request.resource.data);
-    }
 
     // Admin owns employee profiles. Staff may read only their own profile;
     // client-side fields/claims never grant a role.
@@ -227,10 +223,9 @@ service cloud.firestore {
           && hasActiveRole(["reception", "doctor", "nursing", "intern"])
           && safeStaffReadiness(resource.data));
       allow list: if isAdmin();
-      allow create, update: if isAdmin()
-        && documentId == "staffCollectionsV1"
-        && safeStaffReadiness(request.resource.data);
-      allow delete: if isAdmin();
+      // Readiness approval is server-owned. Admin SDK in the callable function
+      // bypasses these rules; no browser/client, including the admin client, may mutate it.
+      allow create, update, delete: if false;
     }
 
     // Safety default: unmodeled collections remain admin-only. Exclude every

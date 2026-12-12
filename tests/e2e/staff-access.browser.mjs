@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { encryptBackup } from "../../backup-crypto.js";
@@ -15,12 +17,12 @@ const INJECTED_BOOKING_ID = 'e2e-booking-quote"><img src=x data-e2e-booking-inje
 const email = "reception-smoke@example.test";
 const password = "E2e-Test-Password-123!";
 
-function buildEmulatorHtml(adminUid = "1Z9LchbFtFhu26Xh452rG0419Ox1") {
+function buildEmulatorHtml() {
   let html = readFileSync(new URL("../../public/index.html", import.meta.url), "utf8");
   const replacements = [
-    ['apiKey: "AIzaSyDRxpc9fLbB0NfZ7xrOpyjCdcHbFSbWIrU"', 'apiKey: "demo-key"'],
-    ['authDomain: "ram-care-clinic-7496f.firebaseapp.com"', 'authDomain: "' + PROJECT_ID + '.firebaseapp.com"'],
-    ['projectId: "ram-care-clinic-7496f"', 'projectId: "' + PROJECT_ID + '"'],
+    ['apiKey: "AIzaSyDdcF4WAlu3zmUo73guyM3aLq_J7C4ww-0"', 'apiKey: "demo-key"'],
+    ['authDomain: "ram-care-security-test.firebaseapp.com"', 'authDomain: "' + PROJECT_ID + '.firebaseapp.com"'],
+    ['projectId: "ram-care-security-test"', 'projectId: "' + PROJECT_ID + '"'],
     [
       "getFirestore,",
       "getFirestore, connectFirestoreEmulator,"
@@ -46,11 +48,21 @@ function buildEmulatorHtml(adminUid = "1Z9LchbFtFhu26Xh452rG0419Ox1") {
     if (!html.includes(before)) throw new Error("Test-only public entrypoint injection point was not found: " + before);
     html = html.replace(before, after);
   }
-  const adminUidPattern = /const ADMIN_UID = "[^"]+";[^\n]*/;
-  if (!adminUidPattern.test(html)) throw new Error("Test-only admin UID injection point was not found in public/index.html.");
-  html = html.replace(adminUidPattern, 'const ADMIN_UID = "' + adminUid + '"; // isolated test admin UID');
   return html;
 }
+
+function grantEmulatorAdminClaim(uid) {
+  const helperPath = fileURLToPath(new URL("../../functions/test/set-emulator-admin-claim.mjs", import.meta.url));
+  execFileSync(process.execPath, [helperPath, uid], {
+    env: {
+      ...process.env,
+      FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:9099",
+      GCLOUD_PROJECT: PROJECT_ID,
+    },
+    stdio: "inherit",
+  });
+}
+
 function decodeFirestoreValue(value) {
   if (!value || typeof value !== "object") return value;
   if (Object.hasOwn(value, "stringValue")) return value.stringValue;
@@ -141,6 +153,10 @@ function startTestServer(html, adminImportHtml = html) {
       type: "text/javascript; charset=utf-8",
       body: readFileSync(new URL("../../public/patient-payment-browser.js", import.meta.url), "utf8"),
     },
+    "/payment-attempt.js": {
+      type: "text/javascript; charset=utf-8",
+      body: readFileSync(new URL("../../public/payment-attempt.js", import.meta.url), "utf8"),
+    },
     "/patient-readiness-audit.js": {
       type: "text/javascript; charset=utf-8",
       body: readFileSync(new URL("../../public/patient-readiness-audit.js", import.meta.url), "utf8"),
@@ -184,6 +200,49 @@ async function createAuthUser(userEmail = email, userPassword = password) {
   return data.localId;
 }
 
+async function assertStaffNavigation(page, role) {
+  const allowedByRole = {
+    reception: new Set(["tabPatients", "tabBookings", "tabSettings"]),
+    doctor: new Set(["tabPatients", "tabBookings", "tabSettings"]),
+    nursing: new Set(["tabPatients", "tabBookings", "tabSettings"]),
+    intern: new Set(["tabSettings"]),
+  };
+  const allowed = allowedByRole[role];
+  assert.ok(allowed, "a known staff role is required for the navigation test");
+  const allTabs = [
+    "tabPatients", "tabBookings", "tabSessions", "tabSubscriptions",
+    "tabInventory", "tabReports", "tabSettings",
+  ];
+  const actual = await page.locator(".drawer-item[data-tab]").evaluateAll(buttons =>
+    buttons.map(button => ({
+      id: button.getAttribute("data-tab"),
+      visible: getComputedStyle(button).display !== "none",
+    }))
+  );
+  assert.deepEqual(actual.map(tab => tab.id).sort(), [...allTabs].sort(),
+    role + " navigation should expose the expected set of tabs");
+  for (const tab of allTabs) {
+    assert.equal(actual.find(item => item.id === tab).visible, allowed.has(tab),
+      role + " tab visibility must match the approved role allowlist: " + tab);
+    if (!allowed.has(tab)) {
+      assert.equal(
+        await page.locator("#" + tab).evaluate(element => getComputedStyle(element).display),
+        "none",
+        role + " must not render a restricted section: " + tab
+      );
+    }
+  }
+
+  // A direct DOM click on a hidden tab must not bypass the delegated UI guard.
+  const forbiddenTab = allTabs.find(tab => !allowed.has(tab));
+  if (forbiddenTab) {
+    const activeBefore = await page.locator(".tab-section.active").getAttribute("id");
+    await page.locator('.drawer-item[data-tab="' + forbiddenTab + '"]').evaluate(button => button.click());
+    assert.equal(await page.locator(".tab-section.active").getAttribute("id"), activeBefore,
+      role + " must not navigate to a restricted section by triggering a hidden tab");
+  }
+}
+
 async function run() {
   let testEnv;
   let browser;
@@ -205,24 +264,17 @@ async function run() {
     const backupAdminEmail = "backup-import-admin@example.test";
     const backupAdminPassword = "E2e-Import-Admin-Password-123!";
     const backupAdminUid = await createAuthUser(backupAdminEmail, backupAdminPassword);
+    grantEmulatorAdminClaim(backupAdminUid);
     const proposedRules = readFileSync(new URL("../../firestore.roles-proposed.rules", import.meta.url), "utf8");
-    const staticAdminRule = 'request.auth.uid == "1Z9LchbFtFhu26Xh452rG0419Ox1"';
-    if (!proposedRules.includes(staticAdminRule)) {
-      throw new Error("Test-only admin UID rule injection point was not found.");
-    }
-    const emulatorRules = proposedRules.replace(
-      staticAdminRule,
-      'request.auth.uid == "' + backupAdminUid + '"'
-    );
     testEnv = await initializeTestEnvironment({
       projectId: PROJECT_ID,
-      firestore: { rules: emulatorRules },
+      firestore: { rules: proposedRules },
     });
     await testEnv.clearFirestore();
 
     // Regression: the manager's six-part patient split writes an ISO updatedAt
     // string to the contacts document; the proposed rules must accept that exact schema.
-    const rulesAdminDb = testEnv.authenticatedContext(backupAdminUid).firestore();
+    const rulesAdminDb = testEnv.authenticatedContext(backupAdminUid, { admin: true }).firestore();
     await assert.doesNotReject(() => setDoc(
       doc(rulesAdminDb, "ram_care_patient_contacts", "rules-contact-updated-at"),
       { name: "Schema Test", phone: "01000000000", updatedAt: new Date().toISOString() }
@@ -279,7 +331,7 @@ async function run() {
       });
     });
 
-    server = startTestServer(buildEmulatorHtml(), buildEmulatorHtml(backupAdminUid));
+    server = startTestServer(buildEmulatorHtml());
     await new Promise((resolve, reject) => {
       server.once("error", reject);
       server.listen(0, "127.0.0.1", resolve);
@@ -515,6 +567,178 @@ async function run() {
     }, { testUid: backupAdminUid, id: validImportId });
     assert.equal(importedLocalRecord?.name, "E2E Valid Import Patient",
       "valid import should update the authorized admin's UID-scoped cache");
+
+    // Exercise the manager's main business workflows against isolated Firebase emulators.
+    // All fixtures below are synthetic and are never sent to the production project.
+    const waitForRecordData = async (collectionName, documentId, predicate, timeoutMs = 15000) => {
+      const deadline = Date.now() + timeoutMs;
+      let last = null;
+      while (Date.now() < deadline) {
+        last = await fetchEmulatorDocument(collectionName, documentId);
+        if (last.status !== 200 && last.status !== 404) {
+          throw new Error("Unable to read isolated workflow fixture: " + JSON.stringify(last));
+        }
+        if (last.exists && predicate(last.data)) return last;
+        await new Promise(resolve => setTimeout(resolve, 200));
+      }
+      throw new Error("Timed out waiting for " + collectionName + "/" + documentId
+        + "; last result=" + JSON.stringify(last));
+    };
+    const openManagerTab = async tabId => {
+      await adminPage.locator("#openDrawerBtn").click();
+      await adminPage.locator('.drawer-item[data-tab="' + tabId + '"]').click();
+    };
+
+    const sessionPatientName = "E2E Workflow Session Patient";
+    await openManagerTab("tabSessions");
+    await adminPage.locator("#sesPatientName").fill(sessionPatientName);
+    await adminPage.locator("#sesType").fill("E2E Synthetic Session");
+    await adminPage.locator("#sesPrice").fill("250");
+    await adminPage.locator("#sesDoctor").fill("E2E Test Doctor");
+    await adminPage.locator("#sesDocPercent").fill("40");
+    await adminPage.locator("#sesDate").fill("2099-03-01");
+    await adminPage.locator("#sesStatus").selectOption({ label: "لم تتم بعد" });
+    await adminPage.locator('#sessionForm button[type="submit"]').click();
+    await adminPage.waitForFunction(({ ownerUid, patientName }) => {
+      const raw = localStorage.getItem("ram_care_v3_" + encodeURIComponent(ownerUid) + "_sessions");
+      try { return raw && JSON.parse(raw).some(item => item.patientName === patientName && item.id); }
+      catch { return false; }
+    }, { ownerUid: backupAdminUid, patientName: sessionPatientName }, { timeout: 10000 });
+    const savedSession = await adminPage.evaluate(({ ownerUid, patientName }) => {
+      const raw = localStorage.getItem("ram_care_v3_" + encodeURIComponent(ownerUid) + "_sessions");
+      return JSON.parse(raw || "[]").find(item => item.patientName === patientName) || null;
+    }, { ownerUid: backupAdminUid, patientName: sessionPatientName });
+    assert.ok(savedSession?.id, "manager UI should assign a stable ID to a saved session");
+    const persistedSession = await waitForRecordData("ram_care_sessions", savedSession.id, data => data.status === "لم تتم بعد");
+    assert.equal(persistedSession.data.price, 250);
+    assert.equal(persistedSession.data.docShare, 100);
+    await adminPage.locator('[data-toggle-ses="' + savedSession.id + '"]').click();
+    const completedSession = await waitForRecordData("ram_care_sessions", savedSession.id, data => data.status === "تمت");
+    assert.equal(completedSession.data.status, "تمت", "session completion must persist to Firestore");
+
+    const subscriptionPatientName = "E2E Workflow Subscription Patient";
+    await openManagerTab("tabSubscriptions");
+    await adminPage.locator("#subPatientName").fill(subscriptionPatientName);
+    await adminPage.locator("#subType").fill("E2E Synthetic Package");
+    await adminPage.locator("#subCount").fill("3");
+    await adminPage.locator("#subTotal").fill("900");
+    await adminPage.locator("#subPaid").fill("600");
+    await adminPage.locator("#subStaff").fill("E2E Test Staff");
+    await adminPage.locator("#subStaffPercent").fill("40");
+    await adminPage.locator('#subForm button[type="submit"]').click();
+    await adminPage.waitForFunction(({ ownerUid, patientName }) => {
+      const raw = localStorage.getItem("ram_care_v3_" + encodeURIComponent(ownerUid) + "_subs");
+      try { return raw && JSON.parse(raw).some(item => item.patientName === patientName && item.id); }
+      catch { return false; }
+    }, { ownerUid: backupAdminUid, patientName: subscriptionPatientName }, { timeout: 10000 });
+    const savedSubscription = await adminPage.evaluate(({ ownerUid, patientName }) => {
+      const raw = localStorage.getItem("ram_care_v3_" + encodeURIComponent(ownerUid) + "_subs");
+      return JSON.parse(raw || "[]").find(item => item.patientName === patientName) || null;
+    }, { ownerUid: backupAdminUid, patientName: subscriptionPatientName });
+    assert.ok(savedSubscription?.id, "manager UI should assign a stable ID to a saved subscription");
+    const persistedSubscription = await waitForRecordData(
+      "ram_care_subscriptions",
+      savedSubscription.id,
+      data => Array.isArray(data.slots) && data.slots.length === 3
+    );
+    assert.equal(persistedSubscription.data.remaining, 300);
+    assert.equal(persistedSubscription.data.staffShare, 360);
+    await adminPage.locator('[data-toggle-slot="' + savedSubscription.id + '|0"]').click();
+    const updatedSubscription = await waitForRecordData(
+      "ram_care_subscriptions",
+      savedSubscription.id,
+      data => Array.isArray(data.slots) && data.slots[0]?.done === true
+    );
+    assert.equal(updatedSubscription.data.slots[0].date, new Date().toISOString().slice(0, 10),
+      "completed subscription slot should persist its completion date");
+
+    const inventoryName = "E2E Synthetic Inventory Item";
+    await openManagerTab("tabInventory");
+    await adminPage.locator("#invCategory").selectOption({ label: "مستهلكات طبية" });
+    await adminPage.locator("#invName").fill(inventoryName);
+    await adminPage.locator("#invPrice").fill("12");
+    await adminPage.locator("#invQty").fill("4");
+    await adminPage.locator('#invForm button[type="submit"]').click();
+    try {
+      await adminPage.waitForFunction(({ ownerUid, name }) => {
+        const raw = localStorage.getItem("ram_care_v3_" + encodeURIComponent(ownerUid) + "_inventory");
+        try { return raw && JSON.parse(raw).some(item => item.name === name && item.id); }
+        catch { return false; }
+      }, { ownerUid: backupAdminUid, name: inventoryName }, { timeout: 10000 });
+    } catch (error) {
+      const diagnostics = await adminPage.evaluate(({ ownerUid, name }) => {
+        const key = "ram_care_v3_" + encodeURIComponent(ownerUid) + "_inventory";
+        const raw = localStorage.getItem(key);
+        let parsed = null;
+        try { parsed = raw ? JSON.parse(raw) : null; } catch {}
+        const field = id => {
+          const element = document.getElementById(id);
+          return element ? {
+            value: element.value,
+            disabled: element.disabled,
+            visible: Boolean(element.getClientRects().length),
+            validity: element.checkValidity?.(),
+            validationMessage: element.validationMessage || ""
+          } : null;
+        };
+        return {
+          expectedUid: ownerUid,
+          firebaseUser: window.firebase?.auth?.currentUser?.uid || null,
+          inventoryKey: key,
+          inventoryRaw: raw,
+          matchingItem: Array.isArray(parsed) ? parsed.find(item => item.name === name) || null : null,
+          inventoryCount: Array.isArray(parsed) ? parsed.length : null,
+          syncStatus: document.querySelector("#syncStatus")?.textContent || "",
+          role: document.querySelector("#roleSelect")?.value || "",
+          formValid: document.querySelector("#invForm")?.checkValidity(),
+          sectionDisplay: getComputedStyle(document.querySelector("#tabInventory")).display,
+          fields: Object.fromEntries(["invCategory", "invName", "invPrice", "invQty"].map(id => [id, field(id)])),
+          pendingQueue: localStorage.getItem("ram_care_v3_" + encodeURIComponent(ownerUid) + "_pending_operations")
+        };
+      }, { ownerUid: backupAdminUid, name: inventoryName });
+      throw new Error("Synthetic inventory save did not appear in the manager cache. Diagnostics="
+        + JSON.stringify(diagnostics) + "; cause=" + error.message);
+    }
+    const savedInventory = await adminPage.evaluate(({ ownerUid, name }) => {
+      const raw = localStorage.getItem("ram_care_v3_" + encodeURIComponent(ownerUid) + "_inventory");
+      return JSON.parse(raw || "[]").find(item => item.name === name) || null;
+    }, { ownerUid: backupAdminUid, name: inventoryName });
+    assert.ok(savedInventory?.id, "manager UI should assign a stable ID to a saved inventory item");
+    const persistedInventory = await waitForRecordData(
+      "ram_care_inventory",
+      savedInventory.id,
+      data => data.name === inventoryName
+    );
+    assert.equal(persistedInventory.data.price, 12);
+    assert.equal(persistedInventory.data.qty, 4);
+
+    // Payment recording is a separate transaction against the patient's finance document.
+    await openManagerTab("tabPatients");
+    await adminPage.waitForFunction(patientId => {
+      const select = document.querySelector("#paymentPatientId");
+      return select && Array.from(select.options).some(option => option.value === patientId);
+    }, splitPatientId, { timeout: 15000 });
+    await adminPage.locator("#paymentPatientId").selectOption({ value: splitPatientId });
+    await adminPage.locator("#paymentAmount").fill("75.50");
+    await adminPage.locator("#paymentDate").fill("2099-03-03");
+    await adminPage.locator("#paymentMethod").selectOption("نقدي");
+    await adminPage.locator("#paymentReference").fill("E2E-SYNTHETIC-REF");
+    await adminPage.locator("#paymentNote").fill("Synthetic payment workflow test");
+    await adminPage.locator('#patientPaymentForm button[type="submit"]').click();
+    const paymentFinance = await waitForRecordData(
+      "ram_care_patient_finance",
+      splitPatientId,
+      data => Array.isArray(data.payments) && data.payments.some(payment =>
+        payment.amount === 75.5 && payment.reference === "E2E-SYNTHETIC-REF"
+      )
+    );
+    const syntheticPayment = paymentFinance.data.payments.find(payment => payment.reference === "E2E-SYNTHETIC-REF");
+    assert.equal(syntheticPayment.method, "نقدي");
+    assert.equal(syntheticPayment.note, "Synthetic payment workflow test");
+    assert.equal(syntheticPayment.date, "2099-03-03");
+
+    console.log("Manager workflow E2E passed: session create/complete, subscription create/slot completion, inventory create, and payment recording against isolated Firebase emulators.");
+
     assert.deepEqual(adminPageErrors, [], "import UI should not raise uncaught browser errors");
     await adminContext.close();
     adminContext = null;
@@ -539,6 +763,7 @@ async function run() {
     await page.locator("#ramLoginPassword").fill(password);
     await page.locator("#ramLoginSubmit").click();
     await page.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
+    await assertStaffNavigation(page, "reception");
 
     try {
       await page.waitForFunction(
@@ -800,6 +1025,7 @@ async function run() {
     await doctorPage.locator("#ramLoginPassword").fill(doctorPassword);
     await doctorPage.locator("#ramLoginSubmit").click();
     await doctorPage.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
+    await assertStaffNavigation(doctorPage, "doctor");
     await doctorPage.waitForFunction(
       marker => document.querySelector("#patientsList")?.textContent?.includes(marker),
       PRIVATE_DIAGNOSIS,
@@ -836,6 +1062,7 @@ async function run() {
     await nursingPage.locator("#ramLoginPassword").fill(nursingPassword);
     await nursingPage.locator("#ramLoginSubmit").click();
     await nursingPage.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
+    await assertStaffNavigation(nursingPage, "nursing");
     await nursingPage.waitForFunction(
       marker => document.querySelector("#patientsList")?.textContent?.includes(marker),
       "E2E_PRIVATE_TREATMENT_PLAN",
@@ -864,6 +1091,7 @@ async function run() {
     await internPage.locator("#ramLoginPassword").fill(internPassword);
     await internPage.locator("#ramLoginSubmit").click();
     await internPage.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
+    await assertStaffNavigation(internPage, "intern");
     const internText = await internPage.locator("body").innerText();
     assert.ok(!internText.includes("E2E Reception Patient"),
       "intern must not see patient contact records while their access policy is still unapproved");

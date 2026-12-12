@@ -134,16 +134,21 @@ export function isPatientAuditRecordValid(group, data) {
 
 // Input rows are { id, data }. Only counts leave this function; no record values or IDs are returned.
 export function auditPatientReadiness(input = {}) {
+  const auditGroups = [...PATIENT_GROUPS, "bookings"];
+  const hasEveryCollectionSnapshot = auditGroups.every(key => Array.isArray(input[key]));
+  const hasLegacySnapshot = Number.isSafeInteger(input.legacyPatientRecords) && input.legacyPatientRecords >= 0;
+  const auditComplete = hasEveryCollectionSnapshot && hasLegacySnapshot;
+
   const rows = {};
-  for (const key of [...PATIENT_GROUPS, "bookings"]) {
+  for (const key of auditGroups) {
     rows[key] = Array.isArray(input[key]) ? input[key].filter(row => row && typeof row.id === "string") : [];
   }
 
-  const counts = Object.fromEntries([...PATIENT_GROUPS, "bookings"].map(key => [key, rows[key].length]));
-  const legacyValue = Number(input.legacyPatientRecords || 0);
+  const counts = Object.fromEntries(auditGroups.map(key => [key, rows[key].length]));
+  const legacyValue = hasLegacySnapshot ? input.legacyPatientRecords : 0;
   counts.legacyPatientRecords = Number.isSafeInteger(legacyValue) && legacyValue > 0 ? legacyValue : 0;
 
-  const invalid = Object.fromEntries([...PATIENT_GROUPS, "bookings"].map(key => [
+  const invalid = Object.fromEntries(auditGroups.map(key => [
     key,
     rows[key].reduce((sum, row) => sum + (isPatientAuditRecordValid(key, row.data) ? 0 : 1), 0)
   ]));
@@ -157,10 +162,19 @@ export function auditPatientReadiness(input = {}) {
   ).length;
   const noPatientRecords = PATIENT_GROUPS.every(key => counts[key] === 0) && counts.legacyPatientRecords === 0;
   const schemasValid = Object.values(invalid).every(value => value === 0);
-  const ready = counts.contacts > 0
+  // An explicitly verified, empty first-launch database is valid: no migration is
+  // needed when there are no records. Missing collection results never count as proof.
+  const cleanLaunchReady = auditComplete
+    && noPatientRecords
+    && counts.bookings === 0
+    && schemasValid
+    && incompletePatientSplits === 0;
+  const populatedStoreReady = auditComplete
+    && counts.contacts > 0
     && schemasValid
     && incompletePatientSplits === 0
     && counts.legacyPatientRecords === 0;
+  const ready = cleanLaunchReady || populatedStoreReady;
 
-  return { ready, noPatientRecords, counts, invalid, incompletePatientSplits };
+  return { ready, cleanLaunchReady, auditComplete, noPatientRecords, counts, invalid, incompletePatientSplits };
 }
