@@ -6,7 +6,7 @@ import {
   assertFails,
   assertSucceeds,
 } from "@firebase/rules-unit-testing";
-import { doc, getDoc, getDocs, setDoc, updateDoc } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, setDoc, updateDoc } from "firebase/firestore";
 
 const PROJECT_ID = "demo-ram-care-security-test";
 const ADMIN_UID = "synthetic-test-admin-uid";
@@ -151,7 +151,7 @@ test("only a trusted admin custom claim unlocks legacy and financial records", a
   const db = testEnv.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
   await assertSucceeds(getDoc(doc(db, "ram_care_patient_finance", PATIENT_ID)));
   await assertSucceeds(getDoc(doc(db, "ram_care_sessions", "synthetic-session")));
-  await assertSucceeds(getDocs(doc(db, "ram_care_users").parent));
+  await assertSucceeds(getDocs(collection(db, "ram_care_users")));
   // The readiness marker is server-owned; even the admin client cannot mutate it.
   await assertFails(setDoc(doc(db, "ram_care_security_config", "staffCollectionsV1"), {
     contactsReady: false,
