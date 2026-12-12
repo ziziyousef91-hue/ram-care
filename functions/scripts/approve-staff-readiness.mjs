@@ -64,17 +64,26 @@ async function main() {
   try {
     const snapshots = {};
     const overLimit = [];
-    for (const [key, collectionName] of Object.entries(COLLECTIONS)) {
-      const snap = await db.collection(collectionName).limit(MAX_DOCS_PER_COLLECTION + 1).get();
-      if (snap.size > MAX_DOCS_PER_COLLECTION) {
-        overLimit.push(key);
-        snapshots[key] = { count: snap.size, rows: [] };
-      } else {
-        snapshots[key] = {
-          count: snap.size,
-          rows: snap.docs.map(doc => ({ id: doc.id, data: doc.data() })),
-        };
+    try {
+      for (const [key, collectionName] of Object.entries(COLLECTIONS)) {
+        const snap = await db.collection(collectionName).limit(MAX_DOCS_PER_COLLECTION + 1).get();
+        if (snap.size > MAX_DOCS_PER_COLLECTION) {
+          overLimit.push(key);
+          snapshots[key] = { count: snap.size, rows: [] };
+        } else {
+          snapshots[key] = {
+            count: snap.size,
+            rows: snap.docs.map(doc => ({ id: doc.id, data: doc.data() })),
+          };
+        }
       }
+    } catch {
+      if (apply) {
+        try { await closeReadinessGate(db); } catch {}
+      }
+      throw new Error(apply
+        ? "Collection read failed; the script attempted to close the readiness gate. Verify the marker before enabling staff access."
+        : "Collection read failed; no writes were attempted.");
     }
 
     if (overLimit.length) {
@@ -132,12 +141,17 @@ async function main() {
     }
 
     if (apply) {
-      await db.doc(MARKER_PATH).set({
-        contactsReady: true,
-        bookingsReady: true,
-        medicalReady: true,
-        treatmentReady: true,
-      });
+      try {
+        await db.doc(MARKER_PATH).set({
+          contactsReady: true,
+          bookingsReady: true,
+          medicalReady: true,
+          treatmentReady: true,
+        });
+      } catch {
+        try { await closeReadinessGate(db); } catch {}
+        throw new Error("The audit passed but the readiness marker write failed; the script attempted to close the gate. Verify the marker before enabling staff access.");
+      }
       report.markerWritten = true;
       report.note = "Audit passed and the readiness marker was written. Verify the app with a staff test account before handoff.";
     } else {
