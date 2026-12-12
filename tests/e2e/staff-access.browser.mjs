@@ -20,9 +20,9 @@ const password = "E2e-Test-Password-123!";
 function buildEmulatorHtml() {
   let html = readFileSync(new URL("../../public/index.html", import.meta.url), "utf8");
   const replacements = [
-    ['apiKey: "AIzaSyDRxpc9fLbB0NfZ7xrOpyjCdcHbFSbWIrU"', 'apiKey: "demo-key"'],
-    ['authDomain: "ram-care-clinic-7496f.firebaseapp.com"', 'authDomain: "' + PROJECT_ID + '.firebaseapp.com"'],
-    ['projectId: "ram-care-clinic-7496f"', 'projectId: "' + PROJECT_ID + '"'],
+    ['apiKey: "AIzaSyDdcF4WAlu3zmUo73guyM3aLq_J7C4ww-0"', 'apiKey: "demo-key"'],
+    ['authDomain: "ram-care-security-test.firebaseapp.com"', 'authDomain: "' + PROJECT_ID + '.firebaseapp.com"'],
+    ['projectId: "ram-care-security-test"', 'projectId: "' + PROJECT_ID + '"'],
     [
       "getFirestore,",
       "getFirestore, connectFirestoreEmulator,"
