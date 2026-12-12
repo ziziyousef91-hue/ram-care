@@ -27,6 +27,15 @@ function argValue(name) {
 function hasArg(name) {
   return process.argv.includes(name);
 }
+async function closeReadinessGate(db) {
+  await db.doc(MARKER_PATH).set({
+    contactsReady: false,
+    bookingsReady: false,
+    medicalReady: false,
+    treatmentReady: false,
+  });
+}
+
 function safePrint(value) {
   process.stdout.write(JSON.stringify(value, null, 2) + "\n");
 }
@@ -69,12 +78,16 @@ async function main() {
     }
 
     if (overLimit.length) {
+      if (apply) await closeReadinessGate(db);
       safePrint({
         project: EXPECTED_PROJECT,
         approved: false,
         reason: "collection_over_audit_limit",
         collectionsOverLimit: overLimit,
-        note: "Read-only audit only. No readiness marker was written.",
+        markerWritten: apply,
+        note: apply
+          ? "Audit exceeded the safe limit; the readiness marker was closed."
+          : "Read-only audit only. No readiness marker was written.",
       });
       process.exitCode = 2;
       return;
@@ -104,9 +117,15 @@ async function main() {
     };
 
     if (!report.approved) {
+      if (apply) {
+        await closeReadinessGate(db);
+        report.markerWritten = true;
+      }
       safePrint({
         ...report,
-        note: "Audit did not pass. No readiness marker was written; staff access must remain closed.",
+        note: apply
+          ? "Audit did not pass; the readiness marker was closed."
+          : "Read-only audit only. No readiness marker was written; do not enable staff access.",
       });
       process.exitCode = 2;
       return;
