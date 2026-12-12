@@ -157,17 +157,6 @@ service cloud.firestore {
             && request.resource.data.updatedBy == request.auth.uid));
     }
 
-    function safeReceptionNote(data) {
-      return data.keys().hasOnly([
-          "notes", "createdAt", "createdBy", "updatedAt", "updatedBy"
-        ])
-        && data.keys().hasAll(["notes"])
-        && data.notes is string;
-    }
-
-    function validReceptionNote() {
-      return safeReceptionNote(request.resource.data);
-    }
 
     // Admin owns employee profiles. Staff may read only their own profile;
     // client-side fields/claims never grant a role.
