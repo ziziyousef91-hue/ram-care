@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { auditPatientReadiness } from "../readiness-audit.js";
+import { auditPatientReadiness, isPatientAuditRecordValid } from "../readiness-audit.js";
 import { createReadinessHandler } from "../readiness-handler.js";
 
 class TestHttpsError extends Error {
@@ -166,4 +166,51 @@ test("reports unavailable if a completed audit cannot save its marker", async ()
     assert.match(error.message, /could not be saved/);
     return true;
   });
+});
+
+
+function validLinkedBooking(overrides = {}) {
+  return {
+    name: "Synthetic Patient",
+    phone: "01000000000",
+    branch: "Test",
+    visitType: "Exam",
+    date: "2099-01-01",
+    time: "10:30",
+    status: "Pending",
+    patientId: "synthetic-patient-1",
+    updatedAt: "2026-12-10T07:00:00.000Z",
+    ...overrides,
+  };
+}
+
+test("server readiness accepts a schema-safe booking linked to a patient record", () => {
+  assert.equal(isPatientAuditRecordValid("bookings", validLinkedBooking()), true);
+});
+
+test("server readiness rejects malformed optional patient IDs on linked bookings", () => {
+  for (const patientId of ["", "not/a/document/id", "x".repeat(513)]) {
+    assert.equal(isPatientAuditRecordValid("bookings", validLinkedBooking({ patientId })), false);
+  }
+});
+
+test("linked bookings do not keep an otherwise clean patient store from becoming ready", () => {
+  const timestamp = "2026-12-10T07:00:00.000Z";
+  const row = (id, data) => ({ id, data });
+  const input = {
+    contacts: [row("p1", { name: "Synthetic Patient", phone: "01000000000", updatedAt: timestamp })],
+    admin: [row("p1", {
+      address: "", age: "30", job: "", branch: "Test", type: "Nutrition",
+      doctor: "Synthetic Doctor", stage: "New", updatedAt: timestamp,
+    })],
+    medical: [row("p1", { history: "", diagnosis: "Synthetic", updatedAt: timestamp })],
+    treatment: [row("p1", { treatmentPlan: "Synthetic plan", sessionsPlan: "", updatedAt: timestamp })],
+    finance: [row("p1", { examFee: 100, medsCost: 0, payments: [], updatedAt: timestamp })],
+    receptionNotes: [row("p1", { receptionNotes: "", updatedAt: timestamp })],
+    bookings: [row("b1", validLinkedBooking({ patientId: "p1", updatedAt: timestamp }))],
+    legacyPatientRecords: 0,
+  };
+  const result = auditPatientReadiness(input);
+  assert.equal(result.invalid.bookings, 0);
+  assert.equal(result.ready, true);
 });
