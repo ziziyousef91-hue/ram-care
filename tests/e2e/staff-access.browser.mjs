@@ -206,6 +206,7 @@ async function assertStaffNavigation(page, role) {
     doctor: new Set(["tabPatients", "tabBookings", "tabSettings"]),
     nursing: new Set(["tabPatients", "tabBookings", "tabSettings"]),
     intern: new Set(["tabSettings"]),
+    session_doctor: new Set(["tabSessions", "tabSettings"]),
   };
   const allowed = allowedByRole[role];
   assert.ok(allowed, "a known staff role is required for the navigation test");
@@ -265,6 +266,9 @@ async function run() {
     const backupAdminPassword = "E2e-Import-Admin-Password-123!";
     const backupAdminUid = await createAuthUser(backupAdminEmail, backupAdminPassword);
     grantEmulatorAdminClaim(backupAdminUid);
+    const sessionDoctorEmail = "session-doctor@example.test";
+    const sessionDoctorPassword = "E2e-Session-Doctor-Password-123!";
+    const sessionDoctorUid = await createAuthUser(sessionDoctorEmail, sessionDoctorPassword);
     const proposedRules = readFileSync(new URL("../../firestore.roles-proposed.rules", import.meta.url), "utf8");
     testEnv = await initializeTestEnvironment({
       projectId: PROJECT_ID,
@@ -285,6 +289,7 @@ async function run() {
       await setDoc(doc(firestore, "ram_care_users", doctorUid), { role: "doctor", active: true });
       await setDoc(doc(firestore, "ram_care_users", nursingUid), { role: "nursing", active: true });
       await setDoc(doc(firestore, "ram_care_users", internUid), { role: "intern", active: true });
+      await setDoc(doc(firestore, "ram_care_users", sessionDoctorUid), { role: "session_doctor", active: true });
       await setDoc(doc(firestore, "ram_care_patient_contacts", PATIENT_ID), {
         name: "E2E Reception Patient",
         phone: "01000000000",
@@ -328,6 +333,11 @@ async function run() {
         bookingsReady: true,
         medicalReady: true,
         treatmentReady: true,
+      });
+      await setDoc(doc(firestore, "ram_care_security_config", "sessionDoctorAccessV1"), {
+        sessionsReady: true,
+        invalidCount: 0,
+        sessionsCount: 0,
       });
     });
 
@@ -595,6 +605,7 @@ async function run() {
     await adminPage.locator("#sesType").fill("E2E Synthetic Session");
     await adminPage.locator("#sesPrice").fill("250");
     await adminPage.locator("#sesDoctor").fill("E2E Test Doctor");
+    await adminPage.locator("#sesDoctorUid").fill(sessionDoctorUid);
     await adminPage.locator("#sesDocPercent").fill("40");
     await adminPage.locator("#sesDate").fill("2099-03-01");
     await adminPage.locator("#sesStatus").selectOption({ label: "لم تتم بعد" });
@@ -612,9 +623,38 @@ async function run() {
     const persistedSession = await waitForRecordData("ram_care_sessions", savedSession.id, data => data.status === "لم تتم بعد");
     assert.equal(persistedSession.data.price, 250);
     assert.equal(persistedSession.data.docShare, 100);
+    assert.equal(persistedSession.data.doctorUid, sessionDoctorUid,
+      "manager-created sessions must be explicitly assigned to a session-doctor UID");
     await adminPage.locator('[data-toggle-ses="' + savedSession.id + '"]').click();
     const completedSession = await waitForRecordData("ram_care_sessions", savedSession.id, data => data.status === "تمت");
     assert.equal(completedSession.data.status, "تمت", "session completion must persist to Firestore");
+
+    // A separate session-doctor account receives only its assigned session view
+    // and can change completion status but has no patient-record editing screens.
+    const sessionDoctorContext = await browser.newContext({ serviceWorkers: "block" });
+    roleContexts.push(sessionDoctorContext);
+    const sessionDoctorPage = await sessionDoctorContext.newPage();
+    const sessionDoctorPageErrors = [];
+    sessionDoctorPage.on("pageerror", error => sessionDoctorPageErrors.push(error.message));
+    await sessionDoctorPage.goto("http://127.0.0.1:" + address.port + "/", { waitUntil: "domcontentloaded" });
+    await sessionDoctorPage.locator("#ramLoginEmail").fill(sessionDoctorEmail);
+    await sessionDoctorPage.locator("#ramLoginPassword").fill(sessionDoctorPassword);
+    await sessionDoctorPage.locator("#ramLoginSubmit").click();
+    await sessionDoctorPage.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
+    await assertStaffNavigation(sessionDoctorPage, "session_doctor");
+    await sessionDoctorPage.waitForFunction(
+      patientName => document.querySelector("#sessionsList")?.textContent?.includes(patientName),
+      sessionPatientName,
+      { timeout: 20000 }
+    );
+    assert.equal(await sessionDoctorPage.locator("#patientFormPanel").evaluate(element => getComputedStyle(element).display),
+      "none", "session doctors must not see the patient registration form");
+    assert.equal(await sessionDoctorPage.locator("#sessionFormPanel").evaluate(element => getComputedStyle(element).display),
+      "none", "session doctors must not see the session creation form");
+    await sessionDoctorPage.locator('[data-toggle-ses="' + savedSession.id + '"]').click();
+    const doctorUpdatedSession = await waitForRecordData("ram_care_sessions", savedSession.id, data => data.status === "لم تتم بعد");
+    assert.equal(doctorUpdatedSession.data.doctorUid, sessionDoctorUid);
+    assert.deepEqual(sessionDoctorPageErrors, [], "session-doctor browser journey should not raise uncaught errors");
 
     const subscriptionPatientName = "E2E Workflow Subscription Patient";
     await openManagerTab("tabSubscriptions");

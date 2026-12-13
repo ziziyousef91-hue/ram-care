@@ -5,22 +5,65 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    // Admin status must be granted by a trusted server through Firebase Auth custom claims.
-    // Never trust a client-editable Firestore profile as the source of admin authority.
+    // A server-owned marker enables immediate admin revocation even while an old ID token remains valid.
+    function adminAccessPath(uid) {
+      return /databases/$(database)/documents/ram_care_admin_access/$(uid);
+    }
+
+    function safeAdminAccessRecord(data) {
+      return data.keys().hasOnly(["active"])
+        && data.keys().hasAll(["active"])
+        && data.active is bool;
+    }
+
+    // Legacy admins without a marker stay valid during migration. New handoff
+    // creates active=true; revocation writes active=false before removing the claim.
     function isAdmin() {
       return signedIn()
-        && request.auth.token.admin == true;
+        && request.auth.token.admin == true
+        && (
+          !exists(adminAccessPath(request.auth.uid))
+          || (safeAdminAccessRecord(get(adminAccessPath(request.auth.uid)).data)
+            && get(adminAccessPath(request.auth.uid)).data.active == true)
+        );
     }
 
     function userProfilePath() {
       return /databases/$(database)/documents/ram_care_users/$(request.auth.uid);
     }
 
-    function safeUserProfile(data) {
+    function safeStaffProfile(data) {
       return data.keys().hasOnly(["role", "active"])
         && data.keys().hasAll(["role", "active"])
-        && data.role in ["reception", "doctor", "nursing", "intern"]
+        && data.role in ["reception", "doctor", "nursing", "intern", "session_doctor"]
         && data.active is bool;
+    }
+
+    // Patient access is assigned only by trusted server code/admin. A patient profile
+    // maps one verified Firebase UID to at most one patient document ID.
+    function safePatientProfile(data) {
+      return data.keys().hasOnly(["role", "active", "patientId", "email"])
+        && data.keys().hasAll(["role", "active", "patientId", "email"])
+        && data.role == "patient"
+        && data.active is bool
+        && (data.patientId == null
+          || (data.patientId is string && data.patientId.size() > 0 && data.patientId.size() <= 128))
+        && data.email is string
+        && data.email.size() > 0
+        && data.email.size() <= 254;
+    }
+
+    function safeUserProfile(data) {
+      return safeStaffProfile(data) || safePatientProfile(data);
+    }
+
+    function isLinkedPatient(patientId) {
+      return signedIn()
+        && request.auth.token.email_verified == true
+        && exists(userProfilePath())
+        && safePatientProfile(get(userProfilePath()).data)
+        && get(userProfilePath()).data.active == true
+        && get(userProfilePath()).data.patientId == patientId;
     }
 
     function hasActiveRole(allowedRoles) {
@@ -64,6 +107,58 @@ service cloud.firestore {
         );
     }
 
+    function sessionDoctorReadinessPath() {
+      return /databases/$(database)/documents/ram_care_security_config/sessionDoctorAccessV1;
+    }
+
+    function safeSessionDoctorReadiness(data) {
+      return data.keys().hasOnly(["sessionsReady", "invalidCount", "sessionsCount"])
+        && data.keys().hasAll(["sessionsReady", "invalidCount", "sessionsCount"])
+        && data.sessionsReady is bool
+        && data.invalidCount is int && data.invalidCount >= 0 && data.invalidCount <= 100000
+        && data.sessionsCount is int && data.sessionsCount >= 0 && data.sessionsCount <= 100000;
+    }
+
+    function sessionDoctorsApproved() {
+      return signedIn()
+        && exists(sessionDoctorReadinessPath())
+        && safeSessionDoctorReadiness(get(sessionDoctorReadinessPath()).data)
+        && get(sessionDoctorReadinessPath()).data.sessionsReady == true
+        && get(sessionDoctorReadinessPath()).data.invalidCount == 0;
+    }
+
+    function safeSessionRecord(data) {
+      return data.keys().hasOnly([
+          "id", "patientName", "type", "price", "doctor", "doctorUid",
+          "docPercent", "docShare", "date", "status", "updatedAt"
+        ])
+        && data.keys().hasAll([
+          "id", "patientName", "type", "price", "doctor", "doctorUid",
+          "docPercent", "docShare", "date", "status", "updatedAt"
+        ])
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 160
+        && !data.id.matches('.*[/].*')
+        && data.patientName is string && data.patientName.size() > 0 && data.patientName.size() <= 150
+        && data.type is string && data.type.size() > 0 && data.type.size() <= 160
+        && data.price is number && data.price >= 0 && data.price <= 100000000
+        && data.doctor is string && data.doctor.size() > 0 && data.doctor.size() <= 200
+        && data.doctorUid is string && data.doctorUid.size() > 0 && data.doctorUid.size() <= 128
+        && !data.doctorUid.matches('.*[/].*')
+        && exists(/databases/$(database)/documents/ram_care_users/$(data.doctorUid))
+        && get(/databases/$(database)/documents/ram_care_users/$(data.doctorUid)).data.role == "session_doctor"
+        && data.docPercent is number && data.docPercent >= 0 && data.docPercent <= 100
+        && data.docShare is number && data.docShare >= 0 && data.docShare <= 100000000
+        && data.date is string && data.date.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+        && data.status in ["لم تتم بعد", "تمت"]
+        && (data.updatedAt is timestamp
+          || (data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 100));
+    }
+
+    function validSessionRecord(sessionId) {
+      return safeSessionRecord(request.resource.data)
+        && request.resource.data.id == sessionId;
+    }
+
     function safeBookingRecord(data) {
       return data.keys().hasOnly([
           "name", "phone", "branch", "visitType", "date", "time",
@@ -76,11 +171,7 @@ service cloud.firestore {
         && data.phone is string && data.phone.size() > 0 && data.phone.size() <= 30
         && data.branch is string && data.branch.size() > 0 && data.branch.size() <= 120
         && data.visitType is string && data.visitType.size() > 0 && data.visitType.size() <= 80
-        && data.date is string
-        && (
-          data.date.matches('^[0-9]{4}-((01|03|05|07|08|10|12)-(0[1-9]|[12][0-9]|3[01])|(04|06|09|11)-(0[1-9]|[12][0-9]|30)|02-(0[1-9]|1[0-9]|2[0-8]))$')
-          || data.date.matches('^([0-9]{2}(0[48]|[2468][048]|[13579][26])|(00|0[48]|[2468][048]|[13579][26])00)-02-29$')
-        )
+        && data.date is string && data.date.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
         && data.time is string && data.time.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
         && data.status is string && data.status.size() <= 80
         && (!data.keys().hasAny(["arrived"]) || data.arrived is bool)
@@ -91,6 +182,34 @@ service cloud.firestore {
 
     function validBookingRecord() {
       return safeBookingRecord(request.resource.data);
+    }
+
+    function safePatientAdminRecord(data) {
+      return data.keys().hasOnly([
+          "address", "age", "job", "branch", "type", "doctor", "stage", "updatedAt"
+        ])
+        && data.keys().hasAll([
+          "address", "age", "job", "branch", "type", "doctor", "stage", "updatedAt"
+        ])
+        && data.address is string && data.address.size() <= 500
+        && data.age is string && data.age.size() <= 20
+        && data.job is string && data.job.size() <= 200
+        && data.branch is string && data.branch.size() <= 160
+        && data.type is string && data.type.size() <= 160
+        && data.doctor is string && data.doctor.size() <= 200
+        && data.stage is string && data.stage.size() <= 160
+        && (data.updatedAt is timestamp
+          || (data.updatedAt is string && data.updatedAt.size() <= 100));
+    }
+
+    function safePatientFinanceRecord(data) {
+      return data.keys().hasOnly(["examFee", "medsCost", "payments", "updatedAt"])
+        && data.keys().hasAll(["examFee", "medsCost", "payments", "updatedAt"])
+        && data.examFee is number && data.examFee >= 0 && data.examFee <= 100000000
+        && data.medsCost is number && data.medsCost >= 0 && data.medsCost <= 100000000
+        && data.payments is list && data.payments.size() <= 200
+        && (data.updatedAt is timestamp
+          || (data.updatedAt is string && data.updatedAt.size() <= 100));
     }
 
     function safeContactRecord(data) {
@@ -162,7 +281,7 @@ service cloud.firestore {
     // client-side fields/claims never grant a role.
     match /ram_care_users/{userId} {
       allow get: if isAdmin()
-        || (signedIn() && request.auth.uid == userId && safeUserProfile(resource.data));
+        || (signedIn() && request.auth.uid == userId);
       allow list: if isAdmin();
       allow create, update: if isAdmin() && safeUserProfile(request.resource.data);
       allow delete: if isAdmin();
@@ -181,7 +300,9 @@ service cloud.firestore {
     // New separated contact/admin data. The field allowlist prevents clinical
     // fields from being smuggled into a collection readable by reception.
     match /ram_care_patient_contacts/{patientId} {
-      allow get: if isAdmin() || (hasActiveRole(["reception", "doctor", "nursing"]) && staffCollectionApproved("contacts") && safeContactRecord(resource.data));
+      allow get: if isAdmin()
+        || (isLinkedPatient(patientId) && safeContactRecord(resource.data))
+        || (hasActiveRole(["reception", "doctor", "nursing"]) && staffCollectionApproved("contacts") && safeContactRecord(resource.data));
       allow list: if isAdmin() || (hasActiveRole(["reception", "doctor", "nursing"]) && staffCollectionApproved("contacts"));
       allow create, update: if (isAdmin() || (hasActiveRole(["reception"]) && staffCollectionApproved("contacts")))
         && validContactRecord();
@@ -190,7 +311,9 @@ service cloud.firestore {
 
     // Diagnosis and history are doctor-only; nursing receives only the separate plan.
     match /ram_care_patient_medical/{patientId} {
-      allow get: if isAdmin() || (hasActiveRole(["doctor"]) && staffCollectionApproved("medical") && safeMedicalRecord(resource.data));
+      allow get: if isAdmin()
+        || (isLinkedPatient(patientId) && safeMedicalRecord(resource.data))
+        || (hasActiveRole(["doctor"]) && staffCollectionApproved("medical") && safeMedicalRecord(resource.data));
       allow list: if isAdmin() || (hasActiveRole(["doctor"]) && staffCollectionApproved("medical"));
       allow create, update: if (isAdmin() || (hasActiveRole(["doctor"]) && staffCollectionApproved("medical")))
         && validMedicalRecord();
@@ -200,11 +323,29 @@ service cloud.firestore {
     // Treatment and medication plans are separate so nursing does not need
     // read access to diagnosis/history. Only doctors can edit the plan.
     match /ram_care_patient_treatment/{patientId} {
-      allow get: if isAdmin() || (hasActiveRole(["doctor", "nursing"]) && staffCollectionApproved("treatment") && safeTreatmentRecord(resource.data));
+      allow get: if isAdmin()
+        || (isLinkedPatient(patientId) && safeTreatmentRecord(resource.data))
+        || (hasActiveRole(["doctor", "nursing"]) && staffCollectionApproved("treatment") && safeTreatmentRecord(resource.data));
       allow list: if isAdmin() || (hasActiveRole(["doctor", "nursing"]) && staffCollectionApproved("treatment"));
       allow create, update: if (isAdmin() || (hasActiveRole(["doctor"]) && staffCollectionApproved("treatment")))
         && validTreatmentRecord();
       allow delete: if isAdmin();
+    }
+
+    // Patients may view only their own demographic and finance documents via get-by-ID.
+    // They cannot list either collection or write any part of the clinic record.
+    match /ram_care_patient_admin/{patientId} {
+      allow get: if isAdmin()
+        || (isLinkedPatient(patientId) && safePatientAdminRecord(resource.data));
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /ram_care_patient_finance/{patientId} {
+      allow get: if isAdmin()
+        || (isLinkedPatient(patientId) && safePatientFinanceRecord(resource.data));
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin();
     }
 
     // Reception/nursing operational notes are not part of the clinical record.
@@ -215,13 +356,48 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Session doctors may see/update only sessions assigned to their authenticated UID.
+    // A manager-run audit closes this path until every session matches the approved schema.
+    match /ram_care_sessions/{sessionId} {
+      allow get: if isAdmin()
+        || (hasActiveRole(["session_doctor"])
+          && sessionDoctorsApproved()
+          && resource.data.doctorUid == request.auth.uid
+          && safeSessionRecord(resource.data)
+          && resource.data.id == sessionId);
+      // The readiness marker certifies that all records were schema-audited, and
+      // all post-audit client updates are restricted below. The UID equality is
+      // query-provable when the client filters by its authenticated UID.
+      allow list: if isAdmin()
+        || (hasActiveRole(["session_doctor"])
+          && sessionDoctorsApproved()
+          && resource.data.doctorUid == request.auth.uid);
+      allow create, update: if (isAdmin() && validSessionRecord(sessionId))
+        || (hasActiveRole(["session_doctor"])
+          && sessionDoctorsApproved()
+          && resource.data.doctorUid == request.auth.uid
+          && request.resource.data.doctorUid == request.auth.uid
+          && safeSessionRecord(resource.data)
+          && validSessionRecord(sessionId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "updatedAt"]));
+      allow delete: if isAdmin();
+    }
+
     // The migration readiness marker is admin-managed and must have a strict schema.
+    // Admin-access markers are written only by trusted Admin SDK functions.
+    match /ram_care_admin_access/{userId} {
+      allow read, write: if false;
+    }
+
     match /ram_care_security_config/{documentId} {
       // Staff may read only the schema-safe readiness marker to detect a closed migration gate.
       allow get: if isAdmin()
         || (documentId == "staffCollectionsV1"
           && hasActiveRole(["reception", "doctor", "nursing", "intern"])
-          && safeStaffReadiness(resource.data));
+          && safeStaffReadiness(resource.data))
+        || (documentId == "sessionDoctorAccessV1"
+          && hasActiveRole(["session_doctor"])
+          && safeSessionDoctorReadiness(resource.data));
       allow list: if isAdmin();
       // Readiness approval is server-owned. Admin SDK in the callable function
       // bypasses these rules; no browser/client, including the admin client, may mutate it.
@@ -233,12 +409,16 @@ service cloud.firestore {
     match /{collectionName}/{document=**} {
       allow read, write: if isAdmin()
         && collectionName != "ram_care_users"
+        && collectionName != "ram_care_admin_access"
         && collectionName != "ram_care_security_config"
         && collectionName != "ram_care_bookings"
         && collectionName != "ram_care_patient_contacts"
         && collectionName != "ram_care_patient_medical"
         && collectionName != "ram_care_patient_treatment"
-        && collectionName != "ram_care_patient_reception_notes";
+        && collectionName != "ram_care_patient_admin"
+        && collectionName != "ram_care_patient_finance"
+        && collectionName != "ram_care_patient_reception_notes"
+        && collectionName != "ram_care_sessions";
     }
   }
 }

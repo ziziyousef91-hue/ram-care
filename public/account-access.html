@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0d9488">
+  <title>RAM CLINICS | إدارة الحسابات</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <style>
+    :root{color-scheme:dark;--bg:#0f172a;--panel:#1e293b;--panel2:#0b1324;--text:#f8fafc;--muted:#b6c4d7;--line:#334155;--accent:#0d9488;--bad:#fecaca;--good:#a7f3d0}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;line-height:1.7}
+    main{max-width:1100px;margin:0 auto;padding:20px 14px 50px}.brand,.card{padding:18px;border:1px solid var(--line);border-radius:16px;background:var(--panel);margin:12px 0}
+    h1{font-size:1.35rem;color:#5eead4;margin:0 0 4px}h2{font-size:1.05rem;color:#5eead4;margin:0 0 12px}p{margin:7px 0}.muted{color:var(--muted);font-size:.91rem}
+    label{display:block;font-size:.9rem;margin:10px 0 4px;color:var(--muted)}input,select,textarea{width:100%;font:inherit;color:var(--text);background:var(--panel2);border:1px solid #475569;border-radius:10px;padding:10px}
+    button,.linkbtn{display:inline-flex;align-items:center;justify-content:center;padding:9px 13px;border:0;border-radius:10px;background:var(--accent);color:white;font:inherit;font-weight:700;text-decoration:none;cursor:pointer;margin:6px 0}
+    button.secondary,.linkbtn.secondary{background:var(--panel2);border:1px solid #475569}button.danger{background:#991b1b}button:disabled{opacity:.55;cursor:not-allowed}
+    .actions{display:flex;flex-wrap:wrap;gap:8px}.notice{padding:11px;border:1px solid #475569;border-radius:12px;margin-top:10px;overflow-wrap:anywhere}.notice.success{color:var(--good)}.notice.error{color:var(--bad)}
+    [hidden]{display:none!important}.rows{display:grid;gap:12px}.account{border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--panel2);display:grid;gap:10px}
+    .rowtop{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap}.tag{border:1px solid var(--line);border-radius:99px;color:var(--muted);font-size:.78rem;padding:3px 9px}
+    .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.checkbox{display:flex;align-items:center;gap:9px}.checkbox input{width:auto}
+    textarea{min-height:96px;direction:ltr;text-align:left;overflow-wrap:anywhere}footer{text-align:center;color:var(--muted);font-size:.82rem;margin-top:24px}
+  </style>
+</head>
+<body>
+<main>
+  <header class="brand">
+    <h1>RAM CLINICS</h1>
+    <p>إدارة حسابات العيادة وصلاحياتها</p>
+    <p class="muted">هذه الصفحة محمية؛ يجب أن يكون حسابك مخوّلًا بعلامة مدير موثوقة من Firebase. إخفاء الصفحة وحده لا يمنح صلاحية.</p>
+  </header>
+
+  <section id="loginPanel" class="card">
+    <h2>دخول المدير</h2>
+    <form id="loginForm">
+      <label for="email">بريد المدير</label><input id="email" type="email" autocomplete="username" required>
+      <label for="password">كلمة المرور</label><input id="password" type="password" autocomplete="current-password" required>
+      <div class="actions"><button id="loginButton" type="submit">تسجيل الدخول</button><a class="linkbtn secondary" href="./index.html">العودة للتطبيق</a></div>
+    </form>
+    <div id="loginStatus" class="notice" role="status" aria-live="polite">سجّلي الدخول بحساب المدير.</div>
+  </section>
+
+  <div id="managerPanel" hidden>
+    <section class="card">
+      <div class="rowtop"><div><h2>تسليم إدارة التطبيق لمدير العيادة</h2><p class="muted">أنشئي حسابًا مستقلًا للمدير الجديد. بعد تأكيد بريده وضبط كلمة المرور، اعتمديه من قائمة الحسابات، ثم سجّلي دخول المدير الجديد على جهازه واطلبي منه إلغاء صلاحية بريدك الشخصي.</p></div><span class="tag">نقل آمن للصلاحية</span></div>
+      <form id="managerCandidateForm">
+        <label for="managerCandidateEmail">بريد المدير الجديد (يفضّل بريدًا مملوكًا للعيادة)</label>
+        <input id="managerCandidateEmail" type="email" required maxlength="254" autocomplete="off">
+        <button id="createManagerCandidateButton" type="submit">إنشاء حساب مرشح للمدير</button>
+      </form>
+      <div id="managerCandidateStatus" class="notice" role="status" aria-live="polite">الحساب الجديد لا يصبح مديرًا بمجرد إنشائه؛ لا بد من توثيق بريده واعتماده صراحة من مدير حالي.</div>
+      <div id="managerLinksPanel" hidden>
+        <label for="managerVerificationLink">رابط تأكيد البريد الإلكتروني</label>
+        <textarea id="managerVerificationLink" readonly></textarea>
+        <div class="actions"><button id="copyManagerVerificationLink" type="button" class="secondary">نسخ رابط التأكيد</button></div>
+        <label for="managerPasswordResetLink">رابط تعيين كلمة المرور</label>
+        <textarea id="managerPasswordResetLink" readonly></textarea>
+        <div class="actions"><button id="copyManagerPasswordLink" type="button" class="secondary">نسخ رابط كلمة المرور</button><button id="hideManagerLinks" type="button" class="secondary">إخفاء الروابط</button></div>
+        <p class="muted">الرابطان سريان وحساسان؛ ابعتي كل رابط للمدير المقصود في محادثة خاصة فقط، ولا تنشريهما في مجموعة أو هنا.</p>
+      </div>
+    </section>
+    <section class="card">
+      <div class="rowtop"><div><h2>جاهزية وصول دكاترة الجلسات</h2><p class="muted">قبل تفعيل أي حساب «طبيب الجلسات»، يتم فحص سجل الجلسات من الخادم. الحساب يرى جلساته المرتبطة بحسابه فقط ولا يغيّر إلا حالتها.</p></div><span class="tag">فحص من الخادم</span></div>
+      <div class="actions"><button id="auditSessionsBtn" type="button">فحص واعتماد سجلات الجلسات</button></div>
+      <div id="sessionAuditStatus" class="notice" role="status" aria-live="polite">إذا كان سجل الجلسات فارغًا، يمكن اعتماد الجاهزية كبداية نظيفة. السجلات القديمة غير المطابقة ستوقف التفعيل حتى تُراجع.</div>
+    </section>
+
+    <section class="card">
+      <div class="rowtop"><div><h2>إنشاء حساب للفريق</h2><p class="muted">أنشئي حساب استقبال أو طبيب أو تمريض/جلسات. سيظهر رابط تعيين كلمة المرور مرة واحدة؛ انسخيه وابعتيه للشخص الصحيح عبر قناة خاصة.</p></div><span class="tag">المدير فقط</span></div>
+      <form id="createForm">
+        <div class="fields">
+          <div><label for="newEmail">بريد الموظف</label><input id="newEmail" type="email" autocomplete="off" required maxlength="254"></div>
+          <div><label for="newRole">الدور</label><select id="newRole" required>
+            <option value="reception">الاستقبال</option>
+            <option value="doctor">الطبيب</option>
+            <option value="session_doctor">طبيب الجلسات — الجلسات المعيّنة فقط</option>
+            <option value="nursing">التمريض / متابعة الخطة</option>
+            <option value="intern">متدرب (وصول محدود جدًا)</option>
+          </select></div>
+        </div>
+        <button id="createButton" type="submit">إنشاء الحساب وإصدار رابط كلمة المرور</button>
+      </form>
+      <div id="resetLinkPanel" hidden>
+        <label for="resetLink">رابط تعيين كلمة المرور (سري وأحادي الاستخدام)</label>
+        <textarea id="resetLink" readonly></textarea>
+        <div class="actions"><button id="copyResetLink" type="button">نسخ الرابط</button><button id="hideResetLink" type="button" class="secondary">إخفاء الرابط</button></div>
+      </div>
+      <div id="createStatus" class="notice" role="status" aria-live="polite"></div>
+    </section>
+
+    <section class="card">
+      <div class="rowtop"><div><h2>الحسابات والأدوار</h2><p class="muted">حساب المريض لا يرى إلا السجل الذي يربطه المدير به. يجب أن يكون البريد موثّقًا قبل تفعيل بوابة المريض.</p></div><button id="reloadAccounts" type="button" class="secondary">تحديث القائمة</button></div>
+      <div id="accountsStatus" class="notice" role="status" aria-live="polite">جاري تحميل الحسابات…</div>
+      <div id="accountsList" class="rows"></div>
+    </section>
+    <section class="card">
+      <h2>مهم قبل التسليم</h2>
+      <p class="muted">لا تعطي حساب المدير للموظفين. أنشئي حسابًا مستقلًا لكل موظف. الربط بين حساب المريض وملفه يتم يدويًا بعد التحقق، ولا يعتمد على تطابق الاسم أو رقم الهاتف.</p>
+      <p class="muted">إذا أوقفتي حسابًا، فستُمنع قراءته للبيانات من الخادم. لا تضغطي على رابط كلمة المرور من حساب المدير نفسه.</p>
+      <div class="actions"><button id="logoutButton" type="button" class="secondary">تسجيل الخروج</button><a href="./index.html" class="linkbtn secondary">العودة للتطبيق</a></div>
+    </section>
+  </div>
+  <footer>RAM CLINICS — كل تغيير في الدور يُتحقق منه أيضًا على الخادم وقواعد Firestore.</footer>
+</main>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+  import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, getIdTokenResult } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+  import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyDdcF4WAlu3zmUo73guyM3aLq_J7C4ww-0",
+    authDomain: "ram-care-security-test.firebaseapp.com",
+    projectId: "ram-care-security-test",
+    storageBucket: "ram-care-security-test.firebasestorage.app",
+    messagingSenderId: "1004264424521",
+    appId: "1:1004264424521:web:6c959b9494283536c6b98"
+  };
+  // Keep one named client instance so this page does not collide with other app modules.
+  const app = initializeApp(firebaseConfig, "ramClinicsAccountAccess");
+  const auth = getAuth(app);
+  const functions = getFunctions(app, "us-central1");
+  const listAccounts = httpsCallable(functions, "listAccountUsers");
+  const createTeamAccount = httpsCallable(functions, "createTeamAccount");
+  const setAccountAccess = httpsCallable(functions, "setAccountAccess");
+  const auditAndApproveSessionDoctors = httpsCallable(functions, "auditAndApproveSessionDoctors");
+  const createManagerCandidate = httpsCallable(functions, "createManagerCandidate");
+  const grantManagerRole = httpsCallable(functions, "grantManagerRole");
+  const revokeManagerRole = httpsCallable(functions, "revokeManagerRole");
+  const $ = id => document.getElementById(id);
+  let permittedAdmin = null;
+  let accountRows = [];
+  let patientRows = [];
+
+  const roleLabels = {
+    unassigned:"لم يُحدد", admin:"مدير", reception:"استقبال", doctor:"طبيب",
+    nursing:"تمريض / متابعة خطة", intern:"متدرب", patient:"مريض",
+    session_doctor:"طبيب الجلسات"
+  };
+  function notice(id, message, kind="") {
+    const element = $(id);
+    element.textContent = message;
+    element.className = "notice" + (kind ? " " + kind : "");
+  }
+  function roleOption(value, label, selected) {
+    const option = document.createElement("option");
+    option.value = value; option.textContent = label; option.selected = value === selected;
+    return option;
+  }
+  function addOption(select, value, label, selected=false) {
+    const option = document.createElement("option");
+    option.value = value; option.textContent = label; option.selected = selected;
+    select.appendChild(option);
+  }
+  function element(tag, className, value) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (value !== undefined) node.textContent = value;
+    return node;
+  }
+  async function checkAdmin(user) {
+    if (!user) {
+      permittedAdmin = null;
+      $("loginPanel").hidden = false;
+      $("managerPanel").hidden = true;
+      return;
+    }
+    try {
+      const result = await getIdTokenResult(user, true);
+      if (result.claims?.admin !== true) throw new Error("هذا الحساب ليس حساب مدير معتمدًا.");
+      permittedAdmin = user.uid;
+      $("loginPanel").hidden = true;
+      $("managerPanel").hidden = false;
+      await reloadAccounts();
+    } catch (error) {
+      permittedAdmin = null;
+      notice("loginStatus", "ليس لديك صلاحية إدارة الحسابات. استخدمي حساب المدير المعتمد.", "error");
+      await signOut(auth);
+    }
+  }
+  async function reloadAccounts() {
+    if (!permittedAdmin || auth.currentUser?.uid !== permittedAdmin) return;
+    $("reloadAccounts").disabled = true;
+    notice("accountsStatus", "جاري تحميل الحسابات وملفات المرضى…");
+    try {
+      const result = await listAccounts();
+      accountRows = Array.isArray(result.data?.accounts) ? result.data.accounts : [];
+      patientRows = Array.isArray(result.data?.patients) ? result.data.patients : [];
+      renderAccounts();
+      notice("accountsStatus", "تم تحميل " + accountRows.length + " حساب و" + patientRows.length + " ملف مريض.", "success");
+    } catch (error) {
+      notice("accountsStatus", "تعذر تحميل القائمة؛ راجعي صلاحيات المدير واتصال الخادم.", "error");
+    } finally {
+      $("reloadAccounts").disabled = false;
+    }
+  }
+  function renderAccounts() {
+    const container = $("accountsList");
+    container.replaceChildren();
+    if (!accountRows.length) {
+      container.appendChild(element("p","muted","لا توجد حسابات مسجلة في Firebase Authentication بعد."));
+      return;
+    }
+    for (const account of accountRows) {
+      const card = element("article","account");
+      const top = element("div","rowtop");
+      const info = element("div");
+      info.appendChild(element("strong","",account.email || "حساب بدون بريد"));
+      info.appendChild(element("div","muted","UID: " + account.uid));
+      info.appendChild(element("div","muted",account.emailVerified ? "البريد موثّق" : "البريد غير موثّق"));
+      top.append(info,element("span","tag",account.isAdmin ? "حساب مدير محمي" : "حساب مستخدم"));
+      card.appendChild(top);
+
+      const fields = element("div","fields");
+      const roleWrap = element("div");
+      roleWrap.appendChild(element("label","", "الدور"));
+      const role = document.createElement("select");
+      role.appendChild(roleOption("", "اختاري الدور", account.role === "unassigned" ? "" : account.role));
+      for (const value of ["reception","doctor","session_doctor","nursing","intern","patient"]) {
+        role.appendChild(roleOption(value,roleLabels[value],account.role));
+      }
+      roleWrap.appendChild(role);
+      const activeWrap = element("div");
+      activeWrap.appendChild(element("label","","تفعيل الوصول"));
+      const activeLabel = element("label","checkbox");
+      const active = document.createElement("input");
+      active.type="checkbox"; active.checked=account.active===true;
+      activeLabel.append(active,element("span","",account.active ? "مفعّل" : "موقوف"));
+      active.addEventListener("change",()=>{activeLabel.lastChild.textContent=active.checked?"مفعّل":"موقوف";});
+      activeWrap.appendChild(activeLabel);
+      const patientWrap = element("div");
+      patientWrap.appendChild(element("label","","ملف المريض المرتبط"));
+      const patientSelect = document.createElement("select");
+      addOption(patientSelect,"","اختاري ملف المريض",!account.patientId);
+      for(const patient of patientRows) {
+        const label = patient.name + " — " + patient.id;
+        addOption(patientSelect,patient.id,label,patient.id===account.patientId);
+      }
+      patientWrap.appendChild(patientSelect);
+      fields.append(roleWrap,activeWrap,patientWrap);
+      card.appendChild(fields);
+
+      const feedback=element("div","notice","");
+      const actions=element("div","actions");
+      const save=element("button","","حفظ الصلاحيات");
+      save.type="button";
+      const isFixed=account.isAdmin===true;
+      role.disabled=isFixed; active.disabled=isFixed; patientSelect.disabled=isFixed;
+      if(isFixed){save.disabled=true;feedback.textContent="حساب المدير لا يمكن تعديله من هذه الصفحة.";}
+      patientWrap.hidden=role.value!=="patient";
+      role.addEventListener("change",()=>{patientWrap.hidden=role.value!=="patient";});
+      save.addEventListener("click",async()=>{
+        if(!permittedAdmin||auth.currentUser?.uid!==permittedAdmin)return;
+        if(!role.value){feedback.textContent="اختاري دورًا قبل الحفظ.";feedback.className="notice error";return;}
+        if(role.value==="patient"&&active.checked&&!patientSelect.value){feedback.textContent="اختاري ملف المريض قبل تفعيل الحساب.";feedback.className="notice error";return;}
+        save.disabled=true;feedback.textContent="جاري حفظ الصلاحيات…";feedback.className="notice";
+        try{
+          await setAccountAccess({
+            uid:account.uid, role:role.value, active:active.checked,
+            patientId:role.value==="patient"?patientSelect.value:null
+          });
+          feedback.textContent="تم حفظ الدور والحالة. صلاحيات القراءة الفعلية يحكمها الخادم.";feedback.className="notice success";
+          await reloadAccounts();
+        }catch(error){
+          feedback.textContent=error?.message||"تعذر حفظ الصلاحيات. تأكدي من توثيق البريد ووجود ملف المريض.";feedback.className="notice error";
+        }finally{save.disabled=false;}
+      });
+      actions.appendChild(save);
+      if(account.isAdmin && account.uid !== permittedAdmin) {
+        const revoke = element("button","danger","إلغاء صلاحية المدير");
+        revoke.type = "button";
+        revoke.addEventListener("click",async()=>{
+          if(!permittedAdmin || auth.currentUser?.uid !== permittedAdmin) return;
+          if(!window.confirm("سيُمنع هذا الحساب من الوصول إلى Firestore فورًا وتُزال صلاحية المدير. تأكدي أن المدير الجديد سجّل الدخول بنجاح. هل تريدين المتابعة؟")) return;
+          revoke.disabled = true;
+          feedback.textContent = "جاري إيقاف صلاحية المدير…";
+          feedback.className = "notice";
+          try {
+            await revokeManagerRole({uid: account.uid});
+            feedback.textContent = "أُلغيت صلاحية المدير لهذا الحساب.";
+            feedback.className = "notice success";
+            await reloadAccounts();
+          } catch(error) {
+            feedback.textContent = error?.message || "تعذر إلغاء الصلاحية. تحققي من وجود مدير آخر فعّال.";
+            feedback.className = "notice error";
+          } finally { revoke.disabled = false; }
+        });
+        actions.appendChild(revoke);
+      } else if(!account.isAdmin && account.role === "unassigned" && account.emailVerified && !account.disabled) {
+        const promote = element("button","","اعتماد كمدير");
+        promote.type = "button";
+        promote.addEventListener("click",async()=>{
+          if(!permittedAdmin || auth.currentUser?.uid !== permittedAdmin) return;
+          if(!window.confirm("سيحصل هذا الحساب على صلاحيات إدارة ملفات العيادة والحسابات. هل تأكدتِ من أن البريد يخص مدير العيادة؟")) return;
+          promote.disabled = true;
+          feedback.textContent = "جاري اعتماد المدير الجديد…";
+          feedback.className = "notice";
+          try {
+            await grantManagerRole({uid: account.uid});
+            feedback.textContent = "تم اعتماد الحساب كمدير. افتحي له جلسة دخول جديدة، ثم أعيدي تحميل قائمة الحسابات قبل نقل الصلاحية القديمة.";
+            feedback.className = "notice success";
+            await reloadAccounts();
+          } catch(error) {
+            feedback.textContent = error?.message || "تعذر اعتماد المدير. تأكدي أن البريد موثّق وأن الحساب غير مربوط بدور آخر.";
+            feedback.className = "notice error";
+          } finally { promote.disabled = false; }
+        });
+        actions.appendChild(promote);
+      }
+      if(account.disabled) actions.appendChild(element("span","tag","حساب Firebase معطّل"));
+      card.append(actions,feedback);
+      container.appendChild(card);
+    }
+  }
+
+  $("loginForm").addEventListener("submit",async event=>{
+    event.preventDefault();
+    $("loginButton").disabled=true;
+    notice("loginStatus","جاري التحقق من حساب المدير…");
+    try{await signInWithEmailAndPassword(auth,$("email").value.trim(),$("password").value);}
+    catch(error){notice("loginStatus","تعذر تسجيل الدخول. تأكدي من بيانات الحساب.", "error");}
+    finally{$("loginButton").disabled=false;}
+  });
+  $("managerCandidateForm").addEventListener("submit",async event=>{
+    event.preventDefault();
+    if(!permittedAdmin || auth.currentUser?.uid !== permittedAdmin) return;
+    $("createManagerCandidateButton").disabled = true;
+    $("managerLinksPanel").hidden = true;
+    notice("managerCandidateStatus","جاري إنشاء حساب المدير المرشح دون منحه صلاحيات بعد…");
+    try {
+      const result = await createManagerCandidate({email:$("managerCandidateEmail").value.trim()});
+      $("managerVerificationLink").value = result.data.emailVerificationLink;
+      $("managerPasswordResetLink").value = result.data.passwordResetLink;
+      $("managerCandidateEmail").value = "";
+      $("managerLinksPanel").hidden = false;
+      notice("managerCandidateStatus","تم إنشاء الحساب المرشح. ابعتي رابط التأكيد ورابط تعيين كلمة المرور للمدير الجديد بشكل خاص؛ وبعد التأكيد حدّثي القائمة واعتمديه صراحة.", "success");
+      await reloadAccounts();
+    } catch(error) {
+      notice("managerCandidateStatus",error?.message || "تعذر إنشاء الحساب المرشح.", "error");
+    } finally { $("createManagerCandidateButton").disabled = false; }
+  });
+  async function copyManagerLink(id) {
+    const text = $(id).value;
+    try {
+      await navigator.clipboard.writeText(text);
+      notice("managerCandidateStatus","تم نسخ الرابط. ابعتيه فقط للمدير المقصود.", "success");
+    } catch {
+      $(id).focus(); $(id).select();
+      notice("managerCandidateStatus","حددي الرابط وانسخيه يدويًا، ثم ابعتيه في محادثة خاصة.", "error");
+    }
+  }
+  $("copyManagerVerificationLink").addEventListener("click",()=>void copyManagerLink("managerVerificationLink"));
+  $("copyManagerPasswordLink").addEventListener("click",()=>void copyManagerLink("managerPasswordResetLink"));
+  $("hideManagerLinks").addEventListener("click",()=>{
+    $("managerVerificationLink").value = "";
+    $("managerPasswordResetLink").value = "";
+    $("managerLinksPanel").hidden = true;
+  });
+
+  $("createForm").addEventListener("submit",async event=>{
+    event.preventDefault();
+    $("createButton").disabled=true;
+    $("resetLinkPanel").hidden=true;
+    notice("createStatus","جاري إنشاء حساب الفريق…");
+    try{
+      const result=await createTeamAccount({email:$("newEmail").value.trim(),role:$("newRole").value});
+      $("resetLink").value=result.data.passwordResetLink;
+      $("resetLinkPanel").hidden=false;
+      $("newEmail").value="";
+      notice("createStatus", result.data.role === "session_doctor" && result.data.active !== true
+        ? "أُنشئ الحساب بحالة موقوفة للحماية. شغّلي فحص سجلات الجلسات أولًا ثم فعّلي الحساب من القائمة إذا اجتاز الفحص. ابعتي رابط كلمة المرور عبر قناة خاصة."
+        : "أُنشئ الحساب. ابعتي رابط كلمة المرور للشخص المقصود عبر قناة خاصة. لا تفتحي الرابط من حساب المدير.", "success");
+      await reloadAccounts();
+    }catch(error){notice("createStatus",error?.message||"تعذر إنشاء الحساب.", "error");}
+    finally{$("createButton").disabled=false;}
+  });
+  $("copyResetLink").addEventListener("click",async()=>{
+    const text=$("resetLink").value;
+    try{await navigator.clipboard.writeText(text);notice("createStatus","تم نسخ رابط كلمة المرور. احتفظي به مؤقتًا وابعتيه للشخص الصحيح.", "success");}
+    catch{ $("resetLink").focus();$("resetLink").select();notice("createStatus","حددي الرابط وانسخيه يدويًا. لا ترسليه في مجموعة عامة.", "error");}
+  });
+  $("hideResetLink").addEventListener("click",()=>{$("resetLink").value="";$("resetLinkPanel").hidden=true;});
+
+  $("auditSessionsBtn").addEventListener("click",async()=>{
+    if(!permittedAdmin || auth.currentUser?.uid!==permittedAdmin)return;
+    $("auditSessionsBtn").disabled=true;
+    notice("sessionAuditStatus","جاري فحص سجل الجلسات والتحقق من تعيين كل جلسة لحساب طبيب جلسات…");
+    try{
+      const result=await auditAndApproveSessionDoctors();
+      const data=result.data||{};
+      if(data.approved===true){
+        notice("sessionAuditStatus","اجتاز السجل الفحص. عدد الجلسات: "+data.sessionsCount+"، وسجلات غير مطابقة: 0. أصبح بإمكانك تفعيل حسابات دكاترة الجلسات.", "success");
+      }else{
+        notice("sessionAuditStatus","لم يجتز السجل الفحص. عدد الجلسات: "+(data.sessionsCount??"غير معروف")+"، سجلات غير مطابقة: "+(data.invalidCount??"غير معروف")+". لن يتم فتح وصول دكاترة الجلسات حتى إصلاح السجلات وإعادة الفحص.", "error");
+      }
+      await reloadAccounts();
+    }catch(error){
+      notice("sessionAuditStatus",error?.message||"تعذر إكمال الفحص. لم يتم فتح وصول دكاترة الجلسات.", "error");
+    }finally{$("auditSessionsBtn").disabled=false;}
+  });
+  $("reloadAccounts").addEventListener("click",()=>void reloadAccounts());
+  $("logoutButton").addEventListener("click",async()=>{permittedAdmin=null;await signOut(auth);});
+  onAuthStateChanged(auth,user=>void checkAdmin(user));
+</script>
+</body>
+</html>

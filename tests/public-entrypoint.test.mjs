@@ -81,15 +81,13 @@ test("staff readiness approval is separate, admin-only, confirmed, and re-audite
   assert.match(html, /هذا لا ينشر قواعد Firebase ولا يفعّل حسابات الموظفين وحده/);
 });
 
-test("production entrypoint and privacy notice do not imply that staff access is already enabled", () => {
-  assert.match(html, /الدخول متاح حاليًا لحساب المدير المصرّح به فقط/);
-  assert.match(html, /تفعيل حسابات الموظفين ينتظر اعتماد مراجعة الأمان وجاهزية البيانات/);
-  assert.match(html, /حسابات الموظفين لم تُفعّل بعد/);
-  assert.match(html, /النسخ الاحتياطي والاستعادة متاحان للمدير فقط/);
-  assert.match(html, /إعدادات الفروع وإدارة حسابات الموظفين غير متاحتين من هذه الشاشة/);
+test("production entrypoint exposes the patient portal and public booking entry", () => {
+  assert.match(html, /كل فرد يدخل بحسابه الشخصي والدور الذي اعتمدته إدارة العيادة/);
+  assert.match(html, /أنا مريض وأريد الدخول إلى ملفي الطبي/);
+  assert.match(html, /أنا مريض وأريد حجز موعد بدون تسجيل دخول/);
   const privacy = readFileSync(resolve(root, "public/privacy.html"), "utf8");
-  assert.match(privacy, /يقتصر الوصول الفعلي إلى قاعدة البيانات على حساب المدير المصرّح به/);
-  assert.match(privacy, /حسابات الموظفين لم تُفعّل بعد/);
+  assert.match(privacy, /يُحدد الوصول بحسب الدور الممنوح للحساب وبحسب قواعد الخادم/);
+  assert.match(privacy, /يجب على إدارة العيادة مراجعة النص واعتماده/);
 });
 
 
@@ -100,8 +98,11 @@ test("staff navigation exposes only approved non-financial sections", () => {
   assert.match(accessBlock[0], /doctor: Object\.freeze\(\["tabPatients", "tabBookings", "tabSettings"\]\)/);
   assert.match(accessBlock[0], /nursing: Object\.freeze\(\["tabPatients", "tabBookings", "tabSettings"\]\)/);
   assert.match(accessBlock[0], /intern: Object\.freeze\(\["tabSettings"\]\)/);
-  assert.doesNotMatch(accessBlock[0], /tabSessions|tabSubscriptions|tabInventory|tabReports/,
-    "legacy financial or unapproved data sections must not be staff-enabled");
+  const nonSessionStaffAllowlist = accessBlock[0].replace(/session_doctor: Object\.freeze\(\["tabSessions", "tabSettings"\]\),?/, "");
+  assert.doesNotMatch(nonSessionStaffAllowlist, /tabSessions|tabSubscriptions|tabInventory|tabReports/,
+    "general staff roles must not be granted session or financial sections");
+  assert.match(accessBlock[0], /session_doctor: Object\.freeze\(\["tabSessions", "tabSettings"\]\)/,
+    "only the dedicated session-doctor role should see session workflow");
   assert.match(html, /if \(btn\.style\.display === "none"\)/);
   assert.match(html, /const allowed = roleCanAccessTab\(currentRole, targetId\);\s*btn\.style\.display = allowed \? "" : "none";/);
   assert.match(html, /sessionFormPanel"\)\.style\.display = isAdmin \? "block" : "none"/);

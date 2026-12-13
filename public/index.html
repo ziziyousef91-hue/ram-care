@@ -209,6 +209,8 @@
     #ramLoginGate label { display:block; margin: 14px 0 6px; }
     #ramLoginGate input { width:100%; box-sizing:border-box; padding:12px; border-radius:10px; border:1px solid #697386; background:var(--input-bg, #11151d); color:inherit; font:inherit; }
     #ramLoginGate button { width:100%; margin-top:16px; padding:12px; border-radius:10px; font:inherit; cursor:pointer; }
+    #ramLoginGate .public-booking-link { display:block; width:100%; margin-top:12px; padding:11px 12px; border:1px solid var(--primary); border-radius:10px; text-align:center; color:#5eead4; text-decoration:none; font-weight:700; }
+    #ramLoginGate .public-booking-link:focus-visible { outline:2px solid #5eead4; outline-offset:3px; }
     #ramLoginMessage { margin-top:12px; line-height:1.6; overflow-wrap:anywhere; }
     #roleSelect { display:none !important; }
     #ramLogoutBtn[hidden] { display:none !important; }
@@ -220,7 +222,7 @@
   <section id="ramLoginGate" role="dialog" aria-modal="true" aria-labelledby="ramLoginTitle">
     <div class="login-card">
       <h2 id="ramLoginTitle">تسجيل الدخول إلى RAM CLINICS</h2>
-      <p>الدخول متاح حاليًا لحساب المدير المصرّح به فقط. تفعيل حسابات الموظفين ينتظر اعتماد مراجعة الأمان وجاهزية البيانات.</p>
+      <p>كل فرد يدخل بحسابه الشخصي والدور الذي اعتمدته إدارة العيادة. المرضى يستخدمون بوابة المريض، والحجز الأولي متاح من دون تسجيل دخول.</p>
       <form id="ramLoginForm" autocomplete="on">
         <label for="ramLoginEmail">البريد الإلكتروني</label>
         <input id="ramLoginEmail" type="email" autocomplete="username" required />
@@ -228,6 +230,8 @@
         <input id="ramLoginPassword" type="password" autocomplete="current-password" required />
         <button id="ramLoginSubmit" type="submit">تسجيل الدخول</button>
       </form>
+      <a class="public-booking-link" href="./patient.html">أنا مريض وأريد الدخول إلى ملفي الطبي</a>
+      <a class="public-booking-link" href="./booking.html">أنا مريض وأريد حجز موعد بدون تسجيل دخول</a>
       <p id="ramLoginMessage" role="status" aria-live="polite">يلزم الاتصال بالإنترنت لأول تسجيل دخول.</p>
     </div>
   </section>
@@ -267,6 +271,7 @@
           <option value="reception">الريسبشن (حجز ومتابعة وملاحظات)</option>
           <option value="nursing">التمريض (صرف العلاج والجلسات)</option>
           <option value="intern">طبيب امتياز (استعراض فقط)</option>
+          <option value="session_doctor">طبيب الجلسات (الجلسات المعيّنة فقط)</option>
           <option value="patient">بوابة المريض (حجز وكارت المتابعة)</option>
         </select>
         <button id="themeBtn" class="secondary" type="button">الوضع النهاري</button>
@@ -543,6 +548,11 @@
               <input id="sesDoctor" type="text" value="د. رامز يسري" required />
             </div>
             <div class="field">
+              <label>UID حساب دكتور الجلسات *</label>
+              <input id="sesDoctorUid" type="text" maxlength="128" required placeholder="انسخي UID من إدارة الحسابات" />
+              <small class="meta">يجب اختيار حساب له دور «طبيب الجلسات». لا تفعّلي الحساب قبل اجتياز تدقيق السجلات.</small>
+            </div>
+            <div class="field">
               <label>نسبة الدكتور (%)</label>
               <input id="sesDocPercent" type="number" min="0" max="100" value="50" />
             </div>
@@ -746,7 +756,12 @@
       </div>
       <div class="notice" role="status" style="margin-top:16px">
         <strong>تنبيه أمان:</strong>
-        صلاحيات الإنتاج حاليًا لحساب المدير المصرّح به فقط؛ حسابات الموظفين لم تُفعّل بعد. النسخ الاحتياطي والاستعادة متاحان للمدير فقط، واحفظي النسخ المشفّرة في مكان آمن. إعدادات الفروع وإدارة حسابات الموظفين غير متاحتين من هذه الشاشة.
+        صلاحيات قاعدة البيانات تُفرض من الخادم. لا تشاركي حساب المدير مع الموظفين، واستخدمي حسابًا مستقلًا لكل دور.
+      </div>
+      <div id="accountAccessAdminPanel" class="notice" style="display:none; margin-top:12px;">
+        <strong>إدارة حسابات RAM CLINICS</strong>
+        <p>إنشاء حسابات الاستقبال والأطباء وربط حساب المريض بملفه بعد توثيق البريد.</p>
+        <a class="linkbtn" href="./account-access.html" style="display:inline-block; padding:9px 14px; background:var(--primary); color:white; border-radius:10px; text-decoration:none;">فتح إدارة الحسابات</a>
       </div>
     </section>
     <section class="panel" id="staffDataAuditPanel" style="margin-top:16px; display:none;">
@@ -913,7 +928,7 @@
     import { encryptBackup, decryptBackup, isEncryptedBackup } from "./backup-crypto.js";
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import {
-      getFirestore, collection, doc, getDoc, getDocFromServer, getDocsFromServer, setDoc, deleteDoc, onSnapshot, writeBatch, waitForPendingWrites
+      getFirestore, collection, doc, getDoc, getDocFromServer, getDocsFromServer, setDoc, deleteDoc, onSnapshot, writeBatch, waitForPendingWrites, query, where
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
     import {
       getAuth, getIdTokenResult, onAuthStateChanged, signInWithEmailAndPassword, signOut,
@@ -1104,6 +1119,7 @@
     let firestoreUnsubscribers = [];
     let staffProfileUnsubscribe = null;
     let staffReadinessUnsubscribe = null;
+    let sessionReadinessUnsubscribe = null;
     let pendingAuthNotice = "";
     let listenersStarted = false;
     const syncStatusEl = document.getElementById("syncStatus");
@@ -1218,6 +1234,7 @@
       activeUserUid = uid;
       queueRestoreBlocked = false;
       state = { patients: [], bookings: [], sessions: [], subs: [], inventory: [] };
+      if (role === "session_doctor") state.sessions = readUserCacheArray("sessions", uid);
       staffData = {
         contacts: ["reception", "doctor", "nursing"].includes(role) ? readUserCacheArray("contacts", uid) : [],
         medical: role === "doctor" ? readUserCacheArray("medical", uid) : [],
@@ -1229,7 +1246,8 @@
         ...(["reception", "doctor", "nursing"].includes(role) ? ["contacts"] : []),
         ...(role === "doctor" ? ["medical"] : []),
         ...(["doctor", "nursing"].includes(role) ? ["treatment"] : []),
-        ...(["reception", "doctor", "nursing"].includes(role) ? ["bookings"] : [])
+        ...(["reception", "doctor", "nursing"].includes(role) ? ["bookings"] : []),
+        ...(role === "session_doctor" ? ["sessions"] : [])
       ]);
       for (const type of ["contacts", "medical", "treatment", "bookings", "patients", "sessions", "subs", "inventory"]) {
         if (readable.has(type)) continue;
@@ -1261,7 +1279,8 @@
       }
       if (!queueRestoreBlocked) {
         for (const op of pendingOperations) {
-          const target = op.type === "bookings" ? state.bookings : staffData[op.type];
+          const target = op.type === "bookings" ? state.bookings
+            : op.type === "sessions" ? state.sessions : staffData[op.type];
           if (!Array.isArray(target)) {
             queueRestoreBlocked = true;
             setStatus("قائمة الأوفلاين تشير إلى مجموعة غير مسموحة؛ تم إيقاف المزامنة.");
@@ -1270,10 +1289,12 @@
           if (op.op === "delete") {
             const next = target.filter(item => item && item.id !== op.id);
             if (op.type === "bookings") state.bookings = next;
+            else if (op.type === "sessions") state.sessions = next;
             else staffData[op.type] = next;
           } else if (op.op === "upsert" && op.item) {
             const next = upsertById(target, op.item);
             if (op.type === "bookings") state.bookings = next;
+            else if (op.type === "sessions") state.sessions = next;
             else staffData[op.type] = next;
           }
         }
@@ -1304,6 +1325,7 @@
           || (type === "bookings" && (op === "upsert" || op === "delete"));
       }
       if (role === "doctor") return (type === "medical" || type === "treatment") && op === "upsert";
+      if (role === "session_doctor") return type === "sessions" && op === "upsert";
       return false;
     }
 
@@ -1312,7 +1334,7 @@
       const keys = Object.keys(profile).sort();
       return keys.length === 2 && keys[0] === "active" && keys[1] === "role"
         && typeof profile.active === "boolean"
-        && ["reception", "doctor", "nursing", "intern"].includes(profile.role);
+        && ["reception", "doctor", "nursing", "intern", "session_doctor"].includes(profile.role);
     }
 
     function validStaffReadiness(data) {
@@ -1425,7 +1447,8 @@
       reception: Object.freeze(["tabPatients", "tabBookings", "tabSettings"]),
       doctor: Object.freeze(["tabPatients", "tabBookings", "tabSettings"]),
       nursing: Object.freeze(["tabPatients", "tabBookings", "tabSettings"]),
-      intern: Object.freeze(["tabSettings"])
+      intern: Object.freeze(["tabSettings"]),
+      session_doctor: Object.freeze(["tabSessions", "tabSettings"])
     });
 
     function roleCanAccessTab(role, targetId) {
@@ -1435,6 +1458,10 @@
     function applyPermissions() {
       if (!isUserAuthenticated) currentRole = roleSelect.value || "admin";
       const isAdmin = currentRole === "admin";
+      const accountAccessAdminPanel = document.getElementById("accountAccessAdminPanel");
+      if (accountAccessAdminPanel) {
+        accountAccessAdminPanel.style.display = isAdmin && isAdminAuthenticated ? "block" : "none";
+      }
       const tabButtons = Array.from(document.querySelectorAll(".drawer-item[data-tab]"));
       for (const btn of tabButtons) {
         const targetId = btn.getAttribute("data-tab");
@@ -1646,6 +1673,18 @@
           storeUserCacheArray("medical", staffData.medical);
           storeUserCacheArray("treatment", staffData.treatment);
           mergeStaffPatients();
+        } else if (type === "sessions" && currentRole === "session_doctor") {
+          const existing = state.sessions.find(session => session.id === item.id);
+          if (!existing || existing.doctorUid !== activeUserUid
+              || item.doctorUid !== activeUserUid
+              || !["تمت", "لم تتم بعد"].includes(item.status)) {
+            setStatus("يمكنك تحديث حالة جلسة معيّنة لحسابك فقط؛ لا يمكن تعديل السعر أو بياناتها الأخرى.");
+            throw new Error("Session doctor may update status only on an assigned session.");
+          }
+          const updated = { ...existing, status: item.status, updatedAt: item.updatedAt || new Date().toISOString() };
+          enqueueOperation("upsert", "sessions", updated.id, updated);
+          state.sessions = upsertById(state.sessions, updated);
+          storeUserCacheArray("sessions", state.sessions);
         } else if (type === "bookings" && currentRole === "reception") {
           enqueueOperation("upsert", "bookings", item.id, item);
           state.bookings = upsertById(state.bookings, item);
@@ -1741,12 +1780,20 @@
       staffReadinessUnsubscribe = null;
     }
 
+    function stopSessionReadinessListener() {
+      if (sessionReadinessUnsubscribe) {
+        try { sessionReadinessUnsubscribe(); } catch (e) {}
+      }
+      sessionReadinessUnsubscribe = null;
+    }
+
     function stopStaffProfileListener() {
       if (staffProfileUnsubscribe) {
         try { staffProfileUnsubscribe(); } catch (e) {}
       }
       staffProfileUnsubscribe = null;
       stopStaffReadinessListener();
+      stopSessionReadinessListener();
     }
 
     async function revokeStaffSession(uid, reason) {
@@ -1821,13 +1868,43 @@
       );
     }
 
+    function startSessionReadinessListener(uid, role, generation) {
+      stopSessionReadinessListener();
+      if (role !== "session_doctor") return;
+      sessionReadinessUnsubscribe = onSnapshot(
+        doc(db, "ram_care_security_config", "sessionDoctorAccessV1"),
+        snapshot => {
+          if (generation !== authStateGeneration || !auth.currentUser
+              || auth.currentUser.uid !== uid || activeUserUid !== uid
+              || currentRole !== role || isAdminAuthenticated) return;
+          const marker = snapshot.exists() ? snapshot.data() : null;
+          if (!marker || marker.sessionsReady !== true || marker.invalidCount !== 0
+              || !Number.isInteger(marker.sessionsCount) || marker.sessionsCount < 0) {
+            void revokeStaffSession(uid,
+              "تم إيقاف وصول دكتور الجلسات لأن تدقيق سجلات الجلسات غير مكتمل أو لم يجتز الفحص. راجعي المدير.");
+          }
+        },
+        error => {
+          if (generation !== authStateGeneration || !auth.currentUser
+              || auth.currentUser.uid !== uid || activeUserUid !== uid
+              || currentRole !== role || isAdminAuthenticated) return;
+          if (error?.code === "permission-denied" || error?.code === "firestore/permission-denied") {
+            void revokeStaffSession(uid, "تعذر تأكيد اعتماد سجلات الجلسات؛ تم تسجيل الخروج لحماية البيانات.");
+          } else {
+            setStatus("تعذر التحقق من جاهزية سجلات الجلسات مؤقتًا؛ لا تجري تغييرات حتى عودة الاتصال.");
+          }
+        }
+      );
+    }
+
     function stopFirestoreListeners() {
       firestoreUnsubscribers.forEach(unsub => { try { unsub(); } catch (e) {} });
       firestoreUnsubscribers = [];
       listenersStarted = false;
     }
     function reconcileStaffSnapshot(type, cloudItems, isFromCache) {
-      const localItems = type === "bookings" ? state.bookings : staffData[type];
+      const localItems = type === "bookings" ? state.bookings
+        : type === "sessions" ? state.sessions : staffData[type];
       const cloudById = new Map(cloudItems.map(item => [item.id, item]));
       if (isFromCache) {
         for (const localItem of localItems || []) {
@@ -1846,6 +1923,7 @@
       }
       const records = Array.from(cloudById.values()).sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
       if (type === "bookings") state.bookings = records;
+      else if (type === "sessions") state.sessions = records;
       else staffData[type] = records;
       storeUserCacheArray(type, records);
       mergeStaffPatients();
@@ -1916,6 +1994,23 @@
         }, e => {
           console.error("Staff Firestore listener failed:", type, e);
           setStatus(errorMessage(e) + " — قد تحتاج السجلات القديمة لمراجعة قبل إظهارها للموظفين.");
+        });
+        firestoreUnsubscribers.push(unsub);
+      }
+
+      if (roleAtStart === "session_doctor") {
+        const ownSessions = query(cols.sessions, where("doctorUid", "==", uidAtStart));
+        const unsub = onSnapshot(ownSessions, { includeMetadataChanges: true }, snap => {
+          if (!isUserAuthenticated || isAdminAuthenticated || activeUserUid !== uidAtStart || currentRole !== roleAtStart) return;
+          reconcileSnapshot("sessions", snap.docs.map(d => ({ ...d.data(), id: d.id })), snap.metadata.fromCache);
+          if (snap.metadata.fromCache) setStatus("بيانات الجلسات من الكاش — جاري التحقق من صلاحيات الخادم");
+          else {
+            void flushPendingOperations();
+            if (!pendingOperations.length && !queueRestoreBlocked) setStatus("تم تحميل الجلسات المعيّنة لحسابك فقط");
+          }
+        }, e => {
+          console.error("Session-doctor query failed:", e);
+          setStatus(errorMessage(e) + " — لا تظهر إلا الجلسات المرتبطة بحسابك.");
         });
         firestoreUnsubscribers.push(unsub);
       }
@@ -2071,6 +2166,11 @@
         const profileSnapshot = await getDoc(doc(db, "ram_care_users", user.uid));
         if (generation !== authStateGeneration) return;
         const profile = profileSnapshot.exists() ? profileSnapshot.data() : null;
+        if (profile?.role === "patient") {
+          // Patient accounts must never enter the staff dashboard, even briefly.
+          location.replace("./patient.html");
+          return;
+        }
         if (!validStaffProfile(profile) || profile.active !== true) throw new Error("الحساب غير مفعّل أو ملف الصلاحيات غير صالح.");
 
         currentRole = profile.role;
@@ -2088,6 +2188,7 @@
           : "تم التحقق من الدور — جاري تحميل البيانات المسموح بها");
         startStaffProfileListener(user.uid, currentRole, generation);
         startStaffReadinessListener(user.uid, currentRole, generation);
+        startSessionReadinessListener(user.uid, currentRole, generation);
         startFirestoreListeners();
         void flushPendingOperations();
       } catch (error) {
@@ -2615,6 +2716,7 @@
         type: document.getElementById("sesType").value.trim(),
         price,
         doctor: document.getElementById("sesDoctor").value.trim(),
+        doctorUid: document.getElementById("sesDoctorUid").value.trim(),
         docPercent: percent,
         docShare: Math.round((price * percent) / 100),
         date: document.getElementById("sesDate").value || new Date().toISOString().slice(0, 10),

@@ -72,14 +72,18 @@ const RECORD_SCHEMAS = {
     }
   },
   sessions: {
-    keys: ["id", "patientName", "type", "price", "doctor", "docPercent", "docShare", "date", "status", "updatedAt"],
-    required: ["patientName", "type", "price", "doctor", "docPercent", "docShare", "date", "status", "updatedAt"],
-    nonEmpty: ["patientName", "type", "date", "status"],
-    strings: { patientName: 150, type: 120, doctor: 150, date: 30, status: 80 },
+    keys: ["id", "patientName", "type", "price", "doctor", "doctorUid", "docPercent", "docShare", "date", "status", "updatedAt"],
+    required: ["patientName", "type", "price", "doctor", "doctorUid", "docPercent", "docShare", "date", "status", "updatedAt"],
+    nonEmpty: ["patientName", "type", "doctorUid", "date", "status"],
+    strings: { patientName: 150, type: 120, doctor: 150, doctorUid: 128, date: 30, status: 80 },
     numbers: {
       price: { min: 0 }, docPercent: { min: 0, max: 100 }, docShare: { min: 0 }
     },
-    special: { date: validDateOnly, updatedAt: validTimestamp }
+    special: {
+      date: validDateOnly,
+      doctorUid: value => nonEmptyString(value, 128) && !value.includes("/"),
+      updatedAt: validTimestamp
+    }
   },
   subs: {
     keys: ["id", "patientName", "type", "count", "total", "paid", "remaining", "staff",

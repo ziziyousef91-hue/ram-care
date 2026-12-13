@@ -23,7 +23,7 @@ const COLLECTIONS = [
   "ram_care_patients",
 ];
 
-function fakeDb({ records = {}, failRead = null, failMarkerWrite = false } = {}) {
+function fakeDb({ records = {}, failRead = null, failMarkerWrite = false, adminAccess = {} } = {}) {
   const writes = [];
   const db = {
     collection(name) {
@@ -44,8 +44,15 @@ function fakeDb({ records = {}, failRead = null, failMarkerWrite = false } = {})
     },
     doc(path) {
       return {
+        async get() {
+          const uid = path.startsWith("ram_care_admin_access/")
+            ? path.slice("ram_care_admin_access/".length) : null;
+          const data = uid === null ? undefined : adminAccess[uid];
+          return { exists: data !== undefined, data: () => data };
+        },
         async set(data) {
           if (failMarkerWrite) throw new Error("synthetic marker write failure");
+          if (path.startsWith("ram_care_admin_access/")) adminAccess[path.slice("ram_care_admin_access/".length)] = data;
           writes.push({ path, data });
         },
       };
@@ -57,6 +64,9 @@ function fakeDb({ records = {}, failRead = null, failMarkerWrite = false } = {})
 function handlerFor(fake, options = {}) {
   return createReadinessHandler({
     db: fake.db,
+    auth: options.auth || {
+      async getUser(uid) { return { uid, disabled: false, customClaims: { admin: true } }; },
+    },
     HttpsError: TestHttpsError,
     auditPatientReadiness,
     ...options,
@@ -78,6 +88,16 @@ test("fails closed without a trusted administrator custom claim", async () => {
       return true;
     });
   }
+  assert.equal(fake.writes.length, 0);
+});
+
+
+test("rejects an old admin claim when the server-owned admin marker is disabled", async () => {
+  const fake = fakeDb({ adminAccess: { [ADMIN_UID]: { active: false } } });
+  await assert.rejects(
+    handlerFor(fake)({ auth: { uid: ADMIN_UID, token: { admin: true } } }),
+    error => error.code === "permission-denied",
+  );
   assert.equal(fake.writes.length, 0);
 });
 
