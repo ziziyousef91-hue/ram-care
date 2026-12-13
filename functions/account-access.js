@@ -23,7 +23,7 @@ function requireAdmin(request, HttpsError) {
 }
 
 
-async function requireCurrentAdmin(request, auth, HttpsError) {
+async function requireCurrentAdmin(request, db, auth, HttpsError) {
   const uid = requireAdmin(request, HttpsError);
   let user;
   try {
@@ -33,6 +33,10 @@ async function requireCurrentAdmin(request, auth, HttpsError) {
   }
   if (user.disabled === true || user.customClaims?.admin !== true) {
     fail(HttpsError, "permission-denied", "Administrator access has been revoked or disabled.");
+  }
+  const marker = await db.doc("ram_care_admin_access/" + uid).get();
+  if (marker.exists && marker.data()?.active !== true) {
+    fail(HttpsError, "permission-denied", "This administrator account has been revoked.");
   }
   return uid;
 }
@@ -100,7 +104,7 @@ export function createEnsurePatientProfileHandler({ db, auth, HttpsError }) {
 
 export function createListAccountUsersHandler({ db, auth, HttpsError }) {
   return async function listAccountUsers(request) {
-    requireAdmin(request, HttpsError);
+    await requireCurrentAdmin(request, db, auth, HttpsError);
 
     let listed;
     try {
@@ -131,7 +135,7 @@ export function createListAccountUsersHandler({ db, auth, HttpsError }) {
         disabled: user.disabled === true,
         isAdmin,
         role: isAdmin ? "admin" : (ASSIGNABLE_ROLES.has(profile.role) ? profile.role : "unassigned"),
-        active: profile.active === true,
+        active: isAdmin ? user.disabled !== true : profile.active === true,
         patientId: typeof profile.patientId === "string" ? profile.patientId : null,
       };
     });
@@ -155,7 +159,7 @@ export function createListAccountUsersHandler({ db, auth, HttpsError }) {
 
 export function createTeamAccountHandler({ db, auth, HttpsError }) {
   return async function createTeamAccount(request) {
-    requireAdmin(request, HttpsError);
+    await requireCurrentAdmin(request, db, auth, HttpsError);
     const email = cleanEmail(request.data?.email);
     const role = request.data?.role;
     if (!EMAIL_RE.test(email) || email.length > 254) {
@@ -196,7 +200,7 @@ export function createTeamAccountHandler({ db, auth, HttpsError }) {
 
 export function createSetAccountAccessHandler({ db, auth, HttpsError }) {
   return async function setAccountAccess(request) {
-    requireAdmin(request, HttpsError);
+    await requireCurrentAdmin(request, db, auth, HttpsError);
     const uid = request.data?.uid;
     const role = request.data?.role;
     const active = request.data?.active;
@@ -299,7 +303,7 @@ export function createManagerCandidateHandler({ auth, HttpsError }) {
 
 export function createGrantManagerRoleHandler({ db, auth, HttpsError }) {
   return async function grantManagerRole(request) {
-    const actorUid = await requireCurrentAdmin(request, auth, HttpsError);
+    const actorUid = await requireCurrentAdmin(request, db, auth, HttpsError);
     const uid = request.data?.uid;
     if (!isValidUid(uid) || uid === actorUid) {
       fail(HttpsError, "invalid-argument", "Choose a different, valid manager candidate account.");
@@ -322,19 +326,21 @@ export function createGrantManagerRoleHandler({ db, auth, HttpsError }) {
       fail(HttpsError, "failed-precondition", "This account already has a staff or patient role. Use a new manager-only account.");
     }
 
+    await db.doc("ram_care_admin_access/" + uid).set({ active: true });
     const claims = { ...(target.customClaims || {}), admin: true };
     try {
       await auth.setCustomUserClaims(uid, claims);
     } catch {
+      await db.doc("ram_care_admin_access/" + uid).set({ active: false });
       fail(HttpsError, "internal", "Could not grant manager access.");
     }
     return { success: true, uid, email: target.email, role: "admin" };
   };
 }
 
-export function createRevokeManagerRoleHandler({ auth, HttpsError }) {
+export function createRevokeManagerRoleHandler({ db, auth, HttpsError }) {
   return async function revokeManagerRole(request) {
-    const actorUid = await requireCurrentAdmin(request, auth, HttpsError);
+    const actorUid = await requireCurrentAdmin(request, db, auth, HttpsError);
     const uid = request.data?.uid;
     if (!isValidUid(uid) || uid === actorUid) {
       fail(HttpsError, "failed-precondition", "You cannot revoke your own manager access from this page.");
@@ -364,12 +370,17 @@ export function createRevokeManagerRoleHandler({ auth, HttpsError }) {
       fail(HttpsError, "failed-precondition", "At least one other enabled manager must remain.");
     }
 
+    // Disable Firestore access before changing claims so an old ID token cannot continue as manager.
+    await db.doc("ram_care_admin_access/" + uid).set({ active: false });
     const claims = { ...(target.customClaims || {}) };
     delete claims.admin;
     try {
       await auth.setCustomUserClaims(uid, claims);
+      if (typeof auth.revokeRefreshTokens === "function") {
+        try { await auth.revokeRefreshTokens(uid); } catch {}
+      }
     } catch {
-      fail(HttpsError, "internal", "Could not revoke this manager's access.");
+      fail(HttpsError, "internal", "Firestore access was blocked, but the authentication claim could not be removed. Retry the revocation.");
     }
     return { success: true, uid, email: target.email || "", role: "unassigned" };
   };
