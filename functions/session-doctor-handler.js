@@ -99,34 +99,32 @@ export function createUpdateMyAssignedSessionStatusHandler({ db, auth, HttpsErro
     }
 
     const ref = db.collection("ram_care_sessions").doc(payload.sessionId);
-    let snapshot;
     try {
-      snapshot = await ref.get();
-    } catch {
-      fail(HttpsError, "unavailable", "The assigned session could not be checked.");
-    }
-    if (!snapshot.exists) fail(HttpsError, "not-found", "The session does not exist.");
-    const current = snapshot.data() || {};
-    if (current.doctorUid !== uid) fail(HttpsError, "permission-denied", "This session is not assigned to your account.");
-    if (!isSessionRecordSchemaValid(snapshot.id, current)) {
-      fail(HttpsError, "failed-precondition", "The session record is invalid; ask the administrator to review it.");
-    }
+      // A transaction makes assignment verification and status update atomic if the manager reassigns the session concurrently.
+      return await db.runTransaction(async transaction => {
+        const snapshot = await transaction.get(ref);
+        if (!snapshot.exists) fail(HttpsError, "not-found", "The session does not exist.");
+        const current = snapshot.data() || {};
+        if (current.doctorUid !== uid) fail(HttpsError, "permission-denied", "This session is not assigned to your account.");
+        if (!isSessionRecordSchemaValid(snapshot.id, current)) {
+          fail(HttpsError, "failed-precondition", "The session record is invalid; ask the administrator to review it.");
+        }
 
-    const updatedAt = new Date().toISOString();
-    try {
-      // Admin SDK bypasses client rules, so the callable enforces assignment and only changes these two fields.
-      await ref.update({ status: payload.status, updatedAt });
-    } catch {
-      fail(HttpsError, "unavailable", "The session status could not be saved.");
+        const updatedAt = new Date().toISOString();
+        transaction.update(ref, { status: payload.status, updatedAt });
+        return {
+          session: {
+            id: snapshot.id,
+            patientName: current.patientName,
+            type: current.type,
+            date: current.date,
+            status: payload.status,
+          },
+        };
+      });
+    } catch (error) {
+      if (error instanceof HttpsError) throw error;
+      fail(HttpsError, "unavailable", "The session status could not be saved. Verify the current assignment and retry.");
     }
-    return {
-      session: {
-        id: snapshot.id,
-        patientName: current.patientName,
-        type: current.type,
-        date: current.date,
-        status: payload.status,
-      },
-    };
   };
 }
