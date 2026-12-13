@@ -2,7 +2,7 @@ function fail(HttpsError, code, message) {
   throw new HttpsError(code, message);
 }
 
-const STAFF_ROLES = new Set(["reception", "doctor", "nursing", "intern"]);
+const STAFF_ROLES = new Set(["reception", "doctor", "nursing", "intern", "session_doctor"]);
 
 function normalizeEmail(value) {
   return typeof value === "string" ? value.trim().toLowerCase() : "";
@@ -26,6 +26,25 @@ export function createStaffAccountLinkHandler({ db, auth, HttpsError }) {
     }
     if (typeof role !== "string" || !STAFF_ROLES.has(role)) {
       return fail(HttpsError, "invalid-argument", "Choose a supported staff role.");
+    }
+
+    // Session-doctor access is fail-closed until a trusted server audit approves
+    // every assigned session record in the collection.
+    if (role === "session_doctor") {
+      let readiness;
+      try {
+        const readinessSnapshot = await db.doc("ram_care_security_config/sessionDoctorAccessV1").get();
+        readiness = readinessSnapshot.exists ? readinessSnapshot.data() || {} : null;
+      } catch {
+        return fail(HttpsError, "unavailable", "Session access readiness could not be checked.");
+      }
+      if (!readiness
+        || readiness.sessionsReady !== true
+        || readiness.invalidCount !== 0
+        || !Number.isInteger(readiness.sessionsCount)
+        || readiness.sessionsCount < 0) {
+        return fail(HttpsError, "failed-precondition", "Run and pass the session-record readiness audit before assigning this role.");
+      }
     }
 
     let user;
