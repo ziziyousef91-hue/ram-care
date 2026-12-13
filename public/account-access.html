@@ -92,7 +92,7 @@
     appId: "1:6c959b9494283536c6b98"
   };
   // Keep one named client instance so this page does not collide with other app modules.
-  const app = initializeApp({ ...firebaseConfig, appId: "1:ram-clinics-account-access:web" }, "ramClinicsAccountAccess");
+  const app = initializeApp(firebaseConfig, "ramClinicsAccountAccess");
   const auth = getAuth(app);
   const functions = getFunctions(app, "us-central1");
   const listAccounts = httpsCallable(functions, "listAccountUsers");
