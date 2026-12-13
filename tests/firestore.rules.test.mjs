@@ -71,6 +71,13 @@ beforeEach(async () => {
       active: true,
       patientId: OTHER_PATIENT_ID,
     });
+    await setDoc(doc(db, "ram_care_security_config", "managerRegistryV1"), {
+      initialized: true,
+      activeUids: [ADMIN_UID],
+    });
+    await setDoc(doc(db, "ram_care_admin_access", ADMIN_UID), {
+      active: true,
+    });
     await setDoc(doc(db, "ram_care_security_config", "staffCollectionsV1"), {
       contactsReady: true,
       bookingsReady: true,
