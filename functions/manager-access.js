@@ -45,6 +45,18 @@ export async function requireCurrentAdmin(request, { db, auth, HttpsError }) {
   if (marker.exists && marker.data()?.active !== true) {
     fail(HttpsError, "permission-denied", "This manager account has been revoked.");
   }
+  try {
+    const registrySnapshot = await db.doc(MANAGER_REGISTRY_PATH).get();
+    if (registrySnapshot.exists) {
+      const activeUids = registryUids(registrySnapshot.data());
+      if (!activeUids.includes(uid)) {
+        fail(HttpsError, "permission-denied", "This account is not active in the trusted manager registry.");
+      }
+    }
+  } catch (error) {
+    if (error?.code === "permission-denied" || error?.code === "failed-precondition") throw error;
+    fail(HttpsError, "unavailable", "The trusted manager registry could not be checked.");
+  }
   return uid;
 }
 
@@ -84,12 +96,22 @@ export function createInitializeManagerRegistryHandler({ db, auth, HttpsError })
         if (snapshot.exists) {
           fail(HttpsError, "already-exists", "The manager registry already exists; initialization is one-time only.");
         }
+        const markerSnapshots = [];
+        for (const uid of verifiedManagers) {
+          markerSnapshots.push({
+            uid,
+            snapshot: await transaction.get(db.doc("ram_care_admin_access/" + uid)),
+          });
+        }
+        if (markerSnapshots.some(item => item.snapshot.exists && item.snapshot.data()?.active !== true)) {
+          fail(HttpsError, "failed-precondition", "A listed account has a closed access marker and cannot be reactivated by registry initialization.");
+        }
         transaction.set(registryRef, {
           initialized: true,
           activeUids: verifiedManagers,
           updatedAt: new Date().toISOString(),
         });
-        for (const uid of verifiedManagers) {
+        for (const { uid } of markerSnapshots) {
           transaction.set(db.doc("ram_care_admin_access/" + uid), { active: true });
         }
       });
