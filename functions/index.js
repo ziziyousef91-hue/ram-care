@@ -18,6 +18,7 @@ const db = getFirestore();
 export const auditAndApproveStaffReadiness = onCall(
   createReadinessHandler({
     db,
+    auth: getAuth(),
     HttpsError,
     auditPatientReadiness,
   })
