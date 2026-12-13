@@ -10,6 +10,7 @@ on:
     branches:
       - main
       - 'ram-care-security-launch-2026-12-09'
+      - 'feature/**'
   workflow_dispatch:
 
 permissions:
