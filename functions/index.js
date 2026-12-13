@@ -22,6 +22,7 @@ const runtimeProjectId = process.env.GCLOUD_PROJECT
 // Set only after the clinic-owned production Firebase project has been verified.
 // Manager mutations remain disabled when this explicit approval is absent or mismatched.
 const approvedManagerProjectId = process.env.RAM_CLINICS_MANAGER_PROJECT_ID || "";
+const approvedBookingProjectId = process.env.RAM_CLINICS_BOOKING_PROJECT_ID || "";
 
 export const auditAndApproveStaffReadiness = onCall(
   createReadinessHandler({
@@ -43,7 +44,12 @@ const publicBookingExtraOrigins = (process.env.RAM_CLINICS_PUBLIC_BOOKING_EXTRA_
 
 export const submitPublicBooking = onRequest(
   { region: "us-central1", maxInstances: 5, memory: "256MiB" },
-  createPublicBookingHandler({ db, allowedOrigins: publicBookingExtraOrigins })
+  createPublicBookingHandler({
+    db,
+    allowedOrigins: publicBookingExtraOrigins,
+    projectId: runtimeProjectId,
+    approvedProjectId: approvedBookingProjectId,
+  })
 );
 
 // A verified email and trusted admin approval are required before an account can access one patient record.
