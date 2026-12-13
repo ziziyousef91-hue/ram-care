@@ -152,8 +152,8 @@ async function run() {
       "local previews must not create accounts in the clinic Firebase project");
     assert.match(await patientPage.locator("#authNotice").innerText(), /نسخة معاينة غير متصلة ببيانات العيادة/,
       "patient portal should block Firebase auth on preview hosts");
-    assert.equal(await patientPage.locator('a[href="./booking.html"]').count(), 1,
-      "the patient portal should provide a no-login booking link");
+    assert.equal(await patientPage.locator('a[href="./booking.html"]').count(), 2,
+      "the patient portal should offer booking both before login and from the linked patient dashboard");
     assert.equal(await patientPage.locator('a[href="./index.html"]').count(), 1,
       "the patient portal should link back to staff/clinic login");
 
