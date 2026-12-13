@@ -1,6 +1,6 @@
 # RAM CLINICS
 
-**RAM Clinics** is the clinic-management application for nutrition and physiotherapy workflows, patient files, appointments, sessions, subscriptions, inventory, and reporting.
+**RAM CLINICS** is the clinic-management application for nutrition and physiotherapy workflows, patient files, appointments, sessions, subscriptions, inventory, and reporting.
 
 ## Security review status
 
