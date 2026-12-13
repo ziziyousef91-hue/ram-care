@@ -232,6 +232,23 @@ export function createGrantManagerRoleHandler({ db, auth, HttpsError }) {
       fail(HttpsError, "failed-precondition", "This account already has a staff or patient profile. Use a separate manager-only account.");
     }
 
+    let activeUidsBeforeGrant;
+    try {
+      const registrySnapshot = await db.doc(MANAGER_REGISTRY_PATH).get();
+      activeUidsBeforeGrant = registryUids(registrySnapshot.exists ? registrySnapshot.data() : null);
+    } catch (error) {
+      if (error?.code === "failed-precondition") {
+        fail(HttpsError, "failed-precondition", "Initialize the trusted manager registry before granting manager access.");
+      }
+      fail(HttpsError, "unavailable", "The trusted manager registry could not be checked before granting access.");
+    }
+    if (!activeUidsBeforeGrant.includes(actorUid)) {
+      fail(HttpsError, "permission-denied", "Only an active manager in the trusted registry may grant access.");
+    }
+    if (activeUidsBeforeGrant.includes(uid)) {
+      fail(HttpsError, "already-exists", "The candidate is already listed as a trusted manager.");
+    }
+
     try {
       // Commit registry membership and candidate status atomically to prevent partial grants.
       await db.doc("ram_care_admin_access/" + uid).set({ active: true });

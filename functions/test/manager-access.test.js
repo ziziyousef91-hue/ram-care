@@ -556,3 +556,22 @@ test("registry initialization refuses to reactivate a manager with a closed mark
   );
   assert.equal(env.db.inspect("ram_care_security_config/managerRegistryV1"), undefined);
 });
+
+test("manager grant fails closed before any side effects until the trusted registry is initialized", async () => {
+  const env = environment({ registryInitialized: false });
+  const grant = handler(env, createGrantManagerRoleHandler);
+
+  await assert.rejects(
+    grant({ ...env.adminRequest, data: { uid: "candidate" } }),
+    error => error.code === "failed-precondition",
+  );
+
+  assert.equal(env.db.inspect("ram_care_security_config/managerRegistryV1"), undefined);
+  assert.equal(env.db.inspect("ram_care_admin_access/candidate"), undefined);
+  assert.equal(env.authUsers.get("candidate").customClaims.admin, undefined);
+  assert.deepEqual(env.db.inspect("ram_care_manager_candidates/candidate"), {
+    email: "candidate@example.test",
+    createdBy: "manager-a",
+    status: "pending",
+  });
+});
