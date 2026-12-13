@@ -180,11 +180,10 @@ test("linked patients can read only their own approved profile, treatment plan a
 
   await assertSucceeds(getDoc(doc(db, "ram_care_bookings", "synthetic-booking")));
   await assertFails(getDoc(doc(db, "ram_care_bookings", "other-synthetic-booking")));
-  const ownBookings = await assertSucceeds(getDocs(query(
+  await assertFails(getDocs(query(
     collection(db, "ram_care_bookings"),
     where("patientId", "==", PATIENT_ID)
-  )));
-  assert.equal(ownBookings.size, 1);
+  ))); // Patient lists are returned only by the trusted callable, never broad client reads.
 
   await assertFails(getDoc(doc(db, "ram_care_patient_medical", PATIENT_ID)));
   await assertFails(getDoc(doc(db, "ram_care_patient_finance", PATIENT_ID)));
