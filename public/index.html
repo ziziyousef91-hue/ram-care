@@ -1113,6 +1113,7 @@
     let firestoreUnsubscribers = [];
     let staffProfileUnsubscribe = null;
     let staffReadinessUnsubscribe = null;
+    let sessionReadinessUnsubscribe = null;
     let pendingAuthNotice = "";
     let listenersStarted = false;
     const syncStatusEl = document.getElementById("syncStatus");
@@ -1761,12 +1762,20 @@
       staffReadinessUnsubscribe = null;
     }
 
+    function stopSessionReadinessListener() {
+      if (sessionReadinessUnsubscribe) {
+        try { sessionReadinessUnsubscribe(); } catch (e) {}
+      }
+      sessionReadinessUnsubscribe = null;
+    }
+
     function stopStaffProfileListener() {
       if (staffProfileUnsubscribe) {
         try { staffProfileUnsubscribe(); } catch (e) {}
       }
       staffProfileUnsubscribe = null;
       stopStaffReadinessListener();
+      stopSessionReadinessListener();
     }
 
     async function revokeStaffSession(uid, reason) {
@@ -1836,6 +1845,35 @@
             );
           } else {
             setStatus("تعذر التحقق من اعتماد البيانات مؤقتًا؛ لا تجري تغييرات جديدة حتى يعود الاتصال.");
+          }
+        }
+      );
+    }
+
+    function startSessionReadinessListener(uid, role, generation) {
+      stopSessionReadinessListener();
+      if (role !== "session_doctor") return;
+      sessionReadinessUnsubscribe = onSnapshot(
+        doc(db, "ram_care_security_config", "sessionDoctorAccessV1"),
+        snapshot => {
+          if (generation !== authStateGeneration || !auth.currentUser
+              || auth.currentUser.uid !== uid || activeUserUid !== uid
+              || currentRole !== role || isAdminAuthenticated) return;
+          const marker = snapshot.exists() ? snapshot.data() : null;
+          if (!marker || marker.sessionsReady !== true || marker.invalidCount !== 0
+              || !Number.isInteger(marker.sessionsCount) || marker.sessionsCount < 0) {
+            void revokeStaffSession(uid,
+              "تم إيقاف وصول دكتور الجلسات لأن تدقيق سجلات الجلسات غير مكتمل أو لم يجتز الفحص. راجعي المدير.");
+          }
+        },
+        error => {
+          if (generation !== authStateGeneration || !auth.currentUser
+              || auth.currentUser.uid !== uid || activeUserUid !== uid
+              || currentRole !== role || isAdminAuthenticated) return;
+          if (error?.code === "permission-denied" || error?.code === "firestore/permission-denied") {
+            void revokeStaffSession(uid, "تعذر تأكيد اعتماد سجلات الجلسات؛ تم تسجيل الخروج لحماية البيانات.");
+          } else {
+            setStatus("تعذر التحقق من جاهزية سجلات الجلسات مؤقتًا؛ لا تجري تغييرات حتى عودة الاتصال.");
           }
         }
       );
@@ -1938,6 +1976,23 @@
         }, e => {
           console.error("Staff Firestore listener failed:", type, e);
           setStatus(errorMessage(e) + " — قد تحتاج السجلات القديمة لمراجعة قبل إظهارها للموظفين.");
+        });
+        firestoreUnsubscribers.push(unsub);
+      }
+
+      if (roleAtStart === "session_doctor") {
+        const ownSessions = query(cols.sessions, where("doctorUid", "==", uidAtStart));
+        const unsub = onSnapshot(ownSessions, { includeMetadataChanges: true }, snap => {
+          if (!isUserAuthenticated || isAdminAuthenticated || activeUserUid !== uidAtStart || currentRole !== roleAtStart) return;
+          reconcileSnapshot("sessions", snap.docs.map(d => ({ ...d.data(), id: d.id })), snap.metadata.fromCache);
+          if (snap.metadata.fromCache) setStatus("بيانات الجلسات من الكاش — جاري التحقق من صلاحيات الخادم");
+          else {
+            void flushPendingOperations();
+            if (!pendingOperations.length && !queueRestoreBlocked) setStatus("تم تحميل الجلسات المعيّنة لحسابك فقط");
+          }
+        }, e => {
+          console.error("Session-doctor query failed:", e);
+          setStatus(errorMessage(e) + " — لا تظهر إلا الجلسات المرتبطة بحسابك.");
         });
         firestoreUnsubscribers.push(unsub);
       }
@@ -2115,6 +2170,7 @@
           : "تم التحقق من الدور — جاري تحميل البيانات المسموح بها");
         startStaffProfileListener(user.uid, currentRole, generation);
         startStaffReadinessListener(user.uid, currentRole, generation);
+        startSessionReadinessListener(user.uid, currentRole, generation);
         startFirestoreListeners();
         void flushPendingOperations();
       } catch (error) {
