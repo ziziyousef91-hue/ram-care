@@ -54,6 +54,30 @@ test("owner signup is self-service, requires email verification, and never grant
   assert.ok(booking.includes("if (!approvedHost || endpointIsTestOnly)"));
 });
 
+test("all public auth pages use one Firebase client project and fail closed on the test project", () => {
+  const pages = [
+    readFileSync(new URL("../public/index.html", import.meta.url), "utf8"),
+    readFileSync(new URL("../public/manager-signup.html", import.meta.url), "utf8"),
+    readFileSync(new URL("../public/patient.html", import.meta.url), "utf8"),
+    readFileSync(new URL("../public/staff-request.html", import.meta.url), "utf8"),
+  ];
+  const configs = pages.map((html) => {
+    const match = html.match(/const firebaseConfig = \{([\\s\\S]*?)\n\s*\};/);
+    assert.ok(match, "every auth page must define an explicit Firebase client config");
+    return match[1].replace(/\s+/g, " ").trim();
+  });
+  assert.ok(configs.every((config) => config === configs[0]),
+    "admin, owner, patient, and staff auth pages must target the same Firebase project");
+  assert.ok(pages[0].includes('firebaseConfig.projectId === "ram-care-security-test"'));
+  assert.ok(pages[1].includes('firebaseConfig.projectId === "ram-care-security-test"'));
+  assert.ok(pages[2].includes('firebaseConfig.projectId === "ram-care-security-test"'));
+  assert.ok(pages[3].includes('firebaseConfig.projectId === "ram-care-security-test"'));
+  assert.ok(pages[0].includes("Blocked app initialization: test-only Firebase project configured for an approved production host"));
+  assert.ok(pages[1].includes("تم إيقاف إنشاء الحسابات"));
+  assert.ok(pages[2].includes("تم إيقاف تسجيل الدخول وإنشاء الحسابات"));
+  assert.ok(pages[3].includes("لن يتم إنشاء حسابات"));
+});
+
 test("the embedded RAM CLINICS browser module parses as JavaScript", () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const match = html.match(/<script type="module">([\s\S]*?)<\/script>/);
