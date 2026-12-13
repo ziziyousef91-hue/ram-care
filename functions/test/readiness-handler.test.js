@@ -23,7 +23,7 @@ const COLLECTIONS = [
   "ram_care_patients",
 ];
 
-function fakeDb({ records = {}, failRead = null, failMarkerWrite = false } = {}) {
+function fakeDb({ records = {}, markers = {}, failRead = null, failMarkerWrite = false } = {}) {
   const writes = [];
   const db = {
     collection(name) {
@@ -44,6 +44,10 @@ function fakeDb({ records = {}, failRead = null, failMarkerWrite = false } = {})
     },
     doc(path) {
       return {
+        async get() {
+          const value = markers[path];
+          return { exists: value !== undefined, data: () => value === undefined ? undefined : structuredClone(value) };
+        },
         async set(data) {
           if (failMarkerWrite) throw new Error("synthetic marker write failure");
           writes.push({ path, data });
@@ -55,8 +59,15 @@ function fakeDb({ records = {}, failRead = null, failMarkerWrite = false } = {})
 }
 
 function handlerFor(fake, options = {}) {
+  const auth = {
+    async getUser(uid) {
+      if (uid !== ADMIN_UID) throw Object.assign(new Error("not found"), { code: "auth/user-not-found" });
+      return { uid, disabled: false, customClaims: { admin: true } };
+    },
+  };
   return createReadinessHandler({
     db: fake.db,
+    auth,
     HttpsError: TestHttpsError,
     auditPatientReadiness,
     ...options,
@@ -88,6 +99,14 @@ test("rejects callers without the trusted admin claim before reading data", asyn
     assert.equal(error.code, "permission-denied");
     return true;
   });
+  assert.equal(fake.writes.length, 0);
+});
+
+test("a revoked manager marker blocks the readiness audit before reading clinic collections", async () => {
+  const fake = fakeDb({ markers: { "ram_care_admin_access/" + ADMIN_UID: { active: false } } });
+  await assert.rejects(handlerFor(fake)({
+    auth: { uid: ADMIN_UID, token: { admin: true } },
+  }), error => error.code === "permission-denied");
   assert.equal(fake.writes.length, 0);
 });
 
