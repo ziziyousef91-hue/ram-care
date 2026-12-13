@@ -42,6 +42,24 @@
 
   <div id="managerPanel" hidden>
     <section class="card">
+      <div class="rowtop"><div><h2>تسليم إدارة التطبيق لمدير العيادة</h2><p class="muted">أنشئي حسابًا مستقلًا للمدير الجديد. بعد تأكيد بريده وضبط كلمة المرور، اعتمديه من قائمة الحسابات، ثم سجّلي دخول المدير الجديد على جهازه واطلبي منه إلغاء صلاحية بريدك الشخصي.</p></div><span class="tag">نقل آمن للصلاحية</span></div>
+      <form id="managerCandidateForm">
+        <label for="managerCandidateEmail">بريد المدير الجديد (يفضّل بريدًا مملوكًا للعيادة)</label>
+        <input id="managerCandidateEmail" type="email" required maxlength="254" autocomplete="off">
+        <button id="createManagerCandidateButton" type="submit">إنشاء حساب مرشح للمدير</button>
+      </form>
+      <div id="managerCandidateStatus" class="notice" role="status" aria-live="polite">الحساب الجديد لا يصبح مديرًا بمجرد إنشائه؛ لا بد من توثيق بريده واعتماده صراحة من مدير حالي.</div>
+      <div id="managerLinksPanel" hidden>
+        <label for="managerVerificationLink">رابط تأكيد البريد الإلكتروني</label>
+        <textarea id="managerVerificationLink" readonly></textarea>
+        <div class="actions"><button id="copyManagerVerificationLink" type="button" class="secondary">نسخ رابط التأكيد</button></div>
+        <label for="managerPasswordResetLink">رابط تعيين كلمة المرور</label>
+        <textarea id="managerPasswordResetLink" readonly></textarea>
+        <div class="actions"><button id="copyManagerPasswordLink" type="button" class="secondary">نسخ رابط كلمة المرور</button><button id="hideManagerLinks" type="button" class="secondary">إخفاء الروابط</button></div>
+        <p class="muted">الرابطان سريان وحساسان؛ ابعتي كل رابط للمدير المقصود في محادثة خاصة فقط، ولا تنشريهما في مجموعة أو هنا.</p>
+      </div>
+    </section>
+    <section class="card">
       <div class="rowtop"><div><h2>جاهزية وصول دكاترة الجلسات</h2><p class="muted">قبل تفعيل أي حساب «طبيب الجلسات»، يتم فحص سجل الجلسات من الخادم. الحساب يرى جلساته المرتبطة بحسابه فقط ولا يغيّر إلا حالتها.</p></div><span class="tag">فحص من الخادم</span></div>
       <div class="actions"><button id="auditSessionsBtn" type="button">فحص واعتماد سجلات الجلسات</button></div>
       <div id="sessionAuditStatus" class="notice" role="status" aria-live="polite">إذا كان سجل الجلسات فارغًا، يمكن اعتماد الجاهزية كبداية نظيفة. السجلات القديمة غير المطابقة ستوقف التفعيل حتى تُراجع.</div>
@@ -106,6 +124,9 @@
   const createTeamAccount = httpsCallable(functions, "createTeamAccount");
   const setAccountAccess = httpsCallable(functions, "setAccountAccess");
   const auditAndApproveSessionDoctors = httpsCallable(functions, "auditAndApproveSessionDoctors");
+  const createManagerCandidate = httpsCallable(functions, "createManagerCandidate");
+  const grantManagerRole = httpsCallable(functions, "grantManagerRole");
+  const revokeManagerRole = httpsCallable(functions, "revokeManagerRole");
   const $ = id => document.getElementById(id);
   let permittedAdmin = null;
   let accountRows = [];
@@ -245,6 +266,47 @@
         }finally{save.disabled=false;}
       });
       actions.appendChild(save);
+      if(account.isAdmin && account.uid !== permittedAdmin) {
+        const revoke = element("button","danger","إلغاء صلاحية المدير");
+        revoke.type = "button";
+        revoke.addEventListener("click",async()=>{
+          if(!permittedAdmin || auth.currentUser?.uid !== permittedAdmin) return;
+          if(!window.confirm("سيُمنع هذا الحساب من الوصول إلى Firestore فورًا وتُزال صلاحية المدير. تأكدي أن المدير الجديد سجّل الدخول بنجاح. هل تريدين المتابعة؟")) return;
+          revoke.disabled = true;
+          feedback.textContent = "جاري إيقاف صلاحية المدير…";
+          feedback.className = "notice";
+          try {
+            await revokeManagerRole({uid: account.uid});
+            feedback.textContent = "أُلغيت صلاحية المدير لهذا الحساب.";
+            feedback.className = "notice success";
+            await reloadAccounts();
+          } catch(error) {
+            feedback.textContent = error?.message || "تعذر إلغاء الصلاحية. تحققي من وجود مدير آخر فعّال.";
+            feedback.className = "notice error";
+          } finally { revoke.disabled = false; }
+        });
+        actions.appendChild(revoke);
+      } else if(!account.isAdmin && account.role === "unassigned" && account.emailVerified && !account.disabled) {
+        const promote = element("button","","اعتماد كمدير");
+        promote.type = "button";
+        promote.addEventListener("click",async()=>{
+          if(!permittedAdmin || auth.currentUser?.uid !== permittedAdmin) return;
+          if(!window.confirm("سيحصل هذا الحساب على صلاحيات إدارة ملفات العيادة والحسابات. هل تأكدتِ من أن البريد يخص مدير العيادة؟")) return;
+          promote.disabled = true;
+          feedback.textContent = "جاري اعتماد المدير الجديد…";
+          feedback.className = "notice";
+          try {
+            await grantManagerRole({uid: account.uid});
+            feedback.textContent = "تم اعتماد الحساب كمدير. افتحي له جلسة دخول جديدة، ثم أعيدي تحميل قائمة الحسابات قبل نقل الصلاحية القديمة.";
+            feedback.className = "notice success";
+            await reloadAccounts();
+          } catch(error) {
+            feedback.textContent = error?.message || "تعذر اعتماد المدير. تأكدي أن البريد موثّق وأن الحساب غير مربوط بدور آخر.";
+            feedback.className = "notice error";
+          } finally { promote.disabled = false; }
+        });
+        actions.appendChild(promote);
+      }
       if(account.disabled) actions.appendChild(element("span","tag","حساب Firebase معطّل"));
       card.append(actions,feedback);
       container.appendChild(card);
@@ -259,6 +321,42 @@
     catch(error){notice("loginStatus","تعذر تسجيل الدخول. تأكدي من بيانات الحساب.", "error");}
     finally{$("loginButton").disabled=false;}
   });
+  $("managerCandidateForm").addEventListener("submit",async event=>{
+    event.preventDefault();
+    if(!permittedAdmin || auth.currentUser?.uid !== permittedAdmin) return;
+    $("createManagerCandidateButton").disabled = true;
+    $("managerLinksPanel").hidden = true;
+    notice("managerCandidateStatus","جاري إنشاء حساب المدير المرشح دون منحه صلاحيات بعد…");
+    try {
+      const result = await createManagerCandidate({email:$("managerCandidateEmail").value.trim()});
+      $("managerVerificationLink").value = result.data.emailVerificationLink;
+      $("managerPasswordResetLink").value = result.data.passwordResetLink;
+      $("managerCandidateEmail").value = "";
+      $("managerLinksPanel").hidden = false;
+      notice("managerCandidateStatus","تم إنشاء الحساب المرشح. ابعتي رابط التأكيد ورابط تعيين كلمة المرور للمدير الجديد بشكل خاص؛ وبعد التأكيد حدّثي القائمة واعتمديه صراحة.", "success");
+      await reloadAccounts();
+    } catch(error) {
+      notice("managerCandidateStatus",error?.message || "تعذر إنشاء الحساب المرشح.", "error");
+    } finally { $("createManagerCandidateButton").disabled = false; }
+  });
+  async function copyManagerLink(id) {
+    const text = $(id).value;
+    try {
+      await navigator.clipboard.writeText(text);
+      notice("managerCandidateStatus","تم نسخ الرابط. ابعتيه فقط للمدير المقصود.", "success");
+    } catch {
+      $(id).focus(); $(id).select();
+      notice("managerCandidateStatus","حددي الرابط وانسخيه يدويًا، ثم ابعتيه في محادثة خاصة.", "error");
+    }
+  }
+  $("copyManagerVerificationLink").addEventListener("click",()=>void copyManagerLink("managerVerificationLink"));
+  $("copyManagerPasswordLink").addEventListener("click",()=>void copyManagerLink("managerPasswordResetLink"));
+  $("hideManagerLinks").addEventListener("click",()=>{
+    $("managerVerificationLink").value = "";
+    $("managerPasswordResetLink").value = "";
+    $("managerLinksPanel").hidden = true;
+  });
+
   $("createForm").addEventListener("submit",async event=>{
     event.preventDefault();
     $("createButton").disabled=true;
