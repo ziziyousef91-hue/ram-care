@@ -1,4 +1,4 @@
-const EMAIL_RE = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/u;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 
 function fail(HttpsError, code, message) {
   throw new HttpsError(code, message);
