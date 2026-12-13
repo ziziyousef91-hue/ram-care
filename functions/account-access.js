@@ -115,6 +115,7 @@ export function createListAccountUsersHandler({ db, auth, HttpsError }) {
 
     const users = listed.users || [];
     const profiles = new Map();
+    const adminMarkers = new Map();
     for (let offset = 0; offset < users.length; offset += 100) {
       const chunk = users.slice(offset, offset + 100);
       const snaps = await Promise.all(chunk.map(user =>
@@ -122,6 +123,16 @@ export function createListAccountUsersHandler({ db, auth, HttpsError }) {
       ));
       snaps.forEach((snapshot, index) => {
         if (snapshot.exists) profiles.set(chunk[index].uid, snapshot.data() || {});
+      });
+    }
+    const adminUsers = users.filter(user => user.customClaims?.admin === true);
+    for (let offset = 0; offset < adminUsers.length; offset += 100) {
+      const chunk = adminUsers.slice(offset, offset + 100);
+      const markers = await Promise.all(chunk.map(user =>
+        db.doc("ram_care_admin_access/" + user.uid).get()
+      ));
+      markers.forEach((snapshot, index) => {
+        if (snapshot.exists) adminMarkers.set(chunk[index].uid, snapshot.data() || {});
       });
     }
 
@@ -135,7 +146,9 @@ export function createListAccountUsersHandler({ db, auth, HttpsError }) {
         disabled: user.disabled === true,
         isAdmin,
         role: isAdmin ? "admin" : (ASSIGNABLE_ROLES.has(profile.role) ? profile.role : "unassigned"),
-        active: isAdmin ? user.disabled !== true : profile.active === true,
+        active: isAdmin
+          ? user.disabled !== true && (!adminMarkers.has(user.uid) || adminMarkers.get(user.uid).active === true)
+          : profile.active === true,
         patientId: typeof profile.patientId === "string" ? profile.patientId : null,
       };
     });
@@ -360,9 +373,14 @@ export function createRevokeManagerRoleHandler({ db, auth, HttpsError }) {
     let pageToken;
     do {
       const page = await auth.listUsers(1000, pageToken);
-      otherAdminCount += (page.users || []).filter(user =>
+      const candidates = (page.users || []).filter(user =>
         user.uid !== uid && user.disabled !== true && user.customClaims?.admin === true
-      ).length;
+      );
+      const eligible = await Promise.all(candidates.map(async user => {
+        const marker = await db.doc("ram_care_admin_access/" + user.uid).get();
+        return !marker.exists || marker.data()?.active === true;
+      }));
+      otherAdminCount += eligible.filter(Boolean).length;
       pageToken = page.pageToken;
     } while (pageToken);
 
