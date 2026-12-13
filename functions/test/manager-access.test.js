@@ -196,7 +196,7 @@ test("revocation closes the marker and removes the claim only if another active 
   assert.equal(env.authUsers.get("manager-b").customClaims.admin, undefined);
 });
 
-test("revocation refuses self-revocation and refuses revoking the last active manager", async () => {
+test("revocation refuses self-revocation and refuses repeating an already-closed revocation", async () => {
   const env = environment();
   const revoke = handler(env, createRevokeManagerRoleHandler);
   await assert.rejects(
