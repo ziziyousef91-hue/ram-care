@@ -8,6 +8,7 @@ import { createPublicBookingHandler } from "./public-booking.js";
 import { createPatientPortalLinkHandler } from "./patient-portal-handler.js";
 import { createStaffAccountLinkHandler } from "./staff-portal-handler.js";
 import { createSessionReadinessHandler } from "./session-readiness.js";
+import { createListMyAssignedSessionsHandler, createUpdateMyAssignedSessionStatusHandler } from "./session-doctor-handler.js";
 import { createPatientBookingsHandler } from "./patient-bookings-handler.js";
 
 initializeApp();
@@ -48,4 +49,14 @@ export const listMyPatientBookings = onCall(
 export const auditAndApproveSessionDoctors = onCall(
   { region: "us-central1", maxInstances: 3, memory: "256MiB" },
   createSessionReadinessHandler({ db, auth: getAuth(), HttpsError })
+);
+
+export const listMyAssignedSessions = onCall(
+  { region: "us-central1", maxInstances: 5, memory: "256MiB" },
+  createListMyAssignedSessionsHandler({ db, auth: getAuth(), HttpsError })
+);
+
+export const updateMyAssignedSessionStatus = onCall(
+  { region: "us-central1", maxInstances: 5, memory: "256MiB" },
+  createUpdateMyAssignedSessionStatusHandler({ db, auth: getAuth(), HttpsError })
 );
