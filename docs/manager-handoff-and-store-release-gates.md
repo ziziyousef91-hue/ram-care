@@ -69,7 +69,7 @@ The manager UID is sensitive operational information. Never generate or pass ver
 
 - All GitHub Actions jobs pass on the exact candidate commit.
 - Do not deploy the legacy repository-root `index.html`; verify Pages serves `public/index.html`, where manager callables are wired and registry membership is checked. Test bootstrap, nomination, grant, buyer login, and revocation on the isolated Firebase project before production.
-- Confirm the clinic-owned production Firebase project and authorized domains, then test `public/manager-signup.html` self-sign-up/email verification plus the complete handoff before enabling the page in production.
+- Confirm the clinic-owned production Firebase project and authorized domains, update the `submitPublicBooking` endpoint to that project, then test `public/manager-signup.html` self-sign-up/email verification, public booking submissions, and the complete manager handoff before enabling these pages in production.
 - Firestore Rules Emulator tests prove stale-admin-token revocation, patient data isolation, session assignment isolation, and forbidden finance access.
 - Cloud Functions unit tests pass for manager creation/grant/revoke, current-manager revalidation, patient/staff linking, session readiness, and status-only updates.
 - In `ram-care-security-test`, use synthetic users/records to test manager, reception, doctor, nursing, session doctor, and patient boundaries, including reads of other users' records.
