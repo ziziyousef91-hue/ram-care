@@ -70,7 +70,7 @@ export const auditAndApproveSessionDoctors = onCall(
 
 export const createManagerCandidate = onCall(
   { region: "us-central1", maxInstances: 3, memory: "256MiB" },
-  createManagerCandidateHandler({ auth: authAdmin, HttpsError })
+  createManagerCandidateHandler({ db, auth: authAdmin, HttpsError })
 );
 
 export const grantManagerRole = onCall(
@@ -80,5 +80,5 @@ export const grantManagerRole = onCall(
 
 export const revokeManagerRole = onCall(
   { region: "us-central1", maxInstances: 3, memory: "256MiB" },
-  createRevokeManagerRoleHandler({ auth: authAdmin, HttpsError })
+  createRevokeManagerRoleHandler({ db, auth: authAdmin, HttpsError })
 );
