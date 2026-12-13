@@ -40,6 +40,9 @@ function environment({
   const docs = new Map();
   for (const [uid, profile] of Object.entries(profiles)) docs.set("ram_care_users/" + uid, structuredClone(profile));
   for (const [uid, marker] of Object.entries(markers)) docs.set("ram_care_admin_access/" + uid, structuredClone(marker));
+  docs.set("ram_care_security_config/managerRegistryV1", {
+    initialized: true, activeUids: ["manager-a", "manager-b"],
+  });
   for (const [uid, candidate] of Object.entries(managerCandidates)) {
     docs.set("ram_care_manager_candidates/" + uid, structuredClone(candidate));
   }
@@ -47,6 +50,7 @@ function environment({
   const db = {
     doc(path) {
       return {
+        path,
         async get() {
           const value = docs.get(path);
           return { exists: value !== undefined, data: () => value === undefined ? undefined : structuredClone(value) };
@@ -59,6 +63,7 @@ function environment({
         doc(uid) {
           const path = name + "/" + uid;
           return {
+            path,
             async get() {
               const value = docs.get(path);
               return { exists: value !== undefined, data: () => value === undefined ? undefined : structuredClone(value) };
@@ -67,6 +72,17 @@ function environment({
           };
         },
       };
+    },
+    async runTransaction(callback) {
+      // Serialize fake transactions so tests can assert last-manager protection.
+      const tx = {
+        async get(ref) {
+          const value = docs.get(ref.path);
+          return { exists: value !== undefined, data: () => value === undefined ? undefined : structuredClone(value) };
+        },
+        set(ref, value) { docs.set(ref.path, structuredClone(value)); },
+      };
+      return callback(tx);
     },
     inspect(path) {
       const value = docs.get(path);
