@@ -169,7 +169,9 @@ test("public submit writes only a safe booking request and returns no document i
     "branch", "date", "name", "phone", "status", "time", "updatedAt", "visitType",
   ]);
   assert.equal(fake.bookings[0].status, "طلب أونلاين جديد");
-  assert.equal(fake.documents.has("ram_care_public_booking_limits/" + "not-the-raw-ip"), false);
+  const limitKeys = [...fake.documents.keys()].filter((key) => key.startsWith("ram_care_public_booking_limits/"));
+  assert.equal(limitKeys.length, 1);
+  assert.equal(limitKeys[0].includes("192.0.2.25"), false, "rate-limit documents must not expose raw IP addresses");
   assert.equal(response.headers["access-control-allow-origin"], ORIGIN);
   assert.equal(response.headers["cache-control"], "no-store");
 });
