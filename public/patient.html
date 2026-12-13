@@ -173,6 +173,11 @@
       document.getElementById("loginButton").disabled = true;
       document.getElementById("registerButton").disabled = true;
       document.getElementById("refreshLinkStatus").disabled = true;
+    } else if (firebaseConfig.projectId === "ram-care-security-test") {
+      message("إعداد هذه النسخة ما زال يشير إلى مشروع Firebase اختباري. تم إيقاف تسجيل الدخول وإنشاء الحسابات حتى يتم تحديد مشروع العيادة المعتمد.", "error");
+      document.getElementById("loginButton").disabled = true;
+      document.getElementById("registerButton").disabled = true;
+      document.getElementById("refreshLinkStatus").disabled = true;
     } else {
       const app = initializeApp(firebaseConfig, "ramClinicsPatientPortal");
       const auth = getAuth(app);
