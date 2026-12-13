@@ -102,6 +102,10 @@ async function run() {
     assert.match(accountAccessHtml, /getIdTokenResult\(user, true\)/, "account administration should verify a fresh manager claim");
     assert.match(accountAccessHtml, /auditAndApproveSessionDoctors/, "session-doctor activation must be gated by the server audit");
     assert.match(accountAccessHtml, /passwordResetLink/, "new staff accounts must receive a password reset link without password sharing");
+    assert.match(accountAccessHtml, /createManagerCandidate/, "the manager must be able to prepare a separate owner account");
+    assert.match(accountAccessHtml, /grantManagerRole/, "only a verified candidate should be promoted to manager");
+    assert.match(accountAccessHtml, /revokeManagerRole/, "a new manager can revoke the previous manager after handoff");
+    assert.match(accountAccessHtml, /المدير الجديد/, "the UI should explain manager handoff in Arabic");
 
     const privacyResponse = await page.request.get("http://127.0.0.1:" + address.port + "/privacy.html");
     assert.equal(privacyResponse.status(), 200, "the privacy policy must be available as a web page");
