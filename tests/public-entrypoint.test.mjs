@@ -94,7 +94,7 @@ test("entrypoint links patient and staff portals while role access requires mana
   const privacy = readFileSync(resolve(root, "public/privacy.html"), "utf8");
   assert.match(privacy, /إنشاء حساب دخول عام لا يمنح أي دور أو وصول إلى سجلات العيادة تلقائيًا/);
   assert.match(privacy, /تربط العيادة الحساب بملف المريض بعد التحقق من الهوية/);
-  assert.match(html, /href="\\.\\/manager-signup\\.html"/, "login page should link to buyer-owned manager signup");
+  assert.ok(html.includes('href="./manager-signup.html"'), "login page should link to buyer-owned manager signup");
 });
 
 
