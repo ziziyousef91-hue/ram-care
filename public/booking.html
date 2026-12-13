@@ -154,6 +154,19 @@
         result.className = "notice" + (kind ? " " + kind : "");
       }
 
+      const approvedHost = location.hostname === "ram-clinics-ui.pages.dev";
+      const endpointIsTestOnly = ENDPOINT.includes("ram-care-security-test");
+      if (!approvedHost || endpointIsTestOnly) {
+        submitButton.disabled = true;
+        showMessage(
+          endpointIsTestOnly
+            ? "خدمة الحجز ما زالت مربوطة بمشروع Firebase اختباري. لم يتم إرسال أي طلب؛ لا تستخدمي الصفحة حتى يتم إعداد مشروع العيادة المعتمد."
+            : "هذه نسخة معاينة. إرسال طلبات الحجز متوقف حتى يتم فتح الرابط الأساسي المعتمد.",
+          "error"
+        );
+        return;
+      }
+
       setDateLimits();
 
       form.addEventListener("submit", async function (event) {
