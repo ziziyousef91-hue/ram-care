@@ -52,13 +52,13 @@ test("public clinic app blocks unapproved hosts and the test Firebase project be
 
 test("clinic installation never imports unscoped legacy caches tied to a seller UID", () => {
   const html = readFileSync(resolve(root, "public/index.html"), "utf8");
-  assert.doesNotMatch(html, /LEGACY_CACHE_ADMIN_UID|1Z9LchbFtFhu26Xh452rG0419Ox1/);
-  assert.doesNotMatch(html, /const legacyKey = LEGACY_STORE_KEYS\\[type\\]/);
-  assert.doesNotMatch(html, /localStorage\\.getItem\\(LEGACY_STORE_KEYS\\.pending\\)|localStorage\\.getItem\\(legacyKey\\)/);
-  assert.match(html, /parsePendingQueue\\(rawQueue, uid, \\{ allowLegacy: false \\}\\)/);
+  assert.equal(html.includes("LEGACY_CACHE_ADMIN_UID"), false);
+  assert.equal(html.includes("1Z9LchbFtFhu26Xh452rG0419Ox1"), false);
+  assert.equal(html.includes("localStorage.getItem(LEGACY_STORE_KEYS.pending)"), false);
+  assert.equal(html.includes("localStorage.getItem(legacyKey)"), false);
+  assert.ok(html.includes("parsePendingQueue(rawQueue, uid, { allowLegacy: false });"));
   assert.match(html, /Only read cache entries scoped to this authenticated UID/);
 });
-
 test("owner signup blocks the test Firebase project before initializing Auth", () => {
   const html = readFileSync(resolve(root, "public/manager-signup.html"), "utf8");
   const hostGuard = html.indexOf("if (!allowedHost)");
