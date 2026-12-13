@@ -114,6 +114,18 @@ test("session audit rejects a stale admin token after the server-side claim was 
   assert.equal(db.marker(), undefined);
 });
 
+
+test("session audit rejects an otherwise valid admin whose access marker is disabled", async () => {
+  const db = fakeDb();
+  await db.doc("ram_care_admin_access/trusted-admin").set({ active: false });
+  const handler = createSessionReadinessHandler({ db, auth: fakeAuth(), HttpsError: FakeHttpsError });
+  await assert.rejects(
+    () => handler(admin),
+    error => error instanceof FakeHttpsError && error.code === "permission-denied",
+  );
+  assert.equal(db.marker(), undefined);
+});
+
 test("empty clean-launch session collection may be approved", async () => {
   const db = fakeDb();
   const handler = createSessionReadinessHandler({ db, auth: fakeAuth(), HttpsError: FakeHttpsError });
