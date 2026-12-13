@@ -135,6 +135,9 @@ test("manager registry bootstrap is explicit, one-time, and requires a reviewed 
   assert.ok(html.includes('rawOtherUids.split(/[\\s,;]+/u).filter(Boolean);'));
   assert.ok(html.includes('const managerUids = [activeUserUid, ...otherUids];'));
   assert.ok(html.includes("const confirmed = window.confirm("));
+  assert.match(html, /id="managerRegistryConfirmComplete" type="checkbox" required/);
+  assert.ok(html.includes('document.getElementById("managerRegistryConfirmComplete").checked'));
+  assert.ok(html.includes('managerUids.join("\\n")'));
   assert.ok(html.includes("هذه عملية لمرة واحدة فقط"));
   assert.ok(html.includes("أي مدير قائم غير مدرج سيفقد صلاحية المدير بعد التهيئة"));
   assert.match(html, /functions\/already-exists/);
