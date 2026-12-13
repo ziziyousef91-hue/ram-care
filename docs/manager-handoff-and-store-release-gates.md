@@ -2,6 +2,24 @@
 
 This is a release checklist, not evidence that a release has already happened. The role/session changes remain on a review branch until CI, Firebase test-project checks, and deployment reconciliation pass.
 
+## Product sale: separate clinic administration from developer access
+
+The developer's current Firebase Auth account and its existing `admin: true` claim are temporary development access. They are **not** the clinic's permanent owner account, and their UID must not be hard-coded as the clinic manager.
+
+For a clinic sale/handoff, the intended sequence is:
+1. Keep the existing trusted admin only long enough to perform the controlled handoff.
+2. Create a separate manager candidate using an email account controlled by the clinic owner or the clinic's designated manager.
+3. Have the recipient use the email-verification and password-reset links securely. Do not send setup links through source control, public chat, tickets, or logs.
+4. Grant manager access only after Firebase Authentication reports the clinic candidate's `emailVerified: true`.
+5. Have the clinic manager sign in with their own account and verify the manager dashboard and required account-management workflows.
+6. From the clinic manager's own session, revoke the temporary developer/seller manager UID. This removes the in-app manager claim and closes the server-owned access marker; do not revoke the old account until the clinic manager has successfully signed in and tested the handoff.
+
+The one-time registry bootstrap is a migration of the existing enabled admin-claim accounts into the trusted registry; it is not the act of appointing the buyer. In the current implementation, bootstrap requires the signed-in actor to have an enabled account with the strict `admin: true` claim. It does not use the actor's `emailVerified` field as the handoff check. By contrast, granting a new clinic manager explicitly requires the candidate account's `emailVerified === true`. The read-only inventory reports email verification so it is visible, but it does not send verification messages or modify accounts.
+
+**In-app manager access is not cloud-project ownership.** Revoking the developer UID from the RAM CLINICS manager registry does not remove that person's Google Cloud/Firebase IAM access, project ownership, billing access, Cloudflare account access, GitHub repository access, domain/DNS control, signing keys, or store-publisher access. If the clinic is buying an independently operated installation, its cloud project, billing, hosting, domain, and store ownership must be transferred or created under clinic-controlled accounts as separate release tasks. If the product is operated as a vendor-hosted service, the vendor remains infrastructure operator by design and must keep clinic data isolated.
+
+The current data model and global manager registry are for a single clinic installation; do not place multiple unrelated clinics in one shared Firebase project until tenant isolation is implemented and tested across every collection, callable function, query, cache, backup, and rules boundary. Use a separate Firebase project per clinic for independent installations. `ram-care-security-test` is a test project only and must not become a buyer's production project.
+
 ## One-time manager-registry bootstrap — test project only
 
 The trusted manager registry is not automatically created. The first bootstrap must be performed by a currently trusted administrator after the reviewed callable functions have been explicitly deployed to `ram-care-security-test`. This procedure has **not** been run against the live project.
@@ -17,19 +35,19 @@ gcloud config set project ram-care-security-test
 GCLOUD_PROJECT=ram-care-security-test CONFIRM_PROJECT_ID=ram-care-security-test npm --prefix functions run managers:list
 ```
 
-This inventory command is read-only: it lists enabled Firebase Authentication accounts with the strict `admin: true` custom claim and reports disabled admin-claim accounts separately. Review the returned UIDs and email-verification state inside Cloud Shell; do not paste full UIDs, emails, or setup links into chat or tickets. If permission is denied, stop and request only the missing read permission through the project owner; do not grant claims or change IAM to make the command pass.
+This inventory command is read-only: it lists enabled Firebase Authentication accounts with the strict `admin: true` custom claim and reports disabled admin-claim accounts separately. Review the returned UIDs and email-verification state inside Cloud Shell; do not paste full UIDs, emails, or setup links into chat or tickets. The UID list for bootstrap must contain the currently signed-in enabled admin-claim account and every other enabled admin-claim account that should remain active immediately after bootstrap. If permission is denied, stop and request only the missing read permission through the project owner; do not grant claims or change IAM to make the command pass.
 
-Before invoking the UI's one-time initialization, verify that every intended, currently enabled manager UID is present in the list and that the signed-in current manager UID is included. The confirmation checkbox and dialog show the exact list to be saved. An enabled admin-claim account omitted from the list will lose manager access after initialization. The registry cannot be initialized a second time; do not submit the form until the candidate function deployment, current project, and complete list have been independently checked.
+Before invoking the UI's one-time initialization, verify the Firebase project, the complete list of currently enabled admin-claim UIDs, and the deployment source. The confirmation checkbox and dialog show the exact list to be saved. An enabled admin-claim account omitted from the list will lose manager access after initialization. The registry cannot be initialized a second time; do not submit the form until the reviewed candidate functions and rules are deployed to the isolated test project and the full UID list has been independently checked. Do not initialize the buyer's production environment by copying the developer's test-project UID.
 
 ## Manager account handoff
 
 1. Use an email account owned and controlled by the clinic, not an employee's personal address.
-2. From the manager panel, create a candidate account. The new account is not an administrator yet.
+2. From the trusted manager panel, create a candidate account. The new account is not an administrator yet.
 3. Give the intended recipient the email-verification and password-reset links securely. Never publish these links in tickets, logs, or chat.
 4. After the recipient verifies the email, grant manager access using the candidate UID.
-5. Sign in as the new manager and verify access to the dashboard, patient linking, and account administration.
-6. From the new manager's session, revoke the old manager UID. The server first closes the server-owned `ram_care_admin_access/{uid}` marker, so a stale token is denied by Firestore rules, then removes the Auth custom claim and attempts to revoke refresh tokens.
-7. Never revoke the last active manager. Never revoke the current session's own UID. Keep a second manager active while performing the handoff.
+5. Have the new clinic manager sign in and verify access to the dashboard, patient linking, and account administration.
+6. From the new manager's session, revoke the temporary developer/seller manager UID. The server first closes the server-owned `ram_care_admin_access/{uid}` marker, so a stale token is denied by Firestore rules, then removes the Auth custom claim and attempts to revoke refresh tokens.
+7. Never revoke the last active manager. Never revoke the current session's own UID. Keep the clinic manager active while removing the previous manager.
 
 The manager UID and setup links are sensitive. Treat the setup links as bearer credentials until used or expired.
 
@@ -50,6 +68,7 @@ The manager UID and setup links are sensitive. Treat the setup links as bearer c
 - Verify the public booking request appears in the authenticated clinic queue and remains unconfirmed until staff confirms it.
 - Reconcile the exact Cloudflare Pages production commit, the served HTML, Firebase project IDs, and deployed Firestore rules. The existing Pages root previously showed a source mismatch, so do not promote it based only on CI.
 - Keep production patient data untouched until the reviewed source and published rules are reconciled and a rollback path is documented.
+- Decide whether the buyer receives a separate clinic-owned cloud installation or uses a vendor-hosted service. Confirm IAM, billing, hosting, domain, repository, signing keys, and store-publisher ownership separately from in-app manager access.
 
 ## Google Play and Apple App Store
 
