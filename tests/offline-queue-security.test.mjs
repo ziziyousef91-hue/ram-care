@@ -151,6 +151,13 @@ test("session records require a safe assigned doctor UID", () => {
   assert.equal(validateRecordPayload("sessions", "s-uid", sessionRecord("s-uid", { doctorUid: undefined })), false);
 });
 
+test("session records require a safe assigned doctor UID", () => {
+  assert.equal(validateRecordPayload("sessions", "s-uid", sessionRecord("s-uid")), true);
+  assert.equal(validateRecordPayload("sessions", "s-uid", sessionRecord("s-uid", { doctorUid: "" })), false);
+  assert.equal(validateRecordPayload("sessions", "s-uid", sessionRecord("s-uid", { doctorUid: "bad/uid" })), false);
+  assert.equal(validateRecordPayload("sessions", "s-uid", sessionRecord("s-uid", { doctorUid: undefined })), false);
+});
+
 test("all current application record shapes pass their matching payload schema", () => {
   const records = [
     ["patients", "p-1", patientRecord("p-1", { name: "Patient", age: "9", phone: "01000000000", examFee: 100, branch: "Main", type: "Exam", stage: "new" })],
