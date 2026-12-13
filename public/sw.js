@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "ram-care-cache-v9";
+const CACHE_NAME = "ram-care-cache-v10";
 
 const FILES_TO_CACHE = [
   "./",
@@ -14,7 +14,10 @@ const FILES_TO_CACHE = [
   "./patient-readiness-audit.js",
   "./backup-crypto.js",
   "./manifest.json",
-  "./privacy.html"
+  "./privacy.html",
+  "./booking.html",
+  "./patient.html",
+  "./account-access.html"
 ];
 
 self.addEventListener("install", (event) => {
