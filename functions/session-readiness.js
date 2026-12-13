@@ -61,6 +61,10 @@ export function createSessionReadinessHandler({ db, auth, HttpsError, maxSession
     if (caller.disabled === true || caller.customClaims?.admin !== true) {
       throw new HttpsError("permission-denied", "Current administrator access has been revoked or disabled.");
     }
+    const marker = await db.doc("ram_care_admin_access/" + request.auth.uid).get();
+    if (marker.exists && marker.data()?.active !== true) {
+      throw new HttpsError("permission-denied", "This administrator account has been revoked.");
+    }
 
     let snapshot;
     try {
