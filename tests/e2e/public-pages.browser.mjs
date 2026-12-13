@@ -84,6 +84,8 @@ async function run() {
 
     assert.equal(await page.locator('a[href="./booking.html"]').count(), 1,
       "the staff login screen should link to the separate public booking page");
+    assert.equal(await page.locator('a[href="./patient.html"]').count(), 1,
+      "the staff login screen should link to the patient account portal");
 
     const bookingPage = await browser.newPage({ serviceWorkers: "block" });
     let submittedPayload = null;
@@ -133,9 +135,29 @@ async function run() {
     assert.equal(submittedPayload.diagnosis, undefined,
       "the public booking form must not submit diagnosis or clinical information");
 
+    assert.equal(await bookingPage.locator('a[href="./patient.html"]').count(), 1,
+      "patients should be able to navigate from public booking to the patient portal");
+
+    const patientPage = await browser.newPage({ serviceWorkers: "block" });
+    await patientPage.goto("http://127.0.0.1:" + address.port + "/patient.html", { waitUntil: "domcontentloaded" });
+    assert.match(await patientPage.title(), /بوابة المريض.*RAM CLINICS/i,
+      "patient portal should have its own page title");
+    assert.equal(await patientPage.locator("#portal").isVisible(), false,
+      "patient data must remain hidden until authenticated and linked");
+    assert.equal(await patientPage.locator("#loginButton").isDisabled(), true,
+      "local previews must not authenticate against the clinic Firebase project");
+    assert.equal(await patientPage.locator("#registerButton").isDisabled(), true,
+      "local previews must not create accounts in the clinic Firebase project");
+    assert.match(await patientPage.locator("#authNotice").innerText(), /نسخة معاينة غير متصلة ببيانات العيادة/,
+      "patient portal should block Firebase auth on preview hosts");
+    assert.equal(await patientPage.locator('a[href="./booking.html"]').count(), 1,
+      "the patient portal should provide a no-login booking link");
+    assert.equal(await patientPage.locator('a[href="./index.html"]').count(), 1,
+      "the patient portal should link back to staff/clinic login");
+
     assert.ok(pageErrors.every(message => message.includes("Blocked Firebase production initialization on unapproved hostname: 127.0.0.1")),
       "the only staff-app browser module error should be the expected production-Firebase host guard");
-    console.log("Public Pages browser smoke passed: staff login remains gated, patient booking opens without login, and a synthetic request submits only contact/scheduling fields.");
+    console.log("Public Pages browser smoke passed: staff login remains gated, public booking works without sign-in, patient portal is isolated, and preview hosts cannot touch Firebase.");
   } finally {
     try { await browser?.close(); } catch {}
     if (server.listening) await new Promise(resolve => server.close(resolve));
