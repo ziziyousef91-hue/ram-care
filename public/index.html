@@ -272,6 +272,7 @@
           <option value="reception">الريسبشن (حجز ومتابعة وملاحظات)</option>
           <option value="nursing">التمريض (صرف العلاج والجلسات)</option>
           <option value="intern">طبيب امتياز (استعراض فقط)</option>
+          <option value="session_doctor">دكتور الجلسات</option>
           <option value="patient">بوابة المريض (حجز وكارت المتابعة)</option>
         </select>
         <button id="themeBtn" class="secondary" type="button">الوضع النهاري</button>
@@ -1959,6 +1960,7 @@
       firestoreUnsubscribers.forEach(unsub => { try { unsub(); } catch (e) {} });
       firestoreUnsubscribers = [];
       listenersStarted = false;
+      stopSessionReadinessListener();
     }
     function reconcileStaffSnapshot(type, cloudItems, isFromCache) {
       const localItems = type === "bookings" ? state.bookings : staffData[type];
@@ -2175,6 +2177,8 @@
     onAuthStateChanged(auth, async user => {
       const generation = ++authStateGeneration;
       if (!user) {
+        stopStaffProfileListener();
+        stopFirestoreListeners();
         const authNotice = pendingAuthNotice;
         pendingAuthNotice = "";
         clearLocalStateWhileLoggedOut();
