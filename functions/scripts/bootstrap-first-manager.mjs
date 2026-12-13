@@ -267,17 +267,22 @@ export async function bootstrapFirstClinicManager({
       try { await closeRegistryAfterUncertainClaim(db, preflight.owner.uid); } catch {}
       refuse("the Auth result is uncertain. The registry was closed if possible; inspect Auth claims and the manager registry with privileged read-only tooling before retrying.");
     }
-    if (afterFailedWrite.customClaims?.admin === true
-      && sameOwner(afterFailedWrite, preflight.email)) {
-      return {
-        success: true,
-        recoveredAuthWrite: true,
-        projectId,
-        ownerUid: preflight.owner.uid,
-        ownerEmail: preflight.email,
-        role: "admin",
-        registryInitialized: true,
-      };
+    if (afterFailedWrite.customClaims?.admin === true) {
+      if (sameOwner(afterFailedWrite, preflight.email)) {
+        return {
+          success: true,
+          recoveredAuthWrite: true,
+          projectId,
+          ownerUid: preflight.owner.uid,
+          ownerEmail: preflight.email,
+          role: "admin",
+          registryInitialized: true,
+        };
+      }
+      // The claim exists but the account no longer satisfies the owner checks.
+      // Never delete the registry here: absent-registry legacy rules could reopen access.
+      try { await closeRegistryAfterUncertainClaim(db, preflight.owner.uid); } catch {}
+      refuse("the Auth admin claim exists but owner verification changed. The registry was closed if possible; inspect the account and registry before retrying.");
     }
     try {
       await rollbackBeforeClaim(db, preflight.owner.uid);
