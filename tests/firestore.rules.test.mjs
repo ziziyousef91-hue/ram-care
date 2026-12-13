@@ -353,6 +353,29 @@ test("client-provided admin-like fields and the legacy manager UID do not grant 
   }
 });
 
+test("revoked manager marker overrides a stale admin token and remains server-owned", async () => {
+  await testEnv.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), "ram_care_admin_access", ADMIN_UID), {
+      active: false,
+    });
+  });
+  const staleAdmin = testEnv.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
+  await assertFails(getDoc(doc(staleAdmin, "ram_care_patient_finance", PATIENT_ID)));
+  await assertFails(getDoc(doc(staleAdmin, "ram_care_admin_access", ADMIN_UID)));
+  await assertFails(setDoc(doc(staleAdmin, "ram_care_admin_access", ADMIN_UID), { active: true }));
+});
+
+test("active manager marker permits admin access but cannot be changed from a browser client", async () => {
+  await testEnv.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), "ram_care_admin_access", ADMIN_UID), {
+      active: true,
+    });
+  });
+  const db = testEnv.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
+  await assertSucceeds(getDoc(doc(db, "ram_care_patient_finance", PATIENT_ID)));
+  await assertFails(setDoc(doc(db, "ram_care_admin_access", ADMIN_UID), { active: false }));
+});
+
 test("only a trusted admin custom claim unlocks legacy and financial records", async () => {
   const db = testEnv.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
   await assertSucceeds(getDoc(doc(db, "ram_care_patient_finance", PATIENT_ID)));
