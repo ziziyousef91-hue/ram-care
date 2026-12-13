@@ -2834,7 +2834,7 @@
           result.className = "notice error";
           return;
         }
-        if (!email || email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/u.test(email)) {
+        if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email)) {
           result.textContent = "أدخلي بريدًا صحيحًا يتحكم فيه مالك العيادة.";
           result.className = "notice error";
           return;
