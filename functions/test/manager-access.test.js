@@ -41,12 +41,16 @@ function environment({
   for (const [uid, profile] of Object.entries(profiles)) docs.set("ram_care_users/" + uid, structuredClone(profile));
   for (const [uid, marker] of Object.entries(markers)) docs.set("ram_care_admin_access/" + uid, structuredClone(marker));
   docs.set("ram_care_security_config/managerRegistryV1", {
-    initialized: true, activeUids: ["manager-a", "manager-b"],
+    initialized: true,
+    activeUids: [...authUsers.values()]
+      .filter(user => user.disabled !== true && user.customClaims?.admin === true)
+      .map(user => user.uid),
   });
   for (const [uid, candidate] of Object.entries(managerCandidates)) {
     docs.set("ram_care_manager_candidates/" + uid, structuredClone(candidate));
   }
   let nextUid = 0;
+  let transactionQueue = Promise.resolve();
   const db = {
     doc(path) {
       return {
@@ -74,15 +78,23 @@ function environment({
       };
     },
     async runTransaction(callback) {
-      // Serialize fake transactions so tests can assert last-manager protection.
-      const tx = {
-        async get(ref) {
-          const value = docs.get(ref.path);
-          return { exists: value !== undefined, data: () => value === undefined ? undefined : structuredClone(value) };
-        },
-        set(ref, value) { docs.set(ref.path, structuredClone(value)); },
+      // Commit each fake transaction atomically in queue order, like Firestore retries.
+      const execute = async () => {
+        const writes = new Map();
+        const tx = {
+          async get(ref) {
+            const value = docs.get(ref.path);
+            return { exists: value !== undefined, data: () => value === undefined ? undefined : structuredClone(value) };
+          },
+          set(ref, value) { writes.set(ref.path, structuredClone(value)); },
+        };
+        const result = await callback(tx);
+        for (const [path, value] of writes) docs.set(path, value);
+        return result;
       };
-      return callback(tx);
+      const run = transactionQueue.then(execute);
+      transactionQueue = run.catch(() => {});
+      return run;
     },
     inspect(path) {
       const value = docs.get(path);
@@ -271,4 +283,24 @@ test("revoked manager marker blocks a stale admin token before claim refresh", a
     }),
     error => error.code === "permission-denied",
   );
+});
+
+test("concurrent revocations cannot remove the last active manager", async () => {
+  const env = environment({
+    users: [
+      { uid: "manager-a", email: "a@example.test", emailVerified: true, disabled: false, customClaims: { admin: true } },
+      { uid: "manager-b", email: "b@example.test", emailVerified: true, disabled: false, customClaims: { admin: true } },
+      { uid: "manager-c", email: "c@example.test", emailVerified: true, disabled: false, customClaims: { admin: true } },
+    ],
+  });
+  const revoke = handler(env, createRevokeManagerRoleHandler);
+  const outcomes = await Promise.allSettled([
+    revoke({ ...env.adminRequest, data: { uid: "manager-b" } }),
+    revoke({ ...env.adminRequest, data: { uid: "manager-c" } }),
+  ]);
+  assert.equal(outcomes.filter(result => result.status === "fulfilled").length, 1);
+  assert.equal(outcomes.filter(result => result.status === "rejected").length, 1);
+  const registry = env.db.inspect("ram_care_security_config/managerRegistryV1");
+  assert.equal(registry.activeUids.length, 2);
+  assert.ok(registry.activeUids.includes("manager-a"));
 });
