@@ -42,6 +42,12 @@
 
   <div id="managerPanel" hidden>
     <section class="card">
+      <div class="rowtop"><div><h2>جاهزية وصول دكاترة الجلسات</h2><p class="muted">قبل تفعيل أي حساب «طبيب الجلسات»، يتم فحص سجل الجلسات من الخادم. الحساب يرى جلساته المرتبطة بحسابه فقط ولا يغيّر إلا حالتها.</p></div><span class="tag">فحص من الخادم</span></div>
+      <div class="actions"><button id="auditSessionsBtn" type="button">فحص واعتماد سجلات الجلسات</button></div>
+      <div id="sessionAuditStatus" class="notice" role="status" aria-live="polite">إذا كان سجل الجلسات فارغًا، يمكن اعتماد الجاهزية كبداية نظيفة. السجلات القديمة غير المطابقة ستوقف التفعيل حتى تُراجع.</div>
+    </section>
+
+    <section class="card">
       <div class="rowtop"><div><h2>إنشاء حساب للفريق</h2><p class="muted">أنشئي حساب استقبال أو طبيب أو تمريض/جلسات. سيظهر رابط تعيين كلمة المرور مرة واحدة؛ انسخيه وابعتيه للشخص الصحيح عبر قناة خاصة.</p></div><span class="tag">المدير فقط</span></div>
       <form id="createForm">
         <div class="fields">
@@ -49,6 +55,7 @@
           <div><label for="newRole">الدور</label><select id="newRole" required>
             <option value="reception">الاستقبال</option>
             <option value="doctor">الطبيب</option>
+            <option value="session_doctor">طبيب الجلسات — الجلسات المعيّنة فقط</option>
             <option value="nursing">التمريض / متابعة الخطة</option>
             <option value="intern">متدرب (وصول محدود جدًا)</option>
           </select></div>
@@ -89,7 +96,7 @@
     projectId: "ram-care-security-test",
     storageBucket: "ram-care-security-test.firebasestorage.app",
     messagingSenderId: "1004264424521",
-    appId: "1:6c959b9494283536c6b98"
+    appId: "1:1004264424521:web:6c959b9494283536c6b98"
   };
   // Keep one named client instance so this page does not collide with other app modules.
   const app = initializeApp(firebaseConfig, "ramClinicsAccountAccess");
@@ -98,6 +105,7 @@
   const listAccounts = httpsCallable(functions, "listAccountUsers");
   const createTeamAccount = httpsCallable(functions, "createTeamAccount");
   const setAccountAccess = httpsCallable(functions, "setAccountAccess");
+  const auditAndApproveSessionDoctors = httpsCallable(functions, "auditAndApproveSessionDoctors");
   const $ = id => document.getElementById(id);
   let permittedAdmin = null;
   let accountRows = [];
@@ -105,7 +113,8 @@
 
   const roleLabels = {
     unassigned:"لم يُحدد", admin:"مدير", reception:"استقبال", doctor:"طبيب",
-    nursing:"تمريض / متابعة خطة", intern:"متدرب", patient:"مريض"
+    nursing:"تمريض / متابعة خطة", intern:"متدرب", patient:"مريض",
+    session_doctor:"طبيب الجلسات"
   };
   function notice(id, message, kind="") {
     const element = $(id);
@@ -186,7 +195,7 @@
       roleWrap.appendChild(element("label","", "الدور"));
       const role = document.createElement("select");
       role.appendChild(roleOption("", "اختاري الدور", account.role === "unassigned" ? "" : account.role));
-      for (const value of ["reception","doctor","nursing","intern","patient"]) {
+      for (const value of ["reception","doctor","session_doctor","nursing","intern","patient"]) {
         role.appendChild(roleOption(value,roleLabels[value],account.role));
       }
       roleWrap.appendChild(role);
@@ -260,7 +269,9 @@
       $("resetLink").value=result.data.passwordResetLink;
       $("resetLinkPanel").hidden=false;
       $("newEmail").value="";
-      notice("createStatus","أُنشئ الحساب. ابعتي رابط كلمة المرور للشخص المقصود عبر قناة خاصة. لا تفتحي الرابط من حساب المدير.", "success");
+      notice("createStatus", result.data.role === "session_doctor" && result.data.active !== true
+        ? "أُنشئ الحساب بحالة موقوفة للحماية. شغّلي فحص سجلات الجلسات أولًا ثم فعّلي الحساب من القائمة إذا اجتاز الفحص. ابعتي رابط كلمة المرور عبر قناة خاصة."
+        : "أُنشئ الحساب. ابعتي رابط كلمة المرور للشخص المقصود عبر قناة خاصة. لا تفتحي الرابط من حساب المدير.", "success");
       await reloadAccounts();
     }catch(error){notice("createStatus",error?.message||"تعذر إنشاء الحساب.", "error");}
     finally{$("createButton").disabled=false;}
@@ -271,6 +282,24 @@
     catch{ $("resetLink").focus();$("resetLink").select();notice("createStatus","حددي الرابط وانسخيه يدويًا. لا ترسليه في مجموعة عامة.", "error");}
   });
   $("hideResetLink").addEventListener("click",()=>{$("resetLink").value="";$("resetLinkPanel").hidden=true;});
+
+  $("auditSessionsBtn").addEventListener("click",async()=>{
+    if(!permittedAdmin || auth.currentUser?.uid!==permittedAdmin)return;
+    $("auditSessionsBtn").disabled=true;
+    notice("sessionAuditStatus","جاري فحص سجل الجلسات والتحقق من تعيين كل جلسة لحساب طبيب جلسات…");
+    try{
+      const result=await auditAndApproveSessionDoctors();
+      const data=result.data||{};
+      if(data.approved===true){
+        notice("sessionAuditStatus","اجتاز السجل الفحص. عدد الجلسات: "+data.sessionsCount+"، وسجلات غير مطابقة: 0. أصبح بإمكانك تفعيل حسابات دكاترة الجلسات.", "success");
+      }else{
+        notice("sessionAuditStatus","لم يجتز السجل الفحص. عدد الجلسات: "+(data.sessionsCount??"غير معروف")+"، سجلات غير مطابقة: "+(data.invalidCount??"غير معروف")+". لن يتم فتح وصول دكاترة الجلسات حتى إصلاح السجلات وإعادة الفحص.", "error");
+      }
+      await reloadAccounts();
+    }catch(error){
+      notice("sessionAuditStatus",error?.message||"تعذر إكمال الفحص. لم يتم فتح وصول دكاترة الجلسات.", "error");
+    }finally{$("auditSessionsBtn").disabled=false;}
+  });
   $("reloadAccounts").addEventListener("click",()=>void reloadAccounts());
   $("logoutButton").addEventListener("click",async()=>{permittedAdmin=null;await signOut(auth);});
   onAuthStateChanged(auth,user=>void checkAdmin(user));
