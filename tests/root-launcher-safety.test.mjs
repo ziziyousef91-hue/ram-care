@@ -111,3 +111,21 @@ test("public booking remains disabled until its Cloud Functions project matches 
   assert.match(html.slice(guard, submitListener), /return;/);
 });
 
+test("Cloudflare Pages root fallback preserves standalone clinic portal routes", () => {
+  const redirects = readFileSync(resolve(root, "_redirects"), "utf8");
+  const routeMappings = [
+    ["/manager-signup.html", "/public/manager-signup.html"],
+    ["/patient.html", "/public/patient.html"],
+    ["/staff-request.html", "/public/staff-request.html"],
+    ["/booking.html", "/public/booking.html"],
+  ];
+
+  for (const [route, target] of routeMappings) {
+    assert.ok(
+      redirects.split(/\r?\n/).includes(`${route} ${target} 200`),
+      `Cloudflare Pages must internally rewrite ${route} to ${target}`,
+    );
+    assert.match(readFileSync(resolve(root, target.slice(1)), "utf8"), /<!doctype html>/i);
+  }
+  assert.doesNotMatch(redirects, /^\s*\/\*\s+/m, "do not introduce a broad SPA catch-all rewrite");
+});
