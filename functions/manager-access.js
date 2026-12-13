@@ -270,6 +270,9 @@ export function createGrantManagerRoleHandler({ db, auth, HttpsError }) {
     if (activeUidsBeforeGrant.includes(uid)) {
       fail(HttpsError, "already-exists", "The candidate is already listed as a trusted manager.");
     }
+    if (!activeUidsBeforeGrant.includes(candidate.createdBy)) {
+      fail(HttpsError, "failed-precondition", "The manager who nominated this account is no longer active; create a fresh nomination.");
+    }
 
     try {
       // Commit registry membership and candidate status atomically to prevent partial grants.
@@ -291,6 +294,9 @@ export function createGrantManagerRoleHandler({ db, auth, HttpsError }) {
           || currentCandidate.email !== normalizeEmail(target.email)
           || typeof currentCandidate.createdBy !== "string") {
           throw Object.assign(new Error("Manager candidate is no longer pending."), { code: "failed-precondition" });
+        }
+        if (!activeUids.includes(currentCandidate.createdBy)) {
+          throw Object.assign(new Error("The nominating manager is no longer active."), { code: "failed-precondition" });
         }
         if (activeUids.includes(uid)) {
           throw Object.assign(new Error("Candidate is already in the manager registry."), { code: "already-exists" });
