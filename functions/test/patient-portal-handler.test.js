@@ -110,6 +110,13 @@ test("does not overwrite a staff role or relink an account to another patient", 
   await assert.rejects(handler(other)({ ...ADMIN, ...INPUT }), (error) => error.code === "already-exists");
 });
 
+test("refuses to accept a malformed pre-existing patient profile", async () => {
+  const malformed = fakeEnvironment({
+    profiles: { "verified-patient-uid": { role: "patient", active: true, patientId: "pat_12345", email: "unexpected@example.com" } },
+  });
+  await assert.rejects(handler(malformed)({ ...ADMIN, ...INPUT }), (error) => error.code === "failed-precondition");
+});
+
 test("is idempotent for an already linked active patient and refuses to silently reactivate disabled accounts", async () => {
   const active = fakeEnvironment({ profiles: { "verified-patient-uid": { role: "patient", active: true, patientId: "pat_12345" } } });
   assert.deepEqual(await handler(active)({ ...ADMIN, ...INPUT }), {
