@@ -9,7 +9,7 @@ import { createPatientPortalLinkHandler } from "./patient-portal-handler.js";
 import { createStaffAccountLinkHandler } from "./staff-portal-handler.js";
 import { createSessionReadinessHandler } from "./session-readiness.js";
 import { createListMyAssignedSessionsHandler, createUpdateMyAssignedSessionStatusHandler } from "./session-doctor-handler.js";
-import { createManagerCandidateHandler, createGrantManagerRoleHandler, createRevokeManagerRoleHandler } from "./manager-access.js";
+import { createInitializeManagerRegistryHandler, createManagerCandidateHandler, createGrantManagerRoleHandler, createRevokeManagerRoleHandler } from "./manager-access.js";
 import { createPatientBookingsHandler } from "./patient-bookings-handler.js";
 
 initializeApp();
@@ -68,6 +68,12 @@ export const listMyAssignedSessions = onCall(
 export const updateMyAssignedSessionStatus = onCall(
   { region: "us-central1", maxInstances: 5, memory: "256MiB" },
   createUpdateMyAssignedSessionStatusHandler({ db, auth: getAuth(), HttpsError })
+);
+
+// One-time migration: only existing enabled admin-claim accounts explicitly listed by the current manager are marked active.
+export const initializeManagerRegistry = onCall(
+  { region: "us-central1", maxInstances: 1, memory: "256MiB" },
+  createInitializeManagerRegistryHandler({ db, auth: getAuth(), HttpsError })
 );
 
 export const createManagerCandidate = onCall(
