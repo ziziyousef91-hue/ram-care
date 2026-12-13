@@ -48,7 +48,13 @@ function environment({ profile = PATIENT, rows = [booking("own")] } = {}) {
                   const matching = rows.filter(item => item.patientId === value);
                   return {
                     size: matching.length,
-                    docs: matching.slice(0, max).map(item => ({ id: item.id, data: () => structuredClone(item) })),
+                    docs: matching.slice(0, max).map(item => ({
+                      id: item.id,
+                      data: () => {
+                        const { id, ...documentData } = item;
+                        return structuredClone(documentData);
+                      },
+                    })),
                   };
                 },
               };
