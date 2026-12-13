@@ -12,7 +12,7 @@ function validUid(value) {
 const MANAGER_REGISTRY_PATH = "ram_care_security_config/managerRegistryV1";
 const TEST_ONLY_FIREBASE_PROJECT_ID = "ram-care-security-test";
 
-function assertManagerProjectAllowed(HttpsError, projectId) {
+function assertManagerProjectAllowed(HttpsError, projectId, approvedProjectId) {
   const runtimeProjectId = projectId
     || process.env.GCLOUD_PROJECT
     || process.env.GCP_PROJECT
@@ -23,6 +23,16 @@ function assertManagerProjectAllowed(HttpsError, projectId) {
   }
   if (runtimeProjectId === TEST_ONLY_FIREBASE_PROJECT_ID) {
     fail(HttpsError, "failed-precondition", "Manager-access changes are disabled in the test-only Firebase project.");
+  }
+
+  const configuredApprovedProjectId = approvedProjectId
+    || process.env.RAM_CLINICS_MANAGER_PROJECT_ID
+    || "";
+  if (!configuredApprovedProjectId) {
+    fail(HttpsError, "failed-precondition", "Manager-access changes are disabled because no clinic-approved Firebase project ID is configured.");
+  }
+  if (runtimeProjectId !== configuredApprovedProjectId) {
+    fail(HttpsError, "failed-precondition", "Manager-access changes are disabled because the runtime Firebase project is not the explicitly approved clinic project.");
   }
 }
 
@@ -107,9 +117,9 @@ async function requireInitializedManagerRegistry(actorUid, { db, HttpsError }) {
   }
 }
 
-export function createInitializeManagerRegistryHandler({ db, auth, HttpsError, projectId }) {
+export function createInitializeManagerRegistryHandler({ db, auth, HttpsError, projectId, approvedProjectId }) {
   return async function initializeManagerRegistry(request) {
-    assertManagerProjectAllowed(HttpsError, projectId);
+    assertManagerProjectAllowed(HttpsError, projectId, approvedProjectId);
     const actorUid = await requireCurrentAdmin(request, { db, auth, HttpsError });
     const requested = request.data?.managerUids;
     if (!Array.isArray(requested) || requested.length < 1 || requested.length > 20
@@ -167,9 +177,9 @@ export function createInitializeManagerRegistryHandler({ db, auth, HttpsError, p
   };
 }
 
-export function createManagerCandidateHandler({ db, auth, HttpsError, projectId }) {
+export function createManagerCandidateHandler({ db, auth, HttpsError, projectId, approvedProjectId }) {
   return async function createManagerCandidate(request) {
-    assertManagerProjectAllowed(HttpsError, projectId);
+    assertManagerProjectAllowed(HttpsError, projectId, approvedProjectId);
     const actorUid = await requireCurrentAdmin(request, { db, auth, HttpsError });
     await requireInitializedManagerRegistry(actorUid, { db, HttpsError });
     const email = normalizeEmail(request.data?.email);
@@ -232,9 +242,9 @@ export function createManagerCandidateHandler({ db, auth, HttpsError, projectId 
   };
 }
 
-export function createGrantManagerRoleHandler({ db, auth, HttpsError, projectId }) {
+export function createGrantManagerRoleHandler({ db, auth, HttpsError, projectId, approvedProjectId }) {
   return async function grantManagerRole(request) {
-    assertManagerProjectAllowed(HttpsError, projectId);
+    assertManagerProjectAllowed(HttpsError, projectId, approvedProjectId);
     const actorUid = await requireCurrentAdmin(request, { db, auth, HttpsError });
     await requireInitializedManagerRegistry(actorUid, { db, HttpsError });
     const uid = request.data?.uid;
@@ -353,9 +363,9 @@ export function createGrantManagerRoleHandler({ db, auth, HttpsError, projectId 
   };
 }
 
-export function createRevokeManagerRoleHandler({ db, auth, HttpsError, projectId }) {
+export function createRevokeManagerRoleHandler({ db, auth, HttpsError, projectId, approvedProjectId }) {
   return async function revokeManagerRole(request) {
-    assertManagerProjectAllowed(HttpsError, projectId);
+    assertManagerProjectAllowed(HttpsError, projectId, approvedProjectId);
     const actorUid = await requireCurrentAdmin(request, { db, auth, HttpsError });
     const uid = request.data?.uid;
     if (!validUid(uid) || uid === actorUid) {
