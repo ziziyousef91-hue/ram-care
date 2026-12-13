@@ -103,14 +103,6 @@ service cloud.firestore {
         && data.sessionsCount is int && data.sessionsCount >= 0 && data.sessionsCount <= 100000;
     }
 
-    function sessionDoctorsApproved() {
-      return signedIn()
-        && exists(sessionDoctorReadinessPath())
-        && safeSessionDoctorReadiness(get(sessionDoctorReadinessPath()).data)
-        && get(sessionDoctorReadinessPath()).data.sessionsReady == true
-        && get(sessionDoctorReadinessPath()).data.invalidCount == 0;
-    }
-
     function safeSessionRecord(data) {
       return data.keys().hasOnly([
           "id", "patientName", "type", "price", "doctor", "doctorUid",
@@ -287,24 +279,12 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // Session doctors may see only sessions assigned to their UID and may update status only.
-    // The query must filter by doctorUid; Firestore rules never act as result filters.
+    // Session documents include financial fields. A session doctor cannot read or write them directly:
+    // trusted callables return a non-financial projection and validate status-only updates on the server.
     match /ram_care_sessions/{sessionId} {
-      allow get, list: if isAdmin()
-        || (hasActiveRole(["session_doctor"])
-          && sessionDoctorsApproved()
-          && resource.data.doctorUid == request.auth.uid
-          && safeSessionRecord(resource.data));
+      allow get, list: if isAdmin();
       allow create: if isAdmin() && validSessionRecord(sessionId);
-      allow update: if (isAdmin() && validSessionRecord(sessionId))
-        || (hasActiveRole(["session_doctor"])
-          && sessionDoctorsApproved()
-          && resource.data.doctorUid == request.auth.uid
-          && safeSessionRecord(resource.data)
-          && validSessionRecord(sessionId)
-          && request.resource.data.doctorUid == request.auth.uid
-          && request.resource.data.status in ["لم تتم بعد", "تمت"]
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "updatedAt"]));
+      allow update: if isAdmin() && validSessionRecord(sessionId);
       allow delete: if isAdmin();
     }
     // Booking records contain scheduling/contact fields only. Clinical fields
