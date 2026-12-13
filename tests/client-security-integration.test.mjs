@@ -92,6 +92,7 @@ test("all public auth pages use one Firebase client project and fail closed on t
 test("public booking Cloud Function requires an explicitly approved non-test Firebase project", () => {
   const index = readFileSync(new URL("../functions/index.js", import.meta.url), "utf8");
   const booking = readFileSync(new URL("../functions/public-booking.js", import.meta.url), "utf8");
+  const projectGuard = readFileSync(new URL("../functions/project-guard.js", import.meta.url), "utf8");
 
   assert.match(index, /const approvedProjectId = process\.env\.RAM_CLINICS_APPROVED_PROJECT_ID \|\| ""/);
   assert.match(index, /createPublicBookingHandler\(\{[\s\S]*?projectId: runtimeProjectId,[\s\S]*?approvedProjectId/);
@@ -99,10 +100,12 @@ test("public booking Cloud Function requires an explicitly approved non-test Fir
     .map(match => match[0]);
   assert.equal(callableBlocks.length, 11);
   assert.ok(callableBlocks.every(block => block.includes("approvedCallable(")));
-  assert.match(booking, /const TEST_ONLY_FIREBASE_PROJECT_ID = "ram-care-security-test"/);
-  assert.match(booking, /runtimeProjectId === TEST_ONLY_FIREBASE_PROJECT_ID/);
-  assert.match(booking, /!explicitlyApprovedProjectId/);
-  assert.match(booking, /runtimeProjectId !== explicitlyApprovedProjectId/);
+  assert.match(booking, /getFirebaseProjectApprovalFailure\(projectId, approvedProjectId\)/);
+  assert.match(projectGuard, /const TEST_ONLY_FIREBASE_PROJECT_ID = "ram-care-security-test"/);
+  assert.match(projectGuard, /runtimeProjectId === TEST_ONLY_FIREBASE_PROJECT_ID/);
+  assert.match(projectGuard, /!explicitlyApprovedProjectId/);
+  assert.match(projectGuard, /runtimeProjectId !== explicitlyApprovedProjectId/);
+  assert.match(projectGuard, /process\.env\.RAM_CLINICS_APPROVED_PROJECT_ID/);
   assert.match(booking, /return sendJson\(response, 503/);
 });
 
