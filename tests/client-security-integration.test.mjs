@@ -89,6 +89,19 @@ test("all public auth pages use one Firebase client project and fail closed on t
   assert.ok(pages[3].includes("لن يتم إنشاء حسابات"));
 });
 
+test("public booking Cloud Function requires an explicitly approved non-test Firebase project", () => {
+  const index = readFileSync(new URL("../functions/index.js", import.meta.url), "utf8");
+  const booking = readFileSync(new URL("../functions/public-booking.js", import.meta.url), "utf8");
+
+  assert.match(index, /const approvedBookingProjectId = process\.env\.RAM_CLINICS_BOOKING_PROJECT_ID \|\| ""/);
+  assert.match(index, /createPublicBookingHandler\(\{[\s\S]*?projectId: runtimeProjectId,[\s\S]*?approvedProjectId: approvedBookingProjectId/);
+  assert.match(booking, /const TEST_ONLY_FIREBASE_PROJECT_ID = "ram-care-security-test"/);
+  assert.match(booking, /runtimeProjectId === TEST_ONLY_FIREBASE_PROJECT_ID/);
+  assert.match(booking, /!explicitlyApprovedProjectId/);
+  assert.match(booking, /runtimeProjectId !== explicitlyApprovedProjectId/);
+  assert.match(booking, /return sendJson\(response, 503/);
+});
+
 test("the embedded RAM CLINICS browser module parses as JavaScript", () => {
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   const match = html.match(/<script type="module">([\s\S]*?)<\/script>/);
