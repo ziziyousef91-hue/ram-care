@@ -50,6 +50,20 @@ function fixture({
   });
   const db = {
     doc: ref,
+    async listCollections() {
+      const collectionIds = [...new Set([...documents.keys()].map(path => path.split("/")[0]))];
+      return collectionIds.map(id => ({
+        id,
+        limit() {
+          return {
+            async get() {
+              const hasDocuments = [...documents.keys()].some(path => path.startsWith(id + "/"));
+              return { empty: !hasDocuments, size: hasDocuments ? 1 : 0 };
+            },
+          };
+        },
+      }));
+    },
     async runTransaction(callback) {
       const writes = [];
       const transaction = {
@@ -194,6 +208,16 @@ test("if the Auth claim write fails, the unclaimed initial registry and marker a
   assert.equal(env.documents.has("ram_care_security_config/managerRegistryV1"), false);
   assert.equal(env.documents.has("ram_care_admin_access/clinic-owner-uid"), false);
   assert.equal(env.authUsers.get("clinic-owner-uid").customClaims.admin, undefined);
+});
+
+test("refuses first-owner bootstrap when any Firestore collection already contains documents", async () => {
+  const env = fixture({ docs: { "ram_care_bookings/booking-1": { status: "طلب أونلاين جديد" } } });
+  await assert.rejects(
+    bootstrapFirstClinicManager(args(env)),
+    /Firestore already contains documents/,
+  );
+  assert.equal(env.authUsers.get("clinic-owner-uid").customClaims.admin, undefined);
+  assert.equal(env.documents.has("ram_care_admin_access/clinic-owner-uid"), false);
 });
 
 test("writes are not attempted for a profile-bound owner account", async () => {
