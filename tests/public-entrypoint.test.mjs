@@ -154,3 +154,18 @@ test("offline queue acknowledges only the operation that actually completed", ()
   assert.match(queueModule, /export function removeProcessedQueueOperation/);
   assert.match(queueModule, /operations\.indexOf\(processedOperation\)/);
 });
+
+
+test("legacy root entrypoint only redirects to the reviewed public app", () => {
+  const rootHtml = readFileSync(resolve(root, "index.html"), "utf8");
+  assert.match(rootHtml, /<meta name="robots" content="noindex, nofollow"/);
+  assert.match(rootHtml, /http-equiv="refresh" content="0; url=\.\/public\/index\.html"/);
+  assert.ok(rootHtml.includes('window.location.replace("./public/index.html")'));
+  assert.ok(rootHtml.includes('href="./public/index.html"'));
+  assert.doesNotMatch(rootHtml, /const firebaseConfig|initializeApp\(|<script type="module">|ADMIN_UID/);
+
+  const rootWorker = readFileSync(resolve(root, "sw.js"), "utf8");
+  assert.ok(rootWorker.includes("self.registration.unregister()"));
+  assert.match(rootWorker, /ram-care-cache-v\(\?:\[1-6\]\)/);
+  assert.doesNotMatch(rootWorker, /caches\.delete\(key\).*ram-care-cache-v(?:1[2-9]|\d{3,})/s);
+});
