@@ -80,6 +80,15 @@ function fakeDb(seed = {}) {
 
 function fakeAuth(seedUsers = []) {
   const users = new Map(seedUsers.map(user => [user.uid, structuredClone(user)]));
+  if (!users.has("manager-uid")) {
+    users.set("manager-uid", {
+      uid: "manager-uid",
+      email: "manager@example.test",
+      emailVerified: true,
+      disabled: false,
+      customClaims: { admin: true },
+    });
+  }
   return {
     users,
     async getUser(uid) {
