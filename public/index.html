@@ -2741,6 +2741,54 @@
       });
     }
 
+    const revokeManagerForm = document.getElementById("revokeManagerForm");
+    if (revokeManagerForm) {
+      revokeManagerForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        const result = document.getElementById("revokeManagerResult");
+        const submit = document.getElementById("revokeManagerSubmit");
+        const uid = document.getElementById("revokeManagerUid").value.trim();
+        if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin" || !activeUserUid) {
+          result.textContent = "إلغاء صلاحيات مدير متاح للمدير الموثّق فقط.";
+          result.className = "notice error";
+          return;
+        }
+        if (!navigator.onLine) {
+          result.textContent = "يلزم اتصال بالخادم. لم تتغير الصلاحيات.";
+          result.className = "notice error";
+          return;
+        }
+        if (!uid || uid.length > 128 || uid === activeUserUid || uid.includes("/")) {
+          result.textContent = "أدخلي UID مدير آخر؛ لا يمكن إلغاء صلاحية حسابك من نفس الجلسة.";
+          result.className = "notice error";
+          return;
+        }
+        if (!window.confirm("سيُغلق وصول Firestore للمدير المحدد قبل إزالة صلاحية Auth. لا تتابعي قبل التأكد أن المدير الجديد دخل بنجاح. هل تريدين المتابعة؟")) return;
+        submit.disabled = true;
+        result.textContent = "جارٍ إلغاء صلاحية المدير المحدد...";
+        result.className = "notice";
+        try {
+          const response = await callServerRevokeManagerRole({ uid });
+          result.textContent = "تم إلغاء صلاحية المدير للحساب " + response.data.uid + ". تم إغلاق علامة الوصول قبل إزالة صلاحية Auth.";
+          result.className = "notice success";
+        } catch (error) {
+          console.error("Manager revocation failed:", error);
+          const messages = {
+            "functions/permission-denied": "صلاحية المدير الحالي غير مؤكدة.",
+            "functions/not-found": "لم يتم العثور على حساب المدير المحدد.",
+            "functions/failed-precondition": "لا يمكن إلغاء حسابك الحالي، أو أن الحساب المحدد ليس مديرًا، أو لن يبقى أي مدير فعّال.",
+            "functions/invalid-argument": "راجعي UID المدخل.",
+            "functions/unavailable": "تعذر التحقق من المديرين النشطين؛ لم تتغير الصلاحيات.",
+            "functions/internal": "تم إغلاق وصول Firestore، لكن إزالة claim تعثرت. راجعي سجل الدالة وأعيدي المحاولة."
+          };
+          result.textContent = messages[error?.code || ""] || "تعذر إلغاء الصلاحية؛ راجعي سجل الدالة.";
+          result.className = "notice error";
+        } finally {
+          submit.disabled = false;
+        }
+      });
+    }
+
     const runSessionDoctorReadinessAuditBtn = document.getElementById("runSessionDoctorReadinessAuditBtn");
     const sessionDoctorReadinessAuditResult = document.getElementById("sessionDoctorReadinessAuditResult");
     if (runSessionDoctorReadinessAuditBtn && sessionDoctorReadinessAuditResult) {
