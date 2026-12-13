@@ -749,7 +749,12 @@
       </div>
       <div class="notice" role="status" style="margin-top:16px">
         <strong>تنبيه أمان:</strong>
-        صلاحيات الإنتاج حاليًا لحساب المدير المصرّح به فقط؛ حسابات الموظفين لم تُفعّل بعد. النسخ الاحتياطي والاستعادة متاحان للمدير فقط، واحفظي النسخ المشفّرة في مكان آمن. إعدادات الفروع وإدارة حسابات الموظفين غير متاحتين من هذه الشاشة.
+        صلاحيات قاعدة البيانات تُفرض من الخادم. لا تشاركي حساب المدير مع الموظفين، واستخدمي حسابًا مستقلًا لكل دور.
+      </div>
+      <div id="accountAccessAdminPanel" class="notice" style="display:none; margin-top:12px;">
+        <strong>إدارة حسابات RAM CLINICS</strong>
+        <p>إنشاء حسابات الاستقبال والأطباء وربط حساب المريض بملفه بعد توثيق البريد.</p>
+        <a class="linkbtn" href="./account-access.html" style="display:inline-block; padding:9px 14px; background:var(--primary); color:white; border-radius:10px; text-decoration:none;">فتح إدارة الحسابات</a>
       </div>
     </section>
     <section class="panel" id="staffDataAuditPanel" style="margin-top:16px; display:none;">
@@ -1438,6 +1443,10 @@
     function applyPermissions() {
       if (!isUserAuthenticated) currentRole = roleSelect.value || "admin";
       const isAdmin = currentRole === "admin";
+      const accountAccessAdminPanel = document.getElementById("accountAccessAdminPanel");
+      if (accountAccessAdminPanel) {
+        accountAccessAdminPanel.style.display = isAdmin && isAdminAuthenticated ? "block" : "none";
+      }
       const tabButtons = Array.from(document.querySelectorAll(".drawer-item[data-tab]"));
       for (const btn of tabButtons) {
         const targetId = btn.getAttribute("data-tab");
@@ -2074,6 +2083,11 @@
         const profileSnapshot = await getDoc(doc(db, "ram_care_users", user.uid));
         if (generation !== authStateGeneration) return;
         const profile = profileSnapshot.exists() ? profileSnapshot.data() : null;
+        if (profile?.role === "patient") {
+          // Patient accounts must never enter the staff dashboard, even briefly.
+          location.replace("./patient.html");
+          return;
+        }
         if (!validStaffProfile(profile) || profile.active !== true) throw new Error("الحساب غير مفعّل أو ملف الصلاحيات غير صالح.");
 
         currentRole = profile.role;
