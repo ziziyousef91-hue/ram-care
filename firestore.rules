@@ -19,7 +19,7 @@ service cloud.firestore {
     function safeStaffProfile(data) {
       return data.keys().hasOnly(["role", "active"])
         && data.keys().hasAll(["role", "active"])
-        && data.role in ["reception", "doctor", "nursing", "intern"]
+        && data.role in ["reception", "doctor", "nursing", "intern", "session_doctor"]
         && data.active is bool;
     }
 
@@ -89,6 +89,57 @@ service cloud.firestore {
           || (collectionName == "medical" && get(staffReadinessPath()).data.medicalReady == true)
           || (collectionName == "treatment" && get(staffReadinessPath()).data.treatmentReady == true)
         );
+    }
+
+    function sessionDoctorReadinessPath() {
+      return /databases/$(database)/documents/ram_care_security_config/sessionDoctorAccessV1;
+    }
+
+    function safeSessionDoctorReadiness(data) {
+      return data.keys().hasOnly(["sessionsReady", "invalidCount", "sessionsCount"])
+        && data.keys().hasAll(["sessionsReady", "invalidCount", "sessionsCount"])
+        && data.sessionsReady is bool
+        && data.invalidCount is int && data.invalidCount >= 0 && data.invalidCount <= 100000
+        && data.sessionsCount is int && data.sessionsCount >= 0 && data.sessionsCount <= 100000;
+    }
+
+    function sessionDoctorsApproved() {
+      return signedIn()
+        && exists(sessionDoctorReadinessPath())
+        && safeSessionDoctorReadiness(get(sessionDoctorReadinessPath()).data)
+        && get(sessionDoctorReadinessPath()).data.sessionsReady == true
+        && get(sessionDoctorReadinessPath()).data.invalidCount == 0;
+    }
+
+    function safeSessionRecord(data) {
+      return data.keys().hasOnly([
+          "id", "patientName", "type", "price", "doctor", "doctorUid",
+          "docPercent", "docShare", "date", "status", "updatedAt"
+        ])
+        && data.keys().hasAll([
+          "id", "patientName", "type", "price", "doctor", "doctorUid",
+          "docPercent", "docShare", "date", "status", "updatedAt"
+        ])
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 160 && !data.id.matches('.*[/].*')
+        && data.patientName is string && data.patientName.size() > 0 && data.patientName.size() <= 150
+        && data.type is string && data.type.size() > 0 && data.type.size() <= 160
+        && data.price is number && data.price >= 0 && data.price <= 100000000
+        && data.doctor is string && data.doctor.size() > 0 && data.doctor.size() <= 200
+        && data.doctorUid is string && data.doctorUid.size() > 0 && data.doctorUid.size() <= 128
+        && !data.doctorUid.matches('.*[/].*')
+        && exists(/databases/$(database)/documents/ram_care_users/$(data.doctorUid))
+        && get(/databases/$(database)/documents/ram_care_users/$(data.doctorUid)).data.role == "session_doctor"
+        && data.docPercent is number && data.docPercent >= 0 && data.docPercent <= 100
+        && data.docShare is number && data.docShare >= 0 && data.docShare <= 100000000
+        && data.date is string && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.status in ["لم تتم بعد", "تمت"]
+        && (data.updatedAt is timestamp
+          || (data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 100));
+    }
+
+    function validSessionRecord(sessionId) {
+      return safeSessionRecord(request.resource.data)
+        && request.resource.data.id == sessionId;
     }
 
     function safeBookingRecord(data) {
@@ -292,13 +343,42 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Session doctors may see/update only sessions assigned to their authenticated UID.
+    // A manager-run audit closes this path until every session matches the approved schema.
+    match /ram_care_sessions/{sessionId} {
+      allow get: if isAdmin()
+        || (hasActiveRole(["session_doctor"])
+          && sessionDoctorsApproved()
+          && resource.data.doctorUid == request.auth.uid
+          && safeSessionRecord(resource.data)
+          && resource.data.id == sessionId);
+      allow list: if isAdmin()
+        || (hasActiveRole(["session_doctor"])
+          && sessionDoctorsApproved()
+          && resource.data.doctorUid == request.auth.uid
+          && safeSessionRecord(resource.data)
+          && resource.data.id == sessionId);
+      allow create, update: if (isAdmin() && validSessionRecord(sessionId))
+        || (hasActiveRole(["session_doctor"])
+          && sessionDoctorsApproved()
+          && resource.data.doctorUid == request.auth.uid
+          && request.resource.data.doctorUid == request.auth.uid
+          && safeSessionRecord(resource.data)
+          && validSessionRecord(sessionId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "updatedAt"]));
+      allow delete: if isAdmin();
+    }
+
     // The migration readiness marker is admin-managed and must have a strict schema.
     match /ram_care_security_config/{documentId} {
       // Staff may read only the schema-safe readiness marker to detect a closed migration gate.
       allow get: if isAdmin()
         || (documentId == "staffCollectionsV1"
           && hasActiveRole(["reception", "doctor", "nursing", "intern"])
-          && safeStaffReadiness(resource.data));
+          && safeStaffReadiness(resource.data))
+        || (documentId == "sessionDoctorAccessV1"
+          && hasActiveRole(["session_doctor"])
+          && safeSessionDoctorReadiness(resource.data));
       allow list: if isAdmin();
       // Readiness approval is server-owned. Admin SDK in the callable function
       // bypasses these rules; no browser/client, including the admin client, may mutate it.
@@ -317,7 +397,8 @@ service cloud.firestore {
         && collectionName != "ram_care_patient_treatment"
         && collectionName != "ram_care_patient_admin"
         && collectionName != "ram_care_patient_finance"
-        && collectionName != "ram_care_patient_reception_notes";
+        && collectionName != "ram_care_patient_reception_notes"
+        && collectionName != "ram_care_sessions";
     }
   }
 }
