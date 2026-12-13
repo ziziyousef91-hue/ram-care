@@ -89,6 +89,20 @@ async function run() {
     assert.equal(await page.locator('a[href="./staff-request.html"]').count(), 1,
       "the login screen should link to staff account request, not self-assign roles");
 
+    assert.equal(await page.locator('a[href="./manager-signup.html"]').count(), 1,
+      "the login screen should link to the buyer-owned manager account signup page");
+
+    const ownerSignupPage = await browser.newPage({ serviceWorkers: "block" });
+    await ownerSignupPage.goto("http://127.0.0.1:" + address.port + "/manager-signup.html", { waitUntil: "domcontentloaded" });
+    assert.match(await ownerSignupPage.title(), /^إنشاء حساب مالك العيادة \\| RAM CLINICS$/,
+      "owner signup should have its own RAM CLINICS title");
+    assert.equal(await ownerSignupPage.locator("#ownerSignupSubmit").isDisabled(), true,
+      "unapproved preview hosts must not create manager accounts");
+    assert.match(await ownerSignupPage.locator("#ownerSignupNotice").innerText(),
+      /نسخة معاينة غير متصلة بنظام الحسابات/,
+      "owner signup should clearly block account creation on preview hosts");
+
+
     const bookingPage = await browser.newPage({ serviceWorkers: "block" });
     let submittedPayload = null;
     await bookingPage.route("**/submitPublicBooking", async route => {
