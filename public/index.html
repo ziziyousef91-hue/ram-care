@@ -1104,8 +1104,6 @@
     const callServerListMyAssignedSessions = httpsCallable(functions, "listMyAssignedSessions");
     const callServerUpdateMyAssignedSessionStatus = httpsCallable(functions, "updateMyAssignedSessionStatus");
     const auth = getAuth(app);
-    const LEGACY_CACHE_ADMIN_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1"; // Legacy cache migration only; this value does not grant admin access.
-
     const cols = {
       bookings: collection(db, "ram_care_bookings"),
       sessions: collection(db, "ram_care_sessions"),
@@ -1160,34 +1158,15 @@
       }
     }
 
+    // Only read cache entries scoped to this authenticated UID. Unscoped legacy caches
+    // have no trustworthy owner and are never imported into a clinic installation.
     function readUserCacheArray(type, uid) {
       const key = getUserStorageKey(uid, type);
       try {
         const scopedRaw = localStorage.getItem(key);
-        if (scopedRaw !== null) return readArray(key);
+        return scopedRaw === null ? [] : readArray(key);
       } catch (e) {
         setStatus("تعذر قراءة الكاش المرتبط بالحساب الحالي.");
-        return [];
-      }
-      const legacyKey = LEGACY_STORE_KEYS[type];
-      if (uid !== LEGACY_CACHE_ADMIN_UID || !legacyKey) return [];
-      try {
-        const legacyRaw = localStorage.getItem(legacyKey);
-        if (legacyRaw === null) return [];
-        const legacyValue = JSON.parse(legacyRaw);
-        if (!Array.isArray(legacyValue)) {
-          setStatus("الكاش القديم غير سليم؛ تم تجاهله ولم يُستخدم.");
-          return [];
-        }
-        if (storeArray(key, legacyValue)) {
-          localStorage.removeItem(legacyKey);
-          return legacyValue;
-        }
-        setStatus("تعذر نقل الكاش القديم إلى مساحة مرتبطة بالحساب.");
-        return [];
-      } catch (e) {
-        console.error("Legacy cache migration failed:", e);
-        setStatus("تعذر ترقية الكاش القديم؛ لم تُحمّل هذه البيانات.");
         return [];
       }
     }
@@ -1293,37 +1272,21 @@
 
       const scopedQueueKey = getUserStorageKey(uid, "pending_operations");
       let rawQueue = null;
-      let queueCameFromLegacyKey = false;
       try {
         rawQueue = localStorage.getItem(scopedQueueKey);
-        if (rawQueue === null && uid === LEGACY_CACHE_ADMIN_UID) {
-          rawQueue = localStorage.getItem(LEGACY_STORE_KEYS.pending);
-          queueCameFromLegacyKey = rawQueue !== null;
-        }
       } catch (e) {
         queueRestoreBlocked = true;
         setStatus("تعذر قراءة قائمة التعديلات؛ تم إيقاف المزامنة للحفاظ على البيانات.");
       }
 
       if (!queueRestoreBlocked) {
-        const parsedQueue = parsePendingQueue(rawQueue, uid, {
-          allowLegacy: uid === LEGACY_CACHE_ADMIN_UID && queueCameFromLegacyKey
-        });
+        const parsedQueue = parsePendingQueue(rawQueue, uid, { allowLegacy: false });
         if (!parsedQueue.ok) {
           pendingOperations = [];
           queueRestoreBlocked = true;
           setStatus("قائمة التعديلات المحلية غير سليمة أو تخص حسابًا آخر. أوقفت المزامنة ولم أحذف القائمة.");
         } else {
           pendingOperations = parsedQueue.operations;
-          if (parsedQueue.kind === "legacy") {
-            try {
-              localStorage.setItem(scopedQueueKey, serializePendingQueue(uid, pendingOperations));
-              localStorage.removeItem(LEGACY_STORE_KEYS.pending);
-            } catch (e) {
-              queueRestoreBlocked = true;
-              setStatus("تعذر ترقية قائمة التعديلات القديمة؛ احتفظت بالنسخة القديمة وأوقفت المزامنة.");
-            }
-          }
         }
       } else {
         pendingOperations = [];
