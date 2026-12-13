@@ -9,7 +9,7 @@ function validUid(value) {
     && !value.includes("/") && value !== "." && value !== ".." && !/^__.*__$/u.test(value);
 }
 
-async function requireCurrentAdmin(request, { db, auth, HttpsError }) {
+export async function requireCurrentAdmin(request, { db, auth, HttpsError }) {
   const uid = request?.auth?.uid;
   if (typeof uid !== "string" || !uid || request.auth.token?.admin !== true) {
     fail(HttpsError, "permission-denied", "Only a trusted manager may manage manager accounts.");
