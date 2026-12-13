@@ -2,6 +2,25 @@
 
 This is a release checklist, not evidence that a release has already happened. The role/session changes remain on a review branch until CI, Firebase test-project checks, and deployment reconciliation pass.
 
+## One-time manager-registry bootstrap — test project only
+
+The trusted manager registry is not automatically created. The first bootstrap must be performed by a currently trusted administrator after the reviewed callable functions have been explicitly deployed to `ram-care-security-test`. This procedure has **not** been run against the live project.
+
+To inventory existing manager claims without changing them, use a separate checkout so the working repository and its untracked files remain untouched:
+
+```bash
+cd ~
+git clone --single-branch --branch feature/ram-clinics-manager-registry-2026-12-13 https://github.com/ziziyousef91-hue/ram-care.git ram-clinics-manager-review
+cd ~/ram-clinics-manager-review
+npm --prefix functions install --no-audit --no-fund
+gcloud config set project ram-care-security-test
+GCLOUD_PROJECT=ram-care-security-test CONFIRM_PROJECT_ID=ram-care-security-test npm --prefix functions run managers:list
+```
+
+This inventory command is read-only: it lists enabled Firebase Authentication accounts with the strict `admin: true` custom claim and reports disabled admin-claim accounts separately. Review the returned UIDs and email-verification state inside Cloud Shell; do not paste full UIDs, emails, or setup links into chat or tickets. If permission is denied, stop and request only the missing read permission through the project owner; do not grant claims or change IAM to make the command pass.
+
+Before invoking the UI's one-time initialization, verify that every intended, currently enabled manager UID is present in the list and that the signed-in current manager UID is included. The confirmation checkbox and dialog show the exact list to be saved. An enabled admin-claim account omitted from the list will lose manager access after initialization. The registry cannot be initialized a second time; do not submit the form until the candidate function deployment, current project, and complete list have been independently checked.
+
 ## Manager account handoff
 
 1. Use an email account owned and controlled by the clinic, not an employee's personal address.
