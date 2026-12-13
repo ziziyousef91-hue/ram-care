@@ -13,6 +13,18 @@ function validId(value) {
     && !/^__.*__$/.test(value);
 }
 
+function validIsoDate(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1) return false;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const monthDays = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return day <= monthDays[month - 1];
+}
+
 function validBooking(data, patientId) {
   if (!data || typeof data !== "object" || Array.isArray(data)) return false;
   const allowed = new Set([
@@ -25,10 +37,7 @@ function validBooking(data, patientId) {
   if (typeof data.phone !== "string" || !data.phone.trim() || data.phone.length > 30) return false;
   if (typeof data.branch !== "string" || !data.branch.trim() || data.branch.length > 120) return false;
   if (typeof data.visitType !== "string" || !data.visitType.trim() || data.visitType.length > 80) return false;
-  if (typeof data.date !== "string"
-    || !/^\d{4}-(?:(?:01|03|05|07|08|10|12)-(?:0[1-9]|[12]\d|3[01])|(?:04|06|09|11)-(?:0[1-9]|[12]\d|30)|02-(?:0[1-9]|1\d|2[0-8]))$/.test(data.date)
-      && !/^\d{2}(?:0[48]|[2468][048]|[13579][26])-(?:02-29)$/.test(data.date)
-      && !/^(?:[02468][048]|[13579][26])00-02-29$/.test(data.date)) return false;
+  if (typeof data.date !== "string" || !validIsoDate(data.date)) return false;
   if (typeof data.time !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(data.time)) return false;
   if (typeof data.status !== "string" || data.status.length > 80) return false;
   if (Object.prototype.hasOwnProperty.call(data, "arrived") && typeof data.arrived !== "boolean") return false;
