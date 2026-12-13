@@ -187,8 +187,16 @@ async function rollbackBeforeClaim(db, ownerUid) {
       || markerSnapshot.data()?.active !== true) {
       return;
     }
-    transaction.delete(registryRef);
-    transaction.delete(markerRef);
+    // Keep the registry present but empty. Deleting it would reactivate the
+    // staged legacy-admin path in Firestore Rules if another admin claim appeared
+    // between the initial inventory and this recovery transaction.
+    transaction.set(registryRef, {
+      ...registry,
+      initialized: true,
+      activeUids: [],
+      updatedAt: new Date().toISOString(),
+    });
+    transaction.set(markerRef, { active: false });
   });
 }
 
