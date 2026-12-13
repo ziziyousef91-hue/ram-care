@@ -87,12 +87,12 @@ export function createPatientPortalLinkHandler({ db, auth, HttpsError }) {
     }
 
     if (existing) {
+      if (existing.role !== "patient") {
+        return fail(HttpsError, "already-exists", "This account already has a staff role and cannot be changed into a patient account here.");
+      }
       const profileKeys = Object.keys(existing).sort().join(",");
       if (profileKeys !== "active,patientId,role") {
         return fail(HttpsError, "failed-precondition", "The existing profile has unexpected fields and needs an administrator security review.");
-      }
-      if (existing.role !== "patient") {
-        return fail(HttpsError, "already-exists", "This account already has a staff role and cannot be changed into a patient account here.");
       }
       if (existing.patientId !== patientId) {
         return fail(HttpsError, "already-exists", "This account is already linked to a different patient record.");
