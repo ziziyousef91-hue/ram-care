@@ -97,20 +97,23 @@ test("entrypoint links patient and staff portals while role access requires mana
 });
 
 
-test("staff navigation exposes only approved non-financial sections", () => {
-  const accessBlock = html.match(/const STAFF_ALLOWED_TABS = Object\.freeze\([\s\S]*?function roleCanAccessTab\(role, targetId\) \{[\s\S]*?\n\s+\}/);
+test("staff navigation exposes only approved role-specific sections", () => {
+  const accessBlock = html.match(/const STAFF_ALLOWED_TABS = Object\\.freeze\\([\\s\\S]*?function roleCanAccessTab\\(role, targetId\\) \\{[\\s\\S]*?\\n\\s+\\}/);
   assert.ok(accessBlock, "role-aware tab allowlist must exist");
-  assert.match(accessBlock[0], /reception: Object\.freeze\(\["tabPatients", "tabBookings", "tabSettings"\]\)/);
-  assert.match(accessBlock[0], /doctor: Object\.freeze\(\["tabPatients", "tabBookings", "tabSettings"\]\)/);
-  assert.match(accessBlock[0], /nursing: Object\.freeze\(\["tabPatients", "tabBookings", "tabSettings"\]\)/);
-  assert.match(accessBlock[0], /intern: Object\.freeze\(\["tabSettings"\]\)/);
-  assert.doesNotMatch(accessBlock[0], /tabSessions|tabSubscriptions|tabInventory|tabReports/,
-    "legacy financial or unapproved data sections must not be staff-enabled");
-  assert.match(html, /if \(btn\.style\.display === "none"\)/);
-  assert.match(html, /const allowed = roleCanAccessTab\(currentRole, targetId\);\s*btn\.style\.display = allowed \? "" : "none";/);
-  assert.match(html, /sessionFormPanel"\)\.style\.display = isAdmin \? "block" : "none"/);
-  assert.match(html, /subFormPanel"\)\.style\.display = isAdmin \? "block" : "none"/);
-  assert.match(html, /invFormPanel"\)\.style\.display = isAdmin \? "block" : "none"/);
+  assert.match(accessBlock[0], /reception: Object\\.freeze\\(\\["tabPatients", "tabBookings", "tabSettings"\\]\\)/);
+  assert.match(accessBlock[0], /doctor: Object\\.freeze\\(\\["tabPatients", "tabBookings", "tabSettings"\\]\\)/);
+  assert.match(accessBlock[0], /nursing: Object\\.freeze\\(\\["tabPatients", "tabBookings", "tabSettings"\\]\\)/);
+  assert.match(accessBlock[0], /intern: Object\\.freeze\\(\\["tabSettings"\\]\\)/);
+  const legacyStaffRoles = accessBlock[0].split("session_doctor:")[0];
+  assert.doesNotMatch(legacyStaffRoles, /tabSessions|tabSubscriptions|tabInventory|tabReports/,
+    "legacy staff roles must not receive sessions or unapproved data sections");
+  assert.match(accessBlock[0], /session_doctor: Object\\.freeze\\(\\["tabSessions", "tabSettings"\\]\\)/,
+    "session doctors should receive only sessions and settings");
+  assert.match(html, /if \\(btn\\.style\\.display === "none"\\)/);
+  assert.match(html, /const allowed = roleCanAccessTab\\(currentRole, targetId\\);\\s*btn\\.style\\.display = allowed \\? "" : "none";/);
+  assert.match(html, /sessionFormPanel"\\)\\.style\\.display = isAdmin \\? "block" : "none"/);
+  assert.match(html, /subFormPanel"\\)\\.style\\.display = isAdmin \\? "block" : "none"/);
+  assert.match(html, /invFormPanel"\\)\\.style\\.display = isAdmin \\? "block" : "none"/);
 });
 
 test("offline queue acknowledges only the operation that actually completed", () => {
