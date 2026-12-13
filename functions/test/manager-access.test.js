@@ -1,0 +1,234 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  createManagerCandidateHandler,
+  createGrantManagerRoleHandler,
+  createRevokeManagerRoleHandler,
+} from "../manager-access.js";
+
+class FakeHttpsError extends Error {
+  constructor(code, message) { super(message); this.code = code; }
+}
+
+function environment({
+  users = null,
+  profiles = {},
+  markers = {},
+  failClaimWrite = false,
+  failLink = false,
+} = {}) {
+  const authUsers = new Map();
+  if (users) {
+    for (const item of users) authUsers.set(item.uid, structuredClone(item));
+  } else {
+    authUsers.set("manager-a", {
+      uid: "manager-a", email: "manager-a@example.test", emailVerified: true,
+      disabled: false, customClaims: { admin: true },
+    });
+    authUsers.set("manager-b", {
+      uid: "manager-b", email: "manager-b@example.test", emailVerified: true,
+      disabled: false, customClaims: { admin: true },
+    });
+    authUsers.set("candidate", {
+      uid: "candidate", email: "candidate@example.test", emailVerified: true,
+      disabled: false, customClaims: {},
+    });
+  }
+  const docs = new Map();
+  for (const [uid, profile] of Object.entries(profiles)) docs.set("ram_care_users/" + uid, structuredClone(profile));
+  for (const [uid, marker] of Object.entries(markers)) docs.set("ram_care_admin_access/" + uid, structuredClone(marker));
+  let nextUid = 0;
+  const db = {
+    doc(path) {
+      return {
+        async get() {
+          const value = docs.get(path);
+          return { exists: value !== undefined, data: () => value === undefined ? undefined : structuredClone(value) };
+        },
+        async set(value) { docs.set(path, structuredClone(value)); },
+      };
+    },
+    collection(name) {
+      return {
+        doc(uid) {
+          const path = name + "/" + uid;
+          return {
+            async get() {
+              const value = docs.get(path);
+              return { exists: value !== undefined, data: () => value === undefined ? undefined : structuredClone(value) };
+            },
+            async set(value) { docs.set(path, structuredClone(value)); },
+          };
+        },
+      };
+    },
+    inspect(path) {
+      const value = docs.get(path);
+      return value === undefined ? undefined : structuredClone(value);
+    },
+  };
+  const auth = {
+    async getUser(uid) {
+      const value = authUsers.get(uid);
+      if (!value) throw Object.assign(new Error("not found"), { code: "auth/user-not-found" });
+      return structuredClone(value);
+    },
+    async createUser(input) {
+      if ([...authUsers.values()].some(user => user.email?.toLowerCase() === input.email.toLowerCase())) {
+        throw Object.assign(new Error("exists"), { code: "auth/email-already-exists" });
+      }
+      const user = {
+        uid: "candidate-created-" + (++nextUid), email: input.email,
+        emailVerified: input.emailVerified === true, disabled: input.disabled === true,
+        customClaims: {},
+      };
+      authUsers.set(user.uid, structuredClone(user));
+      return structuredClone(user);
+    },
+    async generateEmailVerificationLink(email) {
+      if (failLink) throw new Error("link failure");
+      return "https://example.test/verify?email=" + encodeURIComponent(email);
+    },
+    async generatePasswordResetLink(email) {
+      if (failLink) throw new Error("link failure");
+      return "https://example.test/reset?email=" + encodeURIComponent(email);
+    },
+    async deleteUser(uid) { authUsers.delete(uid); },
+    async setCustomUserClaims(uid, claims) {
+      if (failClaimWrite) throw new Error("claim write failed");
+      const user = authUsers.get(uid);
+      if (!user) throw new Error("not found");
+      authUsers.set(uid, { ...user, customClaims: structuredClone(claims) });
+    },
+    async revokeRefreshTokens() {},
+    async listUsers(limit, pageToken) {
+      if (pageToken) return { users: [] };
+      return { users: [...authUsers.values()].map(user => structuredClone(user)), pageToken: undefined };
+    },
+  };
+  const adminRequest = { auth: { uid: "manager-a", token: { admin: true } } };
+  return { auth, db, docs, adminRequest, authUsers };
+}
+function handler(env, factory) {
+  return factory({ db: env.db, auth: env.auth, HttpsError: FakeHttpsError });
+}
+
+test("manager candidate creation requires a trusted active manager and returns setup links only", async () => {
+  const env = environment();
+  const create = handler(env, createManagerCandidateHandler);
+  await assert.rejects(
+    create({ data: { email: "new@example.test" } }),
+    error => error.code === "permission-denied",
+  );
+  const result = await create({ ...env.adminRequest, data: { email: "  New.Manager@Example.test " } });
+  assert.equal(result.email, "new.manager@example.test");
+  assert.equal(result.activated, false);
+  assert.match(result.emailVerificationLink, /^https:\/\/example\.test\/verify/);
+  assert.match(result.passwordResetLink, /^https:\/\/example\.test\/reset/);
+  assert.equal(env.authUsers.get(result.uid).emailVerified, false);
+  assert.equal(env.authUsers.get(result.uid).customClaims.admin, undefined);
+});
+
+test("candidate creation rolls back the new account when secure setup links cannot be generated", async () => {
+  const env = environment({ failLink: true });
+  await assert.rejects(
+    handler(env, createManagerCandidateHandler)({ ...env.adminRequest, data: { email: "fresh@example.test" } }),
+    error => error.code === "internal",
+  );
+  assert.equal([...env.authUsers.values()].some(user => user.email === "fresh@example.test"), false);
+});
+
+test("manager grant requires a different verified account without a conflicting profile", async () => {
+  const env = environment();
+  const grant = handler(env, createGrantManagerRoleHandler);
+  await assert.rejects(
+    grant({ ...env.adminRequest, data: { uid: "manager-a" } }),
+    error => error.code === "invalid-argument",
+  );
+  await assert.rejects(
+    grant({ ...env.adminRequest, data: { uid: "missing" } }),
+    error => error.code === "not-found",
+  );
+  env.authUsers.set("candidate", { ...env.authUsers.get("candidate"), emailVerified: false });
+  await assert.rejects(
+    grant({ ...env.adminRequest, data: { uid: "candidate" } }),
+    error => error.code === "failed-precondition",
+  );
+  env.authUsers.set("candidate", { ...env.authUsers.get("candidate"), emailVerified: true });
+  env.docs.set("ram_care_users/candidate", { role: "reception", active: true });
+  await assert.rejects(
+    grant({ ...env.adminRequest, data: { uid: "candidate" } }),
+    error => error.code === "failed-precondition",
+  );
+});
+
+test("grant writes active server marker and then grants custom manager claim", async () => {
+  const env = environment();
+  const result = await handler(env, createGrantManagerRoleHandler)({
+    ...env.adminRequest, data: { uid: "candidate" },
+  });
+  assert.deepEqual(result, {
+    success: true, uid: "candidate", email: "candidate@example.test", role: "admin",
+  });
+  assert.deepEqual(env.db.inspect("ram_care_admin_access/candidate"), { active: true });
+  assert.equal(env.authUsers.get("candidate").customClaims.admin, true);
+});
+
+test("grant fails closed if the auth claim write fails", async () => {
+  const env = environment({ failClaimWrite: true });
+  await assert.rejects(
+    handler(env, createGrantManagerRoleHandler)({ ...env.adminRequest, data: { uid: "candidate" } }),
+    error => error.code === "internal",
+  );
+  assert.deepEqual(env.db.inspect("ram_care_admin_access/candidate"), { active: false });
+  assert.notEqual(env.authUsers.get("candidate").customClaims.admin, true);
+});
+
+test("revocation closes the marker and removes the claim only if another active manager remains", async () => {
+  const env = environment();
+  const result = await handler(env, createRevokeManagerRoleHandler)({
+    ...env.adminRequest, data: { uid: "manager-b" },
+  });
+  assert.deepEqual(result, {
+    success: true, uid: "manager-b", email: "manager-b@example.test", role: "unassigned",
+  });
+  assert.deepEqual(env.db.inspect("ram_care_admin_access/manager-b"), { active: false });
+  assert.equal(env.authUsers.get("manager-b").customClaims.admin, undefined);
+});
+
+test("revocation refuses self-revocation and refuses revoking the last active manager", async () => {
+  const env = environment();
+  const revoke = handler(env, createRevokeManagerRoleHandler);
+  await assert.rejects(
+    revoke({ ...env.adminRequest, data: { uid: "manager-a" } }),
+    error => error.code === "failed-precondition",
+  );
+
+  const onlyOne = environment({
+    users: [{
+      uid: "manager-a", email: "manager-a@example.test", emailVerified: true,
+      disabled: false, customClaims: { admin: true },
+    }, {
+      uid: "manager-b", email: "manager-b@example.test", emailVerified: true,
+      disabled: false, customClaims: { admin: true },
+    }],
+    markers: { "manager-b": { active: false } },
+  });
+  await assert.rejects(
+    handler(onlyOne, createRevokeManagerRoleHandler)({
+      ...onlyOne.adminRequest, data: { uid: "manager-b" },
+    }),
+    error => error.code === "failed-precondition",
+  );
+  assert.equal(onlyOne.authUsers.get("manager-b").customClaims.admin, true);
+});
+
+test("revoked manager marker blocks a stale admin token before claim refresh", async () => {
+  const env = environment({ markers: { "manager-a": { active: false } } });
+  await assert.rejects(
+    handler(env, createManagerCandidateHandler)({
+      ...env.adminRequest, data: { email: "fresh@example.test" },
+    }),
+    error => error.code === "permission-denied",
+  );
+});
