@@ -41,6 +41,20 @@ function addDays(isoDate, days) {
   return value.toISOString().slice(0, 10);
 }
 
+function cairoLocalDateTimeString(value) {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Cairo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(value);
+  const part = (type) => parts.find((item) => item.type === type)?.value;
+  return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}`;
+}
+
 function isIsoDate(value) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const parsed = new Date(`${value}T00:00:00.000Z`);
@@ -93,6 +107,9 @@ export function validatePublicBookingInput(input, now = new Date()) {
   }
 
   if (!ALLOWED_TIMES.has(input.time)) return { ok: false, reason: "invalid_time" };
+  if (`${input.date}T${input.time}` <= cairoLocalDateTimeString(now)) {
+    return { ok: false, reason: "time_in_past" };
+  }
 
   return {
     ok: true,
@@ -113,8 +130,7 @@ export function isAllowedPublicBookingOrigin(origin) {
   try {
     const parsed = new URL(origin);
     if (parsed.protocol !== "https:" || parsed.origin !== origin || parsed.port) return false;
-    return parsed.hostname === "ram-clinics-ui.pages.dev"
-      || parsed.hostname.endsWith(".ram-clinics-ui.pages.dev");
+    return parsed.hostname === "ram-clinics-ui.pages.dev";
   } catch {
     return false;
   }
@@ -171,6 +187,7 @@ function publicError(reason) {
     invalid_date: "اختاري تاريخًا صحيحًا.",
     date_out_of_range: "اختاري تاريخًا من اليوم وحتى 90 يومًا قادمًا.",
     invalid_time: "اختاري وقتًا من القائمة.",
+    time_in_past: "اختاري وقتًا لاحقًا؛ الموعد المحدد مرّ بالفعل.",
   };
   return messages[reason] || "راجعي البيانات ثم حاولي مرة أخرى.";
 }
