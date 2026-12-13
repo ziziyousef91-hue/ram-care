@@ -135,6 +135,19 @@ async function readPreflight({ db, auth, projectId, approvedProjectId, ownerEmai
   return { email, owner, registryRef, profileRef, markerRef, candidateRef };
 }
 
+async function registryAuthorizesOwner(db, ownerUid) {
+  const [registrySnapshot, markerSnapshot] = await Promise.all([
+    db.doc(REGISTRY_PATH).get(),
+    db.doc(MANAGER_MARKER_PREFIX + ownerUid).get(),
+  ]);
+  const registry = registrySnapshot.exists ? registrySnapshot.data() || {} : {};
+  return registry.initialized === true
+    && Array.isArray(registry.activeUids)
+    && registry.activeUids.includes(ownerUid)
+    && markerSnapshot.exists
+    && markerSnapshot.data()?.active === true;
+}
+
 async function closeRegistryAfterUncertainClaim(db, ownerUid) {
   await db.runTransaction(async transaction => {
     const registryRef = db.doc(REGISTRY_PATH);
@@ -143,15 +156,12 @@ async function closeRegistryAfterUncertainClaim(db, ownerUid) {
       transaction.get(registryRef),
       transaction.get(markerRef),
     ]);
-    const registry = registrySnapshot.exists ? registrySnapshot.data() || {} : null;
-    if (!registry || registry.initialized !== true
-      || !Array.isArray(registry.activeUids)
-      || !registry.activeUids.includes(ownerUid)) {
-      return;
-    }
+    const registry = registrySnapshot.exists ? registrySnapshot.data() || {} : {};
+    const currentUids = Array.isArray(registry.activeUids) ? registry.activeUids : [];
     transaction.set(registryRef, {
       ...registry,
-      activeUids: registry.activeUids.filter(uid => uid !== ownerUid),
+      initialized: true,
+      activeUids: currentUids.filter(uid => uid !== ownerUid),
       updatedAt: new Date().toISOString(),
     });
     transaction.set(markerRef, {
@@ -269,15 +279,21 @@ export async function bootstrapFirstClinicManager({
     }
     if (afterFailedWrite.customClaims?.admin === true) {
       if (sameOwner(afterFailedWrite, preflight.email)) {
-        return {
-          success: true,
-          recoveredAuthWrite: true,
-          projectId,
-          ownerUid: preflight.owner.uid,
-          ownerEmail: preflight.email,
-          role: "admin",
-          registryInitialized: true,
-        };
+        let registryReady = false;
+        try { registryReady = await registryAuthorizesOwner(db, preflight.owner.uid); } catch {}
+        if (registryReady) {
+          return {
+            success: true,
+            recoveredAuthWrite: true,
+            projectId,
+            ownerUid: preflight.owner.uid,
+            ownerEmail: preflight.email,
+            role: "admin",
+            registryInitialized: true,
+          };
+        }
+        try { await closeRegistryAfterUncertainClaim(db, preflight.owner.uid); } catch {}
+        refuse("the Auth claim was written, but the owner is not active in the trusted registry. Access was closed if possible; inspect the registry before retrying.");
       }
       // The claim exists but the account no longer satisfies the owner checks.
       // Never delete the registry here: absent-registry legacy rules could reopen access.
@@ -302,6 +318,12 @@ export async function bootstrapFirstClinicManager({
   if (!sameOwner(verifiedOwner, preflight.email) || verifiedOwner.customClaims?.admin !== true) {
     try { await closeRegistryAfterUncertainClaim(db, preflight.owner.uid); } catch {}
     refuse("post-write Auth verification failed. The registry was closed if possible; inspect the account and registry before retrying.");
+  }
+  let registryReady = false;
+  try { registryReady = await registryAuthorizesOwner(db, preflight.owner.uid); } catch {}
+  if (!registryReady) {
+    try { await closeRegistryAfterUncertainClaim(db, preflight.owner.uid); } catch {}
+    refuse("post-write registry verification failed. Access was closed if possible; inspect the registry before retrying.");
   }
 
   return {
