@@ -1049,6 +1049,9 @@
       appId: "1:1004264424521:web:6c959b9494283536c6b98"
     };
 
+    // Keep empty until the clinic-owned production Firebase project is explicitly approved.
+    const approvedProductionFirebaseProjectId = "";
+
     // Safety boundary: branch previews and alternate hosts must never connect to production Firebase.
     // Only the explicitly approved production hostname may initialize the live project.
     const approvedProductionHosts = new Set(["ram-clinics-ui.pages.dev"]);
@@ -1075,6 +1078,16 @@
       const submit = document.getElementById("ramLoginSubmit");
       if (submit) submit.disabled = true;
       throw new Error("Blocked app initialization: test-only Firebase project configured for an approved production host.");
+    }
+
+    if ((approvedProductionHosts.has(location.hostname) || isApprovedNativeShell)
+      && (!approvedProductionFirebaseProjectId || firebaseConfig.projectId !== approvedProductionFirebaseProjectId)) {
+      const notice = "لم يتم اعتماد مشروع Firebase المستخدم لهذه النسخة. تم إيقاف تسجيل الدخول والربط حتى يتم تحديد مشروع العيادة المعتمد ومطابقة الإعدادات.";
+      const message = document.getElementById("ramLoginMessage");
+      if (message) message.textContent = notice;
+      const submit = document.getElementById("ramLoginSubmit");
+      if (submit) submit.disabled = true;
+      throw new Error("Blocked app initialization: Firebase project is not explicitly approved for this installation.");
     }
 
     const app = initializeApp(firebaseConfig);
