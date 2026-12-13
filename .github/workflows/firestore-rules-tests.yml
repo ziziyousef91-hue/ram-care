@@ -51,7 +51,7 @@ jobs:
         run: npm --prefix functions test
 
       - name: Integration-test first-manager bootstrap against isolated Auth and Firestore emulators
-        run: firebase emulators:exec --project demo-ram-clinics-bootstrap-suite --config firebase.test.json --only firestore,auth "npm --prefix functions run test:bootstrap-emulator"
+        run: npx firebase emulators:exec --project demo-ram-clinics-bootstrap-suite --config firebase.test.json --only firestore,auth "npm --prefix functions run test:bootstrap-emulator"
 
       - name: Restore Node.js 24 for browser and emulator tests
         uses: actions/setup-node@v7
