@@ -19,6 +19,9 @@ const runtimeProjectId = process.env.GCLOUD_PROJECT
   || process.env.GOOGLE_CLOUD_PROJECT
   || adminApp.options.projectId
   || "";
+// Set only after the clinic-owned production Firebase project has been verified.
+// Manager mutations remain disabled when this explicit approval is absent or mismatched.
+const approvedManagerProjectId = process.env.RAM_CLINICS_MANAGER_PROJECT_ID || "";
 
 export const auditAndApproveStaffReadiness = onCall(
   createReadinessHandler({
@@ -78,20 +81,20 @@ export const updateMyAssignedSessionStatus = onCall(
 // One-time migration: only existing enabled admin-claim accounts explicitly listed by the current manager are marked active.
 export const initializeManagerRegistry = onCall(
   { region: "us-central1", maxInstances: 1, memory: "256MiB" },
-  createInitializeManagerRegistryHandler({ db, auth: getAuth(), HttpsError, projectId: runtimeProjectId })
+  createInitializeManagerRegistryHandler({ db, auth: getAuth(), HttpsError, projectId: runtimeProjectId, approvedProjectId: approvedManagerProjectId })
 );
 
 export const createManagerCandidate = onCall(
   { region: "us-central1", maxInstances: 3, memory: "256MiB" },
-  createManagerCandidateHandler({ db, auth: getAuth(), HttpsError, projectId: runtimeProjectId })
+  createManagerCandidateHandler({ db, auth: getAuth(), HttpsError, projectId: runtimeProjectId, approvedProjectId: approvedManagerProjectId })
 );
 
 export const grantManagerRole = onCall(
   { region: "us-central1", maxInstances: 3, memory: "256MiB" },
-  createGrantManagerRoleHandler({ db, auth: getAuth(), HttpsError, projectId: runtimeProjectId })
+  createGrantManagerRoleHandler({ db, auth: getAuth(), HttpsError, projectId: runtimeProjectId, approvedProjectId: approvedManagerProjectId })
 );
 
 export const revokeManagerRole = onCall(
   { region: "us-central1", maxInstances: 3, memory: "256MiB" },
-  createRevokeManagerRoleHandler({ db, auth: getAuth(), HttpsError, projectId: runtimeProjectId })
+  createRevokeManagerRoleHandler({ db, auth: getAuth(), HttpsError, projectId: runtimeProjectId, approvedProjectId: approvedManagerProjectId })
 );
