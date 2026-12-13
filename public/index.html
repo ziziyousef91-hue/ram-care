@@ -1305,7 +1305,23 @@
 
     // Clear caches on sign-out, but preserve pending queues so edits remain recoverable
     // under their original account and cannot replay under another UID.
+    function clearManagerCandidateLinks() {
+      const panel = document.getElementById("managerCandidateLinks");
+      if (panel) panel.style.display = "none";
+      for (const id of ["managerVerifyLink", "managerPasswordLink"]) {
+        const link = document.getElementById(id);
+        if (link) link.removeAttribute("href");
+      }
+      const candidateUid = document.getElementById("managerCandidateUid");
+      if (candidateUid) candidateUid.textContent = "";
+      const grantUid = document.getElementById("grantManagerUid");
+      if (grantUid) grantUid.value = "";
+      const revokeUid = document.getElementById("revokeManagerUid");
+      if (revokeUid) revokeUid.value = "";
+    }
+
     function clearLocalStateWhileLoggedOut() {
+      clearManagerCandidateLinks();
       stopStaffProfileListener();
       const previousUid = activeUserUid;
       isAdminAuthenticated = false;
@@ -2652,9 +2668,9 @@
         }
         if (!window.confirm("سيتم إنشاء حساب مدير غير مفعّل لهذا البريد. لن تتغير صلاحيات المدير الحالي. هل تريدين المتابعة؟")) return;
         submit.disabled = true;
+        clearManagerCandidateLinks();
         result.textContent = "جارٍ إنشاء حساب المدير غير المفعّل...";
         result.className = "notice";
-        if (links) links.style.display = "none";
         try {
           const response = await callServerCreateManagerCandidate({ email });
           const data = response?.data;
