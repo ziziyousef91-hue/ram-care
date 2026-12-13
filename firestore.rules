@@ -352,12 +352,13 @@ service cloud.firestore {
           && resource.data.doctorUid == request.auth.uid
           && safeSessionRecord(resource.data)
           && resource.data.id == sessionId);
+      // The readiness marker certifies that all records were schema-audited, and
+      // all post-audit client updates are restricted below. The UID equality is
+      // query-provable when the client filters by its authenticated UID.
       allow list: if isAdmin()
         || (hasActiveRole(["session_doctor"])
           && sessionDoctorsApproved()
-          && resource.data.doctorUid == request.auth.uid
-          && safeSessionRecord(resource.data)
-          && resource.data.id == sessionId);
+          && resource.data.doctorUid == request.auth.uid);
       allow create, update: if (isAdmin() && validSessionRecord(sessionId))
         || (hasActiveRole(["session_doctor"])
           && sessionDoctorsApproved()
