@@ -22,6 +22,8 @@ test("Cloud Functions inject the runtime Firebase project into all manager-acces
     /const runtimeProjectId = process\.env\.GCLOUD_PROJECT[\s\S]*\|\| adminApp\.options\.projectId/,
   );
 
+  assert.match(source, /const approvedManagerProjectId = process\.env\.RAM_CLINICS_MANAGER_PROJECT_ID \|\| ""/);
+
   for (const handlerName of [
     "createInitializeManagerRegistryHandler",
     "createManagerCandidateHandler",
@@ -29,7 +31,7 @@ test("Cloud Functions inject the runtime Firebase project into all manager-acces
     "createRevokeManagerRoleHandler",
   ]) {
     assert.ok(
-      source.includes(`${handlerName}({ db, auth: getAuth(), HttpsError, projectId: runtimeProjectId })`),
+      source.includes(`${handlerName}({ db, auth: getAuth(), HttpsError, projectId: runtimeProjectId, approvedProjectId: approvedManagerProjectId })`),
       `${handlerName} must receive the resolved runtime project ID`,
     );
   }
@@ -192,8 +194,15 @@ function environment({
   const adminRequest = { auth: { uid: "manager-a", token: { admin: true } } };
   return { auth, db, docs, adminRequest, authUsers, setClaimWriteFailure(value) { failClaimWriteNow = value; } };
 }
-function handler(env, factory, options = { projectId: "ram-care-manager-access-unit-test" }) {
-  return factory({ db: env.db, auth: env.auth, HttpsError: FakeHttpsError, ...options });
+function handler(env, factory, options = {}) {
+  return factory({
+    db: env.db,
+    auth: env.auth,
+    HttpsError: FakeHttpsError,
+    projectId: "ram-care-manager-access-unit-test",
+    approvedProjectId: "ram-care-manager-access-unit-test",
+    ...options,
+  });
 }
 
 test("all manager-access mutations fail closed in the test-only Firebase project", async () => {
@@ -232,6 +241,76 @@ test("all manager-access mutations fail closed in the test-only Firebase project
   assert.equal(env.db.inspect("ram_care_admin_access/new-owner"), undefined);
   assert.notEqual(env.authUsers.get("candidate").customClaims.admin, true);
   assert.equal(env.authUsers.get("manager-b").customClaims.admin, true);
+});
+
+test("all manager-access mutations fail closed on a non-test project that has not been explicitly approved", async () => {
+  const projectEnvKeys = ["GCLOUD_PROJECT", "GCP_PROJECT", "GOOGLE_CLOUD_PROJECT", "RAM_CLINICS_MANAGER_PROJECT_ID"];
+  const originalEnv = new Map(projectEnvKeys.map(key => [key, process.env[key]]));
+  for (const key of projectEnvKeys) delete process.env[key];
+
+  const env = environment();
+  const registryBefore = env.db.inspect("ram_care_security_config/managerRegistryV1");
+  const candidateBefore = env.db.inspect("ram_care_manager_candidates/candidate");
+  const markerBefore = env.db.inspect("ram_care_admin_access/manager-b");
+  const unapprovedProject = { projectId: "ram-care-clinic-7496f", approvedProjectId: "" };
+  const calls = [
+    [
+      handler(env, createInitializeManagerRegistryHandler, unapprovedProject),
+      { ...env.adminRequest, data: { managerUids: ["manager-a", "manager-b"] } },
+    ],
+    [
+      handler(env, createManagerCandidateHandler, unapprovedProject),
+      { ...env.adminRequest, data: { email: "candidate@example.test" } },
+    ],
+    [
+      handler(env, createGrantManagerRoleHandler, unapprovedProject),
+      { ...env.adminRequest, data: { uid: "candidate" } },
+    ],
+    [
+      handler(env, createRevokeManagerRoleHandler, unapprovedProject),
+      { ...env.adminRequest, data: { uid: "manager-b" } },
+    ],
+  ];
+
+  try {
+    for (const [call, request] of calls) {
+      await assert.rejects(call(request), error => error.code === "failed-precondition");
+    }
+  } finally {
+    for (const key of projectEnvKeys) {
+      const original = originalEnv.get(key);
+      if (original === undefined) delete process.env[key];
+      else process.env[key] = original;
+    }
+  }
+
+  assert.deepEqual(env.db.inspect("ram_care_security_config/managerRegistryV1"), registryBefore);
+  assert.deepEqual(env.db.inspect("ram_care_manager_candidates/candidate"), candidateBefore);
+  assert.deepEqual(env.db.inspect("ram_care_admin_access/manager-b"), markerBefore);
+  assert.equal(env.authUsers.get("candidate").customClaims.admin, undefined);
+  assert.equal(env.authUsers.get("manager-b").customClaims.admin, true);
+});
+
+test("manager mutations reject a non-test runtime project that differs from the explicitly approved project", async () => {
+  const env = environment();
+  const wrongProject = {
+    projectId: "ram-care-clinic-7496f",
+    approvedProjectId: "clinic-owner-production-project",
+  };
+
+  await assert.rejects(
+    handler(env, createGrantManagerRoleHandler, wrongProject)({
+      ...env.adminRequest, data: { uid: "candidate" },
+    }),
+    error => error.code === "failed-precondition",
+  );
+
+  assert.equal(env.authUsers.get("candidate").customClaims.admin, undefined);
+  assert.equal(env.db.inspect("ram_care_admin_access/candidate"), undefined);
+  assert.equal(
+    env.db.inspect("ram_care_security_config/managerRegistryV1").activeUids.includes("candidate"),
+    false,
+  );
 });
 
 test("all manager-access mutations fail closed when the runtime Firebase project is unknown", async () => {
