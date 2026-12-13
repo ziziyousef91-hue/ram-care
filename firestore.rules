@@ -217,9 +217,11 @@ service cloud.firestore {
     // Admin owns employee profiles. Staff may read only their own profile;
     // client-side fields/claims never grant a role.
     match /ram_care_users/{userId} {
-      // A user may read only their own profile path even before it exists,
-      // so the portal can show "not linked yet". This grants no collection access.
-      allow get: if isAdmin() || (signedIn() && request.auth.uid == userId);
+      // A registered user may inspect their own missing profile only.
+      // Existing malformed profiles are denied, and other profiles remain private.
+      allow get: if isAdmin()
+        || (signedIn() && request.auth.uid == userId
+          && (!exists(userProfilePath()) || safeUserProfile(get(userProfilePath()).data)));
       allow list: if isAdmin();
       allow create, update: if isAdmin() && safeUserProfile(request.resource.data);
       allow delete: if isAdmin();
@@ -232,10 +234,10 @@ service cloud.firestore {
         || (hasActiveRole(["reception", "doctor", "nursing"]) && staffCollectionApproved("bookings") && safeBookingRecord(resource.data))
         || (resource.data.keys().hasAny(["patientId"])
           && isLinkedPatient(resource.data.patientId) && safeBookingRecord(resource.data));
+      // Patients read their own appointment list through a trusted callable
+      // that validates the profile and projects only scheduling fields.
       allow list: if isAdmin()
-        || (hasActiveRole(["reception", "doctor", "nursing"]) && staffCollectionApproved("bookings"))
-        || (resource.data.keys().hasAny(["patientId"])
-          && isLinkedPatient(resource.data.patientId) && safeBookingRecord(resource.data));
+        || (hasActiveRole(["reception", "doctor", "nursing"]) && staffCollectionApproved("bookings"));
       allow create, update: if (isAdmin() || (hasActiveRole(["reception"]) && staffCollectionApproved("bookings")))
         && validBookingRecord();
       allow delete: if isAdmin() || (hasActiveRole(["reception"]) && staffCollectionApproved("bookings") && safeBookingRecord(resource.data));
