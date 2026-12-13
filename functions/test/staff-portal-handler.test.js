@@ -61,7 +61,7 @@ test("requires the trusted admin claim", async () => {
 
 test("assigns an approved role only to an existing verified account", async () => {
   const env = fakeEnvironment();
-  assert.deepEqual(await handler(env)({ ...ADMIN, ...INPUT }), { assigned: true, alreadyAssigned: false, role: "reception" });
+  assert.deepEqual(await handler(env)({ ...ADMIN, ...INPUT }), { assigned: true, alreadyAssigned: false, role: "reception", uid: "verified-staff-uid" });
   assert.deepEqual(env.documents.get("ram_care_users/verified-staff-uid"), { role: "reception", active: true });
 });
 
@@ -87,7 +87,7 @@ test("never overwrites patient, admin or a different staff role", async () => {
 
 test("is idempotent for the same active role but does not silently reactivate a disabled profile", async () => {
   const active = fakeEnvironment({ profiles: { "verified-staff-uid": { role: "reception", active: true } } });
-  assert.deepEqual(await handler(active)({ ...ADMIN, ...INPUT }), { assigned: true, alreadyAssigned: true, role: "reception" });
+  assert.deepEqual(await handler(active)({ ...ADMIN, ...INPUT }), { assigned: true, alreadyAssigned: true, role: "reception", uid: "verified-staff-uid" });
 
   const inactive = fakeEnvironment({ profiles: { "verified-staff-uid": { role: "reception", active: false } } });
   await assert.rejects(handler(inactive)({ ...ADMIN, ...INPUT }), error => error.code === "failed-precondition");
@@ -106,7 +106,7 @@ test("session-doctor assignment requires a passed server readiness marker", asyn
   });
   assert.deepEqual(
     await handler(ready)({ ...ADMIN, data: { email: "staff@example.com", role: "session_doctor" } }),
-    { assigned: true, alreadyAssigned: false, role: "session_doctor" },
+    { assigned: true, alreadyAssigned: false, role: "session_doctor", uid: "verified-staff-uid" },
   );
   assert.deepEqual(ready.documents.get("ram_care_users/verified-staff-uid"), {
     role: "session_doctor", active: true,
