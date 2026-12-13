@@ -292,6 +292,35 @@ test("grant refuses a verified account without a server-created manager candidat
   assert.equal(env.db.inspect("ram_care_admin_access/candidate"), undefined);
 });
 
+test("grant refuses nominations created by a manager who is no longer active", async () => {
+  const env = environment({
+    managerCandidates: {
+      candidate: {
+        email: "candidate@example.test",
+        createdBy: "former-manager",
+        status: "pending",
+      },
+    },
+  });
+
+  await assert.rejects(
+    handler(env, createGrantManagerRoleHandler)({ ...env.adminRequest, data: { uid: "candidate" } }),
+    error => error.code === "failed-precondition",
+  );
+
+  assert.notEqual(env.authUsers.get("candidate").customClaims.admin, true);
+  assert.equal(env.db.inspect("ram_care_admin_access/candidate"), undefined);
+  assert.equal(
+    env.db.inspect("ram_care_security_config/managerRegistryV1").activeUids.includes("candidate"),
+    false,
+  );
+  assert.deepEqual(env.db.inspect("ram_care_manager_candidates/candidate"), {
+    email: "candidate@example.test",
+    createdBy: "former-manager",
+    status: "pending",
+  });
+});
+
 test("grant writes active server marker and then grants custom manager claim", async () => {
   const env = environment();
   const result = await handler(env, createGrantManagerRoleHandler)({
