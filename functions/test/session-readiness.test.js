@@ -71,6 +71,14 @@ function validSession(id, doctorUid = "session-doctor-uid") {
 }
 
 const admin = { auth: { uid: "trusted-admin", token: { admin: true } } };
+function fakeAuth({ isAdmin = true, disabled = false } = {}) {
+  return {
+    async getUser(uid) {
+      if (uid !== "trusted-admin") throw new Error("unknown user");
+      return { uid, disabled, customClaims: isAdmin ? { admin: true } : {} };
+    },
+  };
+}
 
 test("session record validator accepts a correct assigned session and rejects invalid arithmetic", () => {
   const record = validSession("session-1");
@@ -83,7 +91,7 @@ test("session record validator accepts a correct assigned session and rejects in
 
 test("session audit is admin-only", async () => {
   const db = fakeDb();
-  const handler = createSessionReadinessHandler({ db, HttpsError: FakeHttpsError });
+  const handler = createSessionReadinessHandler({ db, auth: fakeAuth(), HttpsError: FakeHttpsError });
   await assert.rejects(
     () => handler({ auth: { uid: "staff", token: {} } }),
     error => error instanceof FakeHttpsError && error.code === "permission-denied",
@@ -91,9 +99,24 @@ test("session audit is admin-only", async () => {
   assert.equal(db.marker(), undefined);
 });
 
+
+test("session audit rejects a stale admin token after the server-side claim was revoked", async () => {
+  const db = fakeDb();
+  const handler = createSessionReadinessHandler({
+    db,
+    auth: fakeAuth({ isAdmin: false }),
+    HttpsError: FakeHttpsError,
+  });
+  await assert.rejects(
+    () => handler(admin),
+    error => error instanceof FakeHttpsError && error.code === "permission-denied",
+  );
+  assert.equal(db.marker(), undefined);
+});
+
 test("empty clean-launch session collection may be approved", async () => {
   const db = fakeDb();
-  const handler = createSessionReadinessHandler({ db, HttpsError: FakeHttpsError });
+  const handler = createSessionReadinessHandler({ db, auth: fakeAuth(), HttpsError: FakeHttpsError });
   const result = await handler(admin);
   assert.deepEqual(result, {
     approved: true,
@@ -109,7 +132,7 @@ test("session audit refuses legacy records without an authenticated session-doct
     sessions: { "legacy-session": { patientName: "Synthetic Patient", price: 100 } },
     users: { "session-doctor-uid": { role: "session_doctor", active: true } },
   });
-  const handler = createSessionReadinessHandler({ db, HttpsError: FakeHttpsError });
+  const handler = createSessionReadinessHandler({ db, auth: fakeAuth(), HttpsError: FakeHttpsError });
   const result = await handler(admin);
   assert.equal(result.approved, false);
   assert.equal(result.invalidCount, 1);
@@ -121,7 +144,7 @@ test("session audit refuses a record mapped to a general doctor instead of a ses
     sessions: { "session-1": validSession("session-1", "general-doctor-uid") },
     users: { "general-doctor-uid": { role: "doctor", active: true } },
   });
-  const handler = createSessionReadinessHandler({ db, HttpsError: FakeHttpsError });
+  const handler = createSessionReadinessHandler({ db, auth: fakeAuth(), HttpsError: FakeHttpsError });
   const result = await handler(admin);
   assert.equal(result.approved, false);
   assert.equal(result.invalidCount, 1);
@@ -133,7 +156,7 @@ test("session audit approves records only when the assigned UID belongs to a ses
     sessions: { "session-1": validSession("session-1") },
     users: { "session-doctor-uid": { role: "session_doctor", active: false } },
   });
-  const handler = createSessionReadinessHandler({ db, HttpsError: FakeHttpsError });
+  const handler = createSessionReadinessHandler({ db, auth: fakeAuth(), HttpsError: FakeHttpsError });
   const result = await handler(admin);
   assert.equal(result.approved, true);
   assert.deepEqual(db.marker(), { sessionsReady: true, invalidCount: 0, sessionsCount: 1 });
