@@ -5,6 +5,7 @@ import { HttpsError, onCall, onRequest } from "firebase-functions/v2/https";
 import { auditPatientReadiness } from "./readiness-audit.js";
 import { createReadinessHandler } from "./readiness-handler.js";
 import { createPublicBookingHandler } from "./public-booking.js";
+import { createSessionReadinessHandler } from "./session-readiness.js";
 import {
   createEnsurePatientProfileHandler,
   createListAccountUsersHandler,
@@ -56,4 +57,10 @@ export const setAccountAccess = onCall(
 export const deletePatientAccount = onCall(
   { region: "us-central1", maxInstances: 5, memory: "256MiB" },
   createDeletePatientAccountHandler({ db, auth: authAdmin, HttpsError })
+);
+
+// Session-doctor access is closed until a trusted server audit approves every record.
+export const auditAndApproveSessionDoctors = onCall(
+  { region: "us-central1", maxInstances: 3, memory: "256MiB" },
+  createSessionReadinessHandler({ db, HttpsError })
 );
