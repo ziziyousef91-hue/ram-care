@@ -11,7 +11,7 @@ test("the visible app and installed PWA metadata use the RAM CLINICS brand", () 
   assert.match(html, /<title>RAM CLINICS \| إدارة العيادات<\/title>/);
   assert.match(html, /<h1>RAM CLINICS<\/h1>/);
   assert.match(html, /تسجيل الدخول إلى RAM CLINICS/);
-  assert.match(html, /حساب المدير أو الموظف المفعّل/);
+  assert.match(html, /تظهر لكل حساب الواجهة والصلاحيات المعتمدة له/);
   assert.doesNotMatch(html, /RAM Care|رام كير/);
   assert.equal(manifest.name, "RAM CLINICS | إدارة العيادات");
   assert.equal(manifest.short_name, "RAM CLINICS");
@@ -107,10 +107,12 @@ test("the embedded RAM CLINICS browser module parses as JavaScript", () => {
 test("staff role handling validates profiles and uses the separated data model", () => {
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   const module = html.match(/<script type="module">([\s\S]*?)<\/script>/)?.[1] || "";
-  assert.match(module, /user\.uid === ADMIN_UID/);
+  assert.ok(module.includes("getIdTokenResult(user, true)"));
+  assert.ok(module.includes('getDocFromServer(doc(db, "ram_care_security_config", "managerRegistryV1"))'));
   assert.match(module, /getDoc\(doc\(db, "ram_care_users", user\.uid\)\)/);
   assert.match(module, /validStaffProfile\(profile\)/);
-  assert.match(module, /user\.uid === ADMIN_UID/);
+  assert.ok(module.includes("getIdTokenResult(user, true)"));
+  assert.ok(module.includes('getDocFromServer(doc(db, "ram_care_security_config", "managerRegistryV1"))'));
   assert.match(module, /queueRestoreBlocked/);
   assert.match(module, /serializePendingQueue\(activeUserUid, pendingOperations\)/);
   assert.match(module, /getUserStorageKey\(activeUserUid, type\)/);
