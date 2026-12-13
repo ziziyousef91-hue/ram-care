@@ -37,25 +37,68 @@ test("public clinic app blocks unapproved hosts and the test Firebase project be
   const html = readFileSync(resolve(root, "public/index.html"), "utf8");
   const hostGuard = html.indexOf('if (!approvedProductionHosts.has(location.hostname) && !isApprovedNativeShell)');
   const testProjectGuard = html.indexOf('&& firebaseConfig.projectId === "ram-care-security-test"');
+  const approvedProjectGuard = html.indexOf("!approvedProductionFirebaseProjectId || firebaseConfig.projectId !== approvedProductionFirebaseProjectId");
   const initialize = html.indexOf("const app = initializeApp(firebaseConfig);");
 
   assert.ok(hostGuard >= 0, "the public app retains an explicit approved-host guard");
   assert.ok(testProjectGuard > hostGuard, "the test-project guard runs after the host guard");
-  assert.ok(initialize > testProjectGuard, "Firebase cannot initialize before the test-project guard");
+  assert.ok(approvedProjectGuard > testProjectGuard, "non-test projects must also match the explicit allowlist");
+  assert.ok(initialize > approvedProjectGuard, "Firebase cannot initialize before project approval");
+  assert.match(html, /const approvedProductionFirebaseProjectId = ""/);
   assert.match(html.slice(hostGuard, testProjectGuard), /throw new Error\("Blocked Firebase production initialization/);
-  assert.match(html.slice(testProjectGuard, initialize), /throw new Error\("Blocked app initialization: test-only Firebase project/);
+  assert.match(html.slice(testProjectGuard, approvedProjectGuard), /throw new Error\("Blocked app initialization: test-only Firebase project/);
+  assert.match(html.slice(approvedProjectGuard, initialize), /not explicitly approved for this installation/);
 });
 
 test("owner signup blocks the test Firebase project before initializing Auth", () => {
   const html = readFileSync(resolve(root, "public/manager-signup.html"), "utf8");
   const hostGuard = html.indexOf("if (!allowedHost)");
   const testProjectGuard = html.indexOf('firebaseConfig.projectId === "ram-care-security-test"');
+  const approvedProjectGuard = html.indexOf("!approvedFirebaseProjectId || firebaseConfig.projectId !== approvedFirebaseProjectId");
   const initialize = html.indexOf('const app = initializeApp(firebaseConfig, "ramClinicsOwnerSignupPortal");');
 
   assert.ok(hostGuard >= 0, "owner signup retains an approved-host guard");
   assert.ok(testProjectGuard > hostGuard, "the signup test-project guard follows the host guard");
-  assert.ok(initialize > testProjectGuard, "Auth cannot initialize before the test-project guard");
+  assert.ok(approvedProjectGuard > testProjectGuard, "signup also requires explicit project approval");
+  assert.ok(initialize > approvedProjectGuard, "Auth cannot initialize before project approval");
+  assert.match(html, /const approvedFirebaseProjectId = ""/);
   assert.match(html.slice(hostGuard, testProjectGuard), /نسخة معاينة غير متصلة/);
-  assert.match(html.slice(testProjectGuard, initialize), /إعداد هذه النسخة ما زال يشير إلى مشروع Firebase اختباري/);
+  assert.match(html.slice(testProjectGuard, approvedProjectGuard), /إعداد هذه النسخة ما زال يشير إلى مشروع Firebase اختباري/);
+  assert.match(html.slice(approvedProjectGuard, initialize), /لم يتم اعتماد مشروع Firebase/);
+});
+
+test("patient and staff portals reject every non-approved Firebase project before Auth initialization", () => {
+  for (const [path, initializeSnippet] of [
+    ["public/patient.html", 'const app = initializeApp(firebaseConfig, "ramClinicsPatientPortal");'],
+    ["public/staff-request.html", 'const app = initializeApp(firebaseConfig, "ramClinicsStaffRequestPortal");'],
+  ]) {
+    const html = readFileSync(resolve(root, path), "utf8");
+    const hostGuard = html.indexOf("if (!allowedHost)");
+    const testProjectGuard = html.indexOf('firebaseConfig.projectId === "ram-care-security-test"');
+    const approvedProjectGuard = html.indexOf("!approvedFirebaseProjectId || firebaseConfig.projectId !== approvedFirebaseProjectId");
+    const initialize = html.indexOf(initializeSnippet);
+
+    assert.ok(hostGuard >= 0, `${path} retains an approved-host guard`);
+    assert.ok(testProjectGuard > hostGuard, `${path} blocks the test project`);
+    assert.ok(approvedProjectGuard > testProjectGuard, `${path} requires an explicit project allowlist`);
+    assert.ok(initialize > approvedProjectGuard, `${path} cannot initialize Auth before project approval`);
+    assert.match(html, /const approvedFirebaseProjectId = ""/);
+  }
+});
+
+test("public booking remains disabled until its Cloud Functions project matches an explicit allowlist", () => {
+  const html = readFileSync(resolve(root, "public/booking.html"), "utf8");
+  const endpoint = html.indexOf("const ENDPOINT =");
+  const allowlist = html.indexOf('const APPROVED_PUBLIC_BOOKING_PROJECT_ID = ""');
+  const endpointProjectParse = html.indexOf("const endpointProjectId = ENDPOINT.match");
+  const guard = html.indexOf("if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject)");
+  const submitListener = html.indexOf('form.addEventListener("submit"');
+
+  assert.ok(endpoint >= 0, "booking endpoint is explicit and reviewable");
+  assert.ok(allowlist > endpoint, "booking allowlist is present and stays empty until approval");
+  assert.ok(endpointProjectParse > allowlist, "the project ID is extracted from the endpoint hostname");
+  assert.ok(guard > endpointProjectParse, "booking requires an approved host and matching project");
+  assert.ok(submitListener > guard, "no booking submission handler is enabled before the project gate");
+  assert.match(html.slice(guard, submitListener), /return;/);
 });
 
