@@ -102,7 +102,7 @@ export async function verifyDeployedPages({
   const checkedPages = [];
   let originUrl;
 
-  if (typeof expectedProjectId !== "string" || !/^[a-z][a-z0-9-]{4,62}[a-z0-9]$/i.test(expectedProjectId)) {
+  if (typeof expectedProjectId !== "string" || !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/i.test(expectedProjectId)) {
     addError(errors, "configuration", "Pass --expected-project-id with the exact clinic-owned Firebase project ID.");
   } else if (expectedProjectId === TEST_ONLY_PROJECT_ID) {
     addError(errors, "configuration", "The test-only Firebase project can never be approved for release.");
