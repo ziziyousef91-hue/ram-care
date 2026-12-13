@@ -126,6 +126,7 @@ export function validatePublicBookingInput(input, now = new Date()) {
 }
 
 const DEFAULT_PUBLIC_BOOKING_ORIGIN = "https://ram-clinics-ui.pages.dev";
+const TEST_ONLY_FIREBASE_PROJECT_ID = "ram-care-security-test";
 
 function isValidPublicBookingOrigin(origin) {
   if (typeof origin !== "string" || !origin) return false;
@@ -206,12 +207,34 @@ export function createPublicBookingHandler({
   db,
   now = () => new Date(),
   allowedOrigins = [],
+  projectId,
+  approvedProjectId,
 }) {
   if (!db || typeof db.collection !== "function" || typeof db.runTransaction !== "function") {
     throw new TypeError("A Firestore-compatible db instance is required.");
   }
 
   return async function submitPublicBooking(request, response) {
+    const runtimeProjectId = projectId
+      || process.env.GCLOUD_PROJECT
+      || process.env.GCP_PROJECT
+      || process.env.GOOGLE_CLOUD_PROJECT
+      || "";
+    const explicitlyApprovedProjectId = approvedProjectId
+      || process.env.RAM_CLINICS_BOOKING_PROJECT_ID
+      || "";
+    if (!runtimeProjectId
+      || runtimeProjectId === TEST_ONLY_FIREBASE_PROJECT_ID
+      || !explicitlyApprovedProjectId
+      || runtimeProjectId !== explicitlyApprovedProjectId) {
+      setHeader(response, "Cache-Control", "no-store");
+      setHeader(response, "X-Content-Type-Options", "nosniff");
+      return sendJson(response, 503, {
+        success: false,
+        message: "خدمة الحجز متوقفة حتى يتم اعتماد مشروع Firebase الخاص بالعيادة.",
+      });
+    }
+
     const origin = readHeader(request, "origin");
     if (!isAllowedPublicBookingOrigin(origin, allowedOrigins)) {
       return sendJson(response, 403, { success: false, message: "هذا الرابط غير معتمد لإرسال الحجوزات." });
