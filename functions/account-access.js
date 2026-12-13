@@ -1,6 +1,6 @@
 
 
-const STAFF_ROLES = new Set(["reception", "doctor", "nursing", "intern"]);
+const STAFF_ROLES = new Set(["reception", "doctor", "nursing", "intern", "session_doctor"]);
 const ASSIGNABLE_ROLES = new Set([...STAFF_ROLES, "patient"]);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 
@@ -161,9 +161,16 @@ export function createTeamAccountHandler({ db, auth, HttpsError }) {
     }
 
     try {
-      await db.collection("ram_care_users").doc(user.uid).set({ role, active: true });
+      let active = true;
+      if (role === "session_doctor") {
+        const readiness = await db.doc("ram_care_security_config/sessionDoctorAccessV1").get();
+        active = readiness.exists
+          && readiness.data()?.sessionsReady === true
+          && readiness.data()?.invalidCount === 0;
+      }
+      await db.collection("ram_care_users").doc(user.uid).set({ role, active });
       const passwordResetLink = await auth.generatePasswordResetLink(email);
-      return { uid: user.uid, email, role, passwordResetLink };
+      return { uid: user.uid, email, role, active, passwordResetLink };
     } catch (error) {
       try { await db.collection("ram_care_users").doc(user.uid).delete(); } catch {}
       try { await auth.deleteUser(user.uid); } catch {}
@@ -198,6 +205,12 @@ export function createSetAccountAccessHandler({ db, auth, HttpsError }) {
     }
 
     const ref = db.collection("ram_care_users").doc(uid);
+    if (role === "session_doctor" && active) {
+      const readiness = await db.doc("ram_care_security_config/sessionDoctorAccessV1").get();
+      if (!readiness.exists || readiness.data()?.sessionsReady !== true || readiness.data()?.invalidCount !== 0) {
+        fail(HttpsError, "failed-precondition", "Run and pass the session-record readiness audit before activating session doctors.");
+      }
+    }
     if (role === "patient") {
       if (!target.email || target.emailVerified !== true) {
         fail(HttpsError, "failed-precondition", "The patient must verify their email first.");
