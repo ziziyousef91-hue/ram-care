@@ -965,7 +965,12 @@
     // Safety boundary: branch previews and alternate hosts must never connect to production Firebase.
     // Only the explicitly approved production hostname may initialize the live project.
     const approvedProductionHosts = new Set(["ram-clinics-ui.pages.dev"]);
-    if (!approvedProductionHosts.has(location.hostname)) {
+    // Native store builds run inside Capacitor's trusted WebView at localhost.
+    // Ordinary localhost and all branch-preview hostnames remain blocked.
+    const isApprovedNativeShell = typeof window.Capacitor?.isNativePlatform === "function"
+      && window.Capacitor.isNativePlatform()
+      && location.hostname === "localhost";
+    if (!approvedProductionHosts.has(location.hostname) && !isApprovedNativeShell) {
       const notice = "نسخة معاينة غير متصلة ببيانات العيادة الحقيقية. لا تستخدمي بيانات دخول حقيقية هنا.";
       const message = document.getElementById("ramLoginMessage");
       if (message) message.textContent = notice;
