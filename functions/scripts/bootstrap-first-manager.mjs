@@ -10,7 +10,7 @@ const REGISTRY_PATH = "ram_care_security_config/managerRegistryV1";
 const MANAGER_MARKER_PREFIX = "ram_care_admin_access/";
 const PROFILE_PREFIX = "ram_care_users/";
 const CANDIDATE_PREFIX = "ram_care_manager_candidates/";
-const EMAIL_RE = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/u;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 
 function refuse(message) {
   throw new Error("Refusing first-manager bootstrap: " + message);
@@ -45,11 +45,11 @@ export async function listAllAuthUsers(auth) {
 }
 
 async function readPreflight({ db, auth, projectId, approvedProjectId, ownerEmail }) {
-  const approvalFailure = getFirebaseProjectApprovalFailure(projectId, approvedProjectId);
-  if (approvalFailure) refuse(approvalFailure);
   if (projectId === TEST_ONLY_FIREBASE_PROJECT_ID) {
     refuse("the RAM CLINICS test-only Firebase project can never be used.");
   }
+  const approvalFailure = getFirebaseProjectApprovalFailure(projectId, approvedProjectId);
+  if (approvalFailure) refuse(approvalFailure);
   if (!db || typeof db.doc !== "function" || typeof db.runTransaction !== "function") {
     throw new TypeError("A Firestore-compatible db instance is required.");
   }
