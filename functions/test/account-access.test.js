@@ -40,6 +40,10 @@ function fakeDb(seed = {}) {
     };
   }
   const db = {
+    doc(path) {
+      const [collectionName, id] = path.split("/");
+      return docRef(collectionName, id);
+    },
     collection(name) {
       return {
         doc(id) { return docRef(name, id); },
@@ -217,6 +221,30 @@ test("manager can create a staff login and receive a one-time password reset lin
     () => handler({ auth: { uid: "staff", token: { admin: false } }, data: { email: "x@example.test", role: "doctor" } }),
     error => error instanceof FakeHttpsError && error.code === "permission-denied",
   );
+});
+
+
+test("session-doctor accounts stay inactive until the server readiness marker passes", async () => {
+  const db = fakeDb();
+  const auth = fakeAuth();
+  const create = createTeamAccountHandler({ db, auth, HttpsError: FakeHttpsError });
+  const assign = createSetAccountAccessHandler({ db, auth, HttpsError: FakeHttpsError });
+
+  const result = await create({ ...adminRequest, data: { email: "session.doc@example.test", role: "session_doctor" } });
+  assert.equal(result.active, false);
+  assert.deepEqual(db.inspect("ram_care_users", result.uid), { role: "session_doctor", active: false });
+
+  await assert.rejects(
+    () => assign({ ...adminRequest, data: { uid: result.uid, role: "session_doctor", active: true } }),
+    error => error instanceof FakeHttpsError && error.code === "failed-precondition",
+  );
+
+  await db.doc("ram_care_security_config/sessionDoctorAccessV1").set({
+    sessionsReady: true, invalidCount: 0, sessionsCount: 0,
+  });
+  const activated = await assign({ ...adminRequest, data: { uid: result.uid, role: "session_doctor", active: true } });
+  assert.equal(activated.active, true);
+  assert.deepEqual(db.inspect("ram_care_users", result.uid), { role: "session_doctor", active: true });
 });
 
 test("patient account deletion revokes mapping and login without deleting clinic records", async () => {
