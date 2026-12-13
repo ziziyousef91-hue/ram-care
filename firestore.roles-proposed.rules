@@ -5,11 +5,27 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    // Admin status must be granted by a trusted server through Firebase Auth custom claims.
-    // Never trust a client-editable Firestore profile as the source of admin authority.
+    // A server-owned marker enables immediate admin revocation even while an old ID token remains valid.
+    function adminAccessPath(uid) {
+      return /databases/$(database)/documents/ram_care_admin_access/$(uid);
+    }
+
+    function safeAdminAccessRecord(data) {
+      return data.keys().hasOnly(["active"])
+        && data.keys().hasAll(["active"])
+        && data.active is bool;
+    }
+
+    // Legacy admins without a marker stay valid during migration. New handoff
+    // creates active=true; revocation writes active=false before removing the claim.
     function isAdmin() {
       return signedIn()
-        && request.auth.token.admin == true;
+        && request.auth.token.admin == true
+        && (
+          !exists(adminAccessPath(request.auth.uid))
+          || (safeAdminAccessRecord(get(adminAccessPath(request.auth.uid)).data)
+            && get(adminAccessPath(request.auth.uid)).data.active == true)
+        );
     }
 
     function userProfilePath() {
@@ -375,6 +391,11 @@ service cloud.firestore {
     }
 
     // The migration readiness marker is admin-managed and must have a strict schema.
+    // Admin-access markers are written only by trusted Admin SDK functions.
+    match /ram_care_admin_access/{userId} {
+      allow read, write: if false;
+    }
+
     match /ram_care_security_config/{documentId} {
       // Staff may read only the schema-safe readiness marker to detect a closed migration gate.
       allow get: if isAdmin()
@@ -940,6 +961,7 @@ service cloud.firestore {
     match /{collectionName}/{document=**} {
       allow read, write: if isAdmin()
         && collectionName != "ram_care_users"
+        && collectionName != "ram_care_admin_access"
         && collectionName != "ram_care_security_config"
         && collectionName != "ram_care_bookings"
         && collectionName != "ram_care_patient_contacts"
