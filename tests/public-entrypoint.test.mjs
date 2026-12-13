@@ -63,6 +63,11 @@ test("patient contact limits and installed app cache match the reviewed public e
 
   const serviceWorker = readFileSync(resolve(root, "public/sw.js"), "utf8");
   assert.match(serviceWorker, /CACHE_NAME\s*=\s*"ram-care-cache-v\d+"/);
+  const cacheVersion = serviceWorker.match(/CACHE_NAME\s*=\s*"ram-care-cache-v(\d+)"/);
+  assert.ok(cacheVersion && Number(cacheVersion[1]) > 11,
+    "the manager-signup addition must invalidate earlier installed PWA caches");
+  assert.match(serviceWorker, /"\.\/manager-signup\.html"/,
+    "the buyer-owned manager signup page must be cached by the installed PWA");
   assert.match(serviceWorker, /"\.\/patient-data-model\.js"/);
   assert.match(serviceWorker, /"\.\/patient-payment-browser\.js"/);
   assert.match(serviceWorker, /"\.\/payment-attempt\.js"/);
