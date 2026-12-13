@@ -370,9 +370,14 @@ test("active manager marker permits admin access but cannot be changed from a br
     await setDoc(doc(context.firestore(), "ram_care_admin_access", ADMIN_UID), {
       active: true,
     });
+    await setDoc(doc(context.firestore(), "ram_care_admin_access", "synthetic-other-manager"), {
+      active: true,
+    });
   });
   const db = testEnv.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
   await assertSucceeds(getDoc(doc(db, "ram_care_patient_finance", PATIENT_ID)));
+  await assertSucceeds(getDoc(doc(db, "ram_care_admin_access", ADMIN_UID)));
+  await assertFails(getDoc(doc(db, "ram_care_admin_access", "synthetic-other-manager")));
   await assertFails(setDoc(doc(db, "ram_care_admin_access", ADMIN_UID), { active: false }));
 });
 
