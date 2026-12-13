@@ -232,6 +232,7 @@
       </form>
       <a class="public-booking-link" href="./booking.html">أنا مريض وأريد حجز موعد بدون تسجيل دخول</a>
       <a class="public-booking-link" href="./patient.html">أنا مريض ولدي حساب — الدخول إلى ملفي</a>
+      <a class="public-booking-link" href="./staff-request.html">أنا موظف — طلب حساب وتأكيد البريد</a>
       <p id="ramLoginMessage" role="status" aria-live="polite">يلزم الاتصال بالإنترنت لأول تسجيل دخول.</p>
     </div>
   </section>
@@ -756,7 +757,7 @@
       </div>
       <div class="notice" role="status" style="margin-top:16px">
         <strong>تنبيه أمان:</strong>
-        صلاحيات الإنتاج حاليًا لحساب المدير المصرّح به فقط؛ حسابات الموظفين لم تُفعّل بعد. النسخ الاحتياطي والاستعادة متاحان للمدير فقط، واحفظي النسخ المشفّرة في مكان آمن. إعدادات الفروع وإدارة حسابات الموظفين غير متاحتين من هذه الشاشة.
+        صلاحيات الإنتاج حاليًا لحساب المدير المصرّح به فقط؛ حسابات الموظفين لم تُفعّل بعد. النسخ الاحتياطي والاستعادة متاحان للمدير فقط، واحفظي النسخ المشفّرة في مكان آمن. إدارة حسابات الموظفين تتم من نموذج اعتماد الأدوار أدناه فقط، ولا يمكن للموظف اختيار دوره بنفسه.
       </div>
     </section>
     <section class="panel" id="staffDataAuditPanel" style="margin-top:16px; display:none;">
@@ -786,6 +787,30 @@
         <button type="submit" id="patientAccountLinkSubmit">ربط الحساب بالملف المحدد</button>
       </form>
       <div id="patientAccountLinkResult" class="notice" role="status" aria-live="polite" style="margin-top:12px;"></div>
+    </section>
+    <section class="panel" id="staffAccountLinkPanel" style="margin-top:16px; display:none;">
+      <h3>اعتماد حسابات الموظفين وتعيين الدور</h3>
+      <p class="muted">الموظف ينشئ حساب الدخول ويؤكد بريده من صفحة طلب الحساب. بعد ذلك يراجع المدير البريد وهوية الموظف ويعيّن الدور. لا يمنح إنشاء الحساب أي صلاحية تلقائيًا.</p>
+      <form id="staffAccountLinkForm">
+        <div class="form-grid">
+          <div class="field">
+            <label for="staffPortalEmail">البريد الإلكتروني المؤكَّد</label>
+            <input id="staffPortalEmail" type="email" maxlength="254" autocomplete="off" required placeholder="staff@example.com" />
+          </div>
+          <div class="field">
+            <label for="staffPortalRole">الدور المعتمد</label>
+            <select id="staffPortalRole" required>
+              <option value="">اختاري الدور</option>
+              <option value="reception">الاستقبال</option>
+              <option value="doctor">الطبيب</option>
+              <option value="nursing">التمريض / أخصائي الجلسات</option>
+              <option value="intern">متدرب — صلاحيات محدودة</option>
+            </select>
+          </div>
+        </div>
+        <button type="submit" id="staffAccountLinkSubmit">اعتماد البريد وتعيين الدور</button>
+      </form>
+      <div id="staffAccountLinkResult" class="notice" role="status" aria-live="polite" style="margin-top:12px;"></div>
     </section>
   </div>
 
@@ -984,6 +1009,7 @@
     const functions = getFunctions(app);
     const callServerReadinessAudit = httpsCallable(functions, "auditAndApproveStaffReadiness");
     const callServerPatientAccountLink = httpsCallable(functions, "linkPatientAccountToRecord");
+    const callServerStaffAccountLink = httpsCallable(functions, "linkStaffAccountToRole");
     const auth = getAuth(app);
     const LEGACY_CACHE_ADMIN_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1"; // Legacy cache migration only; this value does not grant admin access.
 
@@ -1498,6 +1524,8 @@
       if (staffDataAuditPanel) staffDataAuditPanel.style.display = isAdmin && isAdminAuthenticated ? "block" : "none";
       const patientAccountLinkPanel = document.getElementById("patientAccountLinkPanel");
       if (patientAccountLinkPanel) patientAccountLinkPanel.style.display = isAdmin && isAdminAuthenticated ? "block" : "none";
+      const staffAccountLinkPanel = document.getElementById("staffAccountLinkPanel");
+      if (staffAccountLinkPanel) staffAccountLinkPanel.style.display = isAdmin && isAdminAuthenticated ? "block" : "none";
       document.getElementById("sessionFormPanel").style.display = isAdmin ? "block" : "none";
       document.getElementById("subFormPanel").style.display = isAdmin ? "block" : "none";
       document.getElementById("invFormPanel").style.display = isAdmin ? "block" : "none";
@@ -2217,6 +2245,70 @@
             "functions/unavailable": "تعذر التحقق من الحساب أو الملف الآن. لم يتم تأكيد الربط."
           };
           result.textContent = messages[code] || "تعذر ربط الحساب. لم يتم تأكيد أي تغيير؛ راجعي الاتصال أو سجل الدالة.";
+          result.className = "notice error";
+        } finally {
+          submit.disabled = false;
+        }
+      });
+    }
+
+    const staffAccountLinkForm = document.getElementById("staffAccountLinkForm");
+    if (staffAccountLinkForm) {
+      staffAccountLinkForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        const result = document.getElementById("staffAccountLinkResult");
+        const submit = document.getElementById("staffAccountLinkSubmit");
+        const email = document.getElementById("staffPortalEmail").value.trim();
+        const role = document.getElementById("staffPortalRole").value;
+        if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin" || !activeUserUid) {
+          result.textContent = "اعتماد أدوار الموظفين متاح للمدير الموثق فقط.";
+          result.className = "notice error";
+          return;
+        }
+        if (!navigator.onLine) {
+          result.textContent = "تعيين الدور يحتاج اتصالًا بالخادم. لم يتم تغيير أي صلاحية.";
+          result.className = "notice error";
+          return;
+        }
+        if (!email || !["reception", "doctor", "nursing", "intern"].includes(role)) {
+          result.textContent = "أدخلي بريدًا صحيحًا واختاري دورًا من القائمة.";
+          result.className = "notice error";
+          return;
+        }
+        const roleNames = {
+          reception: "الاستقبال",
+          doctor: "الطبيب",
+          nursing: "التمريض / أخصائي الجلسات",
+          intern: "متدرب — صلاحيات محدودة"
+        };
+        if (!window.confirm("هل تحققتِ من هوية الموظف وملكية البريد الإلكتروني؟ سيُمنح هذا البريد دور: " + roleNames[role] + ".")) return;
+
+        submit.disabled = true;
+        result.textContent = "جارٍ التحقق من الحساب وتعيين الدور...";
+        result.className = "notice";
+        try {
+          const response = await callServerStaffAccountLink({ email, role });
+          if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin") {
+            result.textContent = "انتهت جلسة المدير. أعيدي تسجيل الدخول قبل متابعة إدارة الحسابات.";
+            result.className = "notice error";
+            return;
+          }
+          result.textContent = response.data?.alreadyAssigned
+            ? "هذا الحساب معتمد بالفعل بالدور نفسه؛ لم تتغير الصلاحيات."
+            : "تم اعتماد البريد المؤكد وتعيين دور " + roleNames[role] + ". أصبح الحساب مؤهلًا للدخول ضمن صلاحيات هذا الدور.";
+          result.className = "notice success";
+        } catch (error) {
+          console.error("Staff role assignment failed:", error);
+          const code = error?.code || "unknown";
+          const messages = {
+            "functions/permission-denied": "اعتماد الأدوار متاح للمدير الموثق فقط.",
+            "functions/not-found": "لا يوجد حساب بهذا البريد. على الموظف إنشاء حساب وتأكيد بريده أولًا.",
+            "functions/failed-precondition": "لم يتم اعتماد الحساب: تأكدي من تأكيد البريد وأن الحساب ليس معطلًا أو ذا دور آخر غير صالح.",
+            "functions/already-exists": "هذا الحساب لديه دور مختلف بالفعل؛ لم يتم تغيير أي صلاحية تلقائيًا.",
+            "functions/invalid-argument": "راجعي البريد والدور المختار.",
+            "functions/unavailable": "تعذر التحقق من الحساب أو حفظ الدور. لم يتم تأكيد أي تغيير."
+          };
+          result.textContent = messages[code] || "تعذر اعتماد الحساب. لم يتم تأكيد أي تغيير؛ راجعي الاتصال أو سجل الدالة.";
           result.className = "notice error";
         } finally {
           submit.disabled = false;
