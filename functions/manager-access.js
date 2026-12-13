@@ -18,6 +18,9 @@ function assertManagerProjectAllowed(HttpsError, projectId) {
     || process.env.GCP_PROJECT
     || process.env.GOOGLE_CLOUD_PROJECT
     || "";
+  if (!runtimeProjectId) {
+    fail(HttpsError, "failed-precondition", "Manager-access changes are disabled because the runtime Firebase project ID could not be resolved.");
+  }
   if (runtimeProjectId === TEST_ONLY_FIREBASE_PROJECT_ID) {
     fail(HttpsError, "failed-precondition", "Manager-access changes are disabled in the test-only Firebase project.");
   }
