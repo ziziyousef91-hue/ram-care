@@ -233,49 +233,53 @@ export function createGrantManagerRoleHandler({ db, auth, HttpsError }) {
       fail(HttpsError, "failed-precondition", "This account already has a staff or patient profile. Use a separate manager-only account.");
     }
 
-    let addedRegistryMembership = false;
     try {
-      // Marker first: no token can become admin until the server-owned active marker is written.
+      // Commit registry membership and candidate status atomically to prevent partial grants.
       await db.doc("ram_care_admin_access/" + uid).set({ active: true });
       await auth.setCustomUserClaims(uid, { ...(target.customClaims || {}), admin: true });
       await db.runTransaction(async transaction => {
         const registryRef = db.doc(MANAGER_REGISTRY_PATH);
-        const registrySnapshot = await transaction.get(registryRef);
+        const [registrySnapshot, currentCandidateSnapshot] = await Promise.all([
+          transaction.get(registryRef),
+          transaction.get(candidateRef),
+        ]);
         const activeUids = registryUids(registrySnapshot.exists ? registrySnapshot.data() : null);
         if (!activeUids.includes(actorUid)) {
-          throw Object.assign(new Error("Current manager is missing from the registry."), {
-            code: "failed-precondition",
-          });
+          throw Object.assign(new Error("Current manager is missing from the registry."), { code: "failed-precondition" });
         }
-        // Concurrent grants for the same candidate may both pass the earlier Auth check.
-        // Track whether THIS attempt added membership so its rollback cannot remove another
-        // concurrent grant's already-committed membership.
-        if (!activeUids.includes(uid)) {
-          transaction.set(registryRef, {
-            initialized: true,
-            activeUids: [...activeUids, uid],
-            updatedAt: new Date().toISOString(),
-          });
-          addedRegistryMembership = true;
+        const currentCandidate = currentCandidateSnapshot.exists ? currentCandidateSnapshot.data() || {} : null;
+        if (!currentCandidate
+          || Object.keys(currentCandidate).sort().join(",") !== "createdBy,email,status"
+          || currentCandidate.status !== "pending"
+          || currentCandidate.email !== normalizeEmail(target.email)
+          || typeof currentCandidate.createdBy !== "string") {
+          throw Object.assign(new Error("Manager candidate is no longer pending."), { code: "failed-precondition" });
         }
-      });
-      await candidateRef.set({ ...candidate, status: "granted" });
-    } catch {
-      // Only undo registry membership created by this attempt. A concurrent successful grant
-      // may already own this UID; removing it would leave an active claim without registry access.
-      if (addedRegistryMembership) try {
-        await db.runTransaction(async transaction => {
-          const registryRef = db.doc(MANAGER_REGISTRY_PATH);
-          const snapshot = await transaction.get(registryRef);
-          if (!snapshot.exists) return;
-          const activeUids = registryUids(snapshot.data());
-          transaction.set(registryRef, {
-            initialized: true,
-            activeUids: activeUids.filter(activeUid => activeUid !== uid),
-            updatedAt: new Date().toISOString(),
-          });
+        if (activeUids.includes(uid)) {
+          throw Object.assign(new Error("Candidate is already in the manager registry."), { code: "already-exists" });
+        }
+        transaction.set(registryRef, {
+          initialized: true,
+          activeUids: [...activeUids, uid],
+          updatedAt: new Date().toISOString(),
         });
+        transaction.set(candidateRef, { ...currentCandidate, status: "granted" });
+      });
+    } catch {
+      // Another concurrent request may have committed this exact grant. Preserve it.
+      let committed = false;
+      try {
+        const [registrySnapshot, currentCandidateSnapshot] = await Promise.all([
+          db.doc(MANAGER_REGISTRY_PATH).get(),
+          candidateRef.get(),
+        ]);
+        const activeUids = registryUids(registrySnapshot.exists ? registrySnapshot.data() : null);
+        const currentCandidate = currentCandidateSnapshot.exists ? currentCandidateSnapshot.data() || {} : null;
+        committed = activeUids.includes(uid)
+          && currentCandidate?.status === "granted"
+          && currentCandidate?.email === normalizeEmail(target.email);
       } catch {}
+      if (committed) return { success: true, uid, email: target.email, role: "admin" };
       try { await db.doc("ram_care_admin_access/" + uid).set({ active: false }); } catch {}
       try {
         const claims = { ...(target.customClaims || {}) };

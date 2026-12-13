@@ -289,6 +289,10 @@ test("concurrent grants for the same candidate never duplicate the registry UID"
   const activeUids = env.db.inspect("ram_care_security_config/managerRegistryV1").activeUids;
   assert.equal(activeUids.filter(uid => uid === "candidate").length, 1);
   assert.equal(env.authUsers.get("candidate").customClaims.admin, true);
+  assert.deepEqual(env.db.inspect("ram_care_admin_access/candidate"), { active: true });
+  assert.deepEqual(env.db.inspect("ram_care_manager_candidates/candidate"), {
+    email: "candidate@example.test", createdBy: "manager-a", status: "granted",
+  });
 });
 
 test("grant fails closed if the auth claim write fails", async () => {
