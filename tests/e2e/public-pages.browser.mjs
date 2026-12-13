@@ -82,9 +82,60 @@ async function run() {
     assert.match(await page.locator("#tabSettings").textContent(), /إعدادات|الإعدادات|اعدادات|Settings/i,
       "settings navigation should have a recognizable label");
 
+    assert.equal(await page.locator('a[href="./booking.html"]').count(), 1,
+      "the staff login screen should link to the separate public booking page");
+
+    const bookingPage = await browser.newPage({ serviceWorkers: "block" });
+    let submittedPayload = null;
+    await bookingPage.route("**/submitPublicBooking", async route => {
+      const request = route.request();
+      const headers = request.headers();
+      const origin = headers.origin || "*";
+      const corsHeaders = {
+        "Access-Control-Allow-Origin": origin,
+        "Access-Control-Allow-Methods": "POST, OPTIONS",
+        "Access-Control-Allow-Headers": "content-type",
+        "Content-Type": "application/json",
+        "Vary": "Origin",
+      };
+      if (request.method() === "OPTIONS") {
+        await route.fulfill({ status: 204, headers: corsHeaders, body: "" });
+        return;
+      }
+      submittedPayload = JSON.parse(request.postData() || "{}");
+      await route.fulfill({
+        status: 201,
+        headers: corsHeaders,
+        body: JSON.stringify({
+          success: true,
+          message: "تم استلام طلبك. الحجز غير نهائي حتى يتواصل معك الاستقبال لتأكيد الموعد.",
+        }),
+      });
+    });
+
+    await bookingPage.goto("http://127.0.0.1:" + address.port + "/booking.html", { waitUntil: "domcontentloaded" });
+    assert.match(await bookingPage.title(), /^RAM CLINICS\s*\|\s*حجز موعد$/i,
+      "public booking page should have its own RAM CLINICS title");
+    assert.equal(await bookingPage.locator("#ramLoginForm").count(), 0,
+      "public patients should not need the staff login form");
+    await bookingPage.locator("#bookingName").fill("مريم أحمد");
+    await bookingPage.locator("#bookingPhone").fill("01012345678");
+    await bookingPage.locator("#bookingBranch").selectOption("الفرع الرئيسي");
+    await bookingPage.locator("#bookingVisitType").selectOption("كشف جديد");
+    await bookingPage.locator("#bookingDate").fill(await bookingPage.locator("#bookingDate").getAttribute("min"));
+    await bookingPage.locator("#bookingTime").selectOption("17:00");
+    await bookingPage.locator("#bookingConsent").check();
+    await bookingPage.locator("#bookingSubmit").click();
+    await bookingPage.locator("#bookingResult").getByText("تم استلام طلبك", { exact: false }).waitFor({ state: "visible" });
+    assert.equal(submittedPayload.name, "مريم أحمد");
+    assert.equal(submittedPayload.phone, "01012345678");
+    assert.equal(submittedPayload.consent, true);
+    assert.equal(submittedPayload.diagnosis, undefined,
+      "the public booking form must not submit diagnosis or clinical information");
+
     assert.ok(pageErrors.every(message => message.includes("Blocked Firebase production initialization on unapproved hostname: 127.0.0.1")),
-      "the only browser module error should be the expected production-Firebase host guard");
-    console.log("Public Pages browser smoke passed: correct app title, settings navigation, and production Firebase sign-in blocked on an unapproved preview host.");
+      "the only staff-app browser module error should be the expected production-Firebase host guard");
+    console.log("Public Pages browser smoke passed: staff login remains gated, patient booking opens without login, and a synthetic request submits only contact/scheduling fields.");
   } finally {
     try { await browser?.close(); } catch {}
     if (server.listening) await new Promise(resolve => server.close(resolve));
