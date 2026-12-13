@@ -33,6 +33,24 @@ test("the deployed Pages entrypoint aligns manager handoff with the hardened bac
   assert.ok(module.includes("Blocked app initialization: test-only Firebase project configured for an approved production host"));
 });
 
+test("owner signup is self-service, requires email verification, and never grants manager authority", () => {
+  const owner = readFileSync(new URL("../public/manager-signup.html", import.meta.url), "utf8");
+  const patient = readFileSync(new URL("../public/patient.html", import.meta.url), "utf8");
+  const staff = readFileSync(new URL("../public/staff-request.html", import.meta.url), "utf8");
+
+  assert.match(owner, /createUserWithEmailAndPassword/);
+  assert.match(owner, /sendEmailVerification/);
+  assert.match(owner, /ownerEmail/);
+  assert.match(owner, /ownerPasswordAgain/);
+  assert.match(owner, /firebaseConfig\\.projectId === "ram-care-security-test"/);
+  assert.match(owner, /manager access|صلاحية المدير/);
+  assert.doesNotMatch(owner, /setCustomUserClaims|grantManagerRole|managerRegistryV1/);
+  assert.ok(owner.indexOf("await sendEmailVerification(credential.user") < owner.indexOf("await signOut(auth)"),
+    "verification email must be sent before signing out the newly created account");
+  assert.match(patient, /firebaseConfig\\.projectId === "ram-care-security-test"/);
+  assert.match(staff, /firebaseConfig\\.projectId === "ram-care-security-test"/);
+});
+
 test("the embedded RAM CLINICS browser module parses as JavaScript", () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const match = html.match(/<script type="module">([\s\S]*?)<\/script>/);
