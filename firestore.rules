@@ -381,8 +381,8 @@ service cloud.firestore {
 
     // Manager access markers are server-managed; the browser cannot grant itself administrator access.
     match /ram_care_admin_access/{uid} {
-      allow get: if isAdmin();
-      allow list: if isAdmin();
+      allow get: if isAdmin() && request.auth.uid == uid;
+      allow list: if false;
       allow create, update, delete: if false;
     }
 
