@@ -303,3 +303,48 @@ test("simultaneous cross-revocations cannot remove every active manager", async 
   assert.equal(registry.activeUids.length, 1);
   assert.ok(["manager-a", "manager-b"].includes(registry.activeUids[0]));
 });
+
+test("one-time registry initialization accepts only existing enabled managers", async () => {
+  const env = environment({ registryInitialized: false });
+  const initialize = handler(env, createInitializeManagerRegistryHandler);
+  const result = await initialize({
+    ...env.adminRequest,
+    data: { managerUids: ["manager-a", "manager-b"] },
+  });
+  assert.deepEqual(result, { success: true, initialized: true, managerCount: 2 });
+  const registry = env.db.inspect("ram_care_security_config/managerRegistryV1");
+  assert.deepEqual(registry.activeUids, ["manager-a", "manager-b"]);
+  assert.equal(registry.initialized, true);
+  assert.equal(typeof registry.updatedAt, "string");
+  assert.deepEqual(env.db.inspect("ram_care_admin_access/manager-a"), { active: true });
+  assert.deepEqual(env.db.inspect("ram_care_admin_access/manager-b"), { active: true });
+});
+
+test("registry initialization cannot add an unprivileged account or run twice", async () => {
+  const env = environment({ registryInitialized: false });
+  const initialize = handler(env, createInitializeManagerRegistryHandler);
+  await assert.rejects(
+    initialize({ ...env.adminRequest, data: { managerUids: ["manager-a", "candidate"] } }),
+    error => error.code === "failed-precondition",
+  );
+  assert.notEqual(env.authUsers.get("candidate").customClaims.admin, true);
+  await initialize({ ...env.adminRequest, data: { managerUids: ["manager-a", "manager-b"] } });
+  await assert.rejects(
+    initialize({ ...env.adminRequest, data: { managerUids: ["manager-a", "manager-b"] } }),
+    error => error.code === "already-exists",
+  );
+});
+
+test("registry initialization refuses to reactivate a manager with a closed marker", async () => {
+  const env = environment({
+    registryInitialized: false,
+    markers: { "manager-b": { active: false } },
+  });
+  await assert.rejects(
+    handler(env, createInitializeManagerRegistryHandler)({
+      ...env.adminRequest, data: { managerUids: ["manager-a", "manager-b"] },
+    }),
+    error => error.code === "failed-precondition",
+  );
+  assert.equal(env.db.inspect("ram_care_security_config/managerRegistryV1"), undefined);
+});
