@@ -51,7 +51,7 @@ function extractStringConstant(html, name) {
 }
 
 function extractClientProjectId(html) {
-  return html.match(/projectId\\s*:\\s*["']([^"']+)["']/)?.[1] || "";
+  return html.match(/projectId\s*:\s*["']([^"']+)["']/)?.[1] || "";
 }
 
 function addError(errors, route, message) {
@@ -158,7 +158,7 @@ export async function verifyDeployedPages({
       if (!response.ok || response.status !== 200) {
         addError(errors, route.path, "Expected HTTP 200, received " + response.status + ".");
       }
-      if (!/^text\\/html(?:\\s*;|$)/i.test(response.headers?.get?.("content-type") || "")) {
+      if (!/^text\/html(?:\s*;|$)/i.test(response.headers?.get?.("content-type") || "")) {
         addError(errors, route.path, "The response content type is not text/html.");
       }
       if (finalUrl.origin !== originUrl.origin) {
@@ -170,7 +170,7 @@ export async function verifyDeployedPages({
         for (const marker of route.required) {
           if (!html.includes(marker)) addError(errors, route.path, "Missing expected booking marker: " + marker);
         }
-        const endpoint = html.match(/const ENDPOINT\\s*=\\s*["']([^"']+)["']/)?.[1] || "";
+        const endpoint = html.match(/const ENDPOINT\s*=\s*["']([^"']+)["']/)?.[1] || "";
         const approvedBookingProjectId = extractStringConstant(html, "APPROVED_PUBLIC_BOOKING_PROJECT_ID");
         const expectedEndpoint = "https://us-central1-" + expectedProjectId + ".cloudfunctions.net/submitPublicBooking";
         if (endpoint !== expectedEndpoint) {
