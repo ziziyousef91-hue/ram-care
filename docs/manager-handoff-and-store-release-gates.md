@@ -6,13 +6,17 @@ This is a release checklist, not evidence that a release has already happened. T
 
 The developer's current Firebase Auth account and its existing `admin: true` claim are temporary development access. They are **not** the clinic's permanent owner account, and their UID must not be hard-coded as the clinic manager.
 
-For a clinic sale/handoff, the intended sequence is:
+For a clinic sale/handoff, the required sequence is:
 1. Keep the existing trusted admin only long enough to perform the controlled handoff.
-2. Create a separate manager candidate using an email account controlled by the clinic owner or the clinic's designated manager.
-3. Have the recipient use the email-verification and password-reset links securely. Do not send setup links through source control, public chat, tickets, or logs.
-4. Grant manager access only after Firebase Authentication reports the clinic candidate's `emailVerified: true`.
+2. The clinic owner must create their own account through a buyer-controlled sign-up/identity flow and verify their own email. The seller must never create the buyer's account or receive verification/reset links.
+3. The current manager nominates the already-existing, enabled, email-verified account using the secure server callable. This nomination does not grant manager access.
+4. Grant manager access only after Firebase Authentication reports the candidate's `emailVerified: true`, the nomination matches that verified email, and the account has no staff/patient profile.
 5. Have the clinic manager sign in with their own account and verify the manager dashboard and required account-management workflows.
 6. From the clinic manager's own session, revoke the temporary developer/seller manager UID. This removes the in-app manager claim and closes the server-owned access marker; do not revoke the old account until the clinic manager has successfully signed in and tested the handoff.
+
+**Current release blocker (not yet complete):** the current `index.html` login UI exposes sign-in but no buyer-controlled account creation or email-verification flow, and its Firebase client config points to `ram-care-clinic-7496f`. Do not treat the new nomination callable as a complete handoff UI, and do not use that client config for buyer onboarding until the intended Firebase project is confirmed and the flow is implemented and tested.
+
+The secure nomination callable no longer creates a user or returns email-verification/password-reset links to the seller; it requires the buyer's existing verified account. The buyer-side sign-up and email-verification interface is still a release blocker.
 
 The one-time registry bootstrap is a migration of the existing enabled admin-claim accounts into the trusted registry; it is not the act of appointing the buyer. In the current implementation, bootstrap requires the signed-in actor to have an enabled account with the strict `admin: true` claim. It does not use the actor's `emailVerified` field as the handoff check. By contrast, granting a new clinic manager explicitly requires the candidate account's `emailVerified === true`. The read-only inventory reports email verification so it is visible, but it does not send verification messages or modify accounts.
 
