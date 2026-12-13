@@ -1,8 +1,9 @@
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
-import { HttpsError, onCall } from "firebase-functions/v2/https";
+import { HttpsError, onCall, onRequest } from "firebase-functions/v2/https";
 import { auditPatientReadiness } from "./readiness-audit.js";
 import { createReadinessHandler } from "./readiness-handler.js";
+import { createPublicBookingHandler } from "./public-booking.js";
 
 initializeApp();
 const db = getFirestore();
@@ -13,4 +14,11 @@ export const auditAndApproveStaffReadiness = onCall(
     HttpsError,
     auditPatientReadiness,
   })
+);
+
+// Public form submissions pass through this strict server-side validator.
+// Firestore client rules remain closed to unauthenticated writes.
+export const submitPublicBooking = onRequest(
+  { region: "us-central1", maxInstances: 5, memory: "256MiB" },
+  createPublicBookingHandler({ db })
 );
