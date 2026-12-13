@@ -72,6 +72,10 @@ function environment({
           return { exists: value !== undefined, data: () => value === undefined ? undefined : structuredClone(value) };
         },
         async set(value) { docs.set(path, structuredClone(value)); },
+        async create(value) {
+          if (docs.has(path)) throw Object.assign(new Error("already exists"), { code: 6 });
+          docs.set(path, structuredClone(value));
+        },
       };
     },
     collection(name) {
@@ -181,6 +185,23 @@ test("manager nomination requires buyer-owned verified account and never returns
   assert.equal("passwordResetLink" in result, false);
   assert.equal(env.authUsers.get("candidate").emailVerified, true);
   assert.equal(env.authUsers.get("candidate").customClaims.admin, undefined);
+  assert.deepEqual(env.db.inspect("ram_care_manager_candidates/candidate"), {
+    email: "candidate@example.test",
+    createdBy: "manager-a",
+    status: "pending",
+  });
+});
+
+
+test("concurrent nominations cannot overwrite the first manager candidate record", async () => {
+  const env = environment({ managerCandidates: {} });
+  const create = handler(env, createManagerCandidateHandler);
+  const attempts = await Promise.allSettled([
+    create({ ...env.adminRequest, data: { email: "candidate@example.test" } }),
+    create({ ...env.adminRequest, data: { email: "candidate@example.test" } }),
+  ]);
+  assert.equal(attempts.filter(item => item.status === "fulfilled").length, 1);
+  assert.equal(attempts.filter(item => item.status === "rejected" && item.reason.code === "already-exists").length, 1);
   assert.deepEqual(env.db.inspect("ram_care_manager_candidates/candidate"), {
     email: "candidate@example.test",
     createdBy: "manager-a",
