@@ -115,8 +115,9 @@
       sendEmailVerification, signOut, reload, setPersistence, browserLocalPersistence
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import {
-      getFirestore, doc, getDoc, collection, query, where, getDocs
+      getFirestore, doc, getDoc
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyDdcF4WAlu3zmUo73guyM3aLq_J7C4ww-0",
@@ -176,6 +177,8 @@
       const app = initializeApp(firebaseConfig, "ramClinicsPatientPortal");
       const auth = getAuth(app);
       const db = getFirestore(app);
+      const functions = getFunctions(app, "us-central1");
+      const listMyPatientBookings = httpsCallable(functions, "listMyPatientBookings");
       await setPersistence(auth, browserLocalPersistence);
       document.getElementById("loginButton").disabled = false;
       document.getElementById("registerButton").disabled = false;
@@ -232,7 +235,7 @@
             getDoc(doc(db, "ram_care_patient_contacts", patientId)),
             getDoc(doc(db, "ram_care_patient_admin", patientId)),
             getDoc(doc(db, "ram_care_patient_treatment", patientId)),
-            getDocs(query(collection(db, "ram_care_bookings"), where("patientId", "==", patientId)))
+            listMyPatientBookings({})
           ]);
           if (generation !== sessionGeneration || auth.currentUser?.uid !== user.uid) return;
 
@@ -264,7 +267,8 @@
             treatmentPieces.length ? treatmentPieces.join("\n\n") : "لا توجد خطة متابعة مسجلة حاليًا.";
 
           const bookings = bookingResult.status === "fulfilled"
-            ? bookingResult.value.docs.map((snapshot) => ({ ...snapshot.data(), id: snapshot.id }))
+            && Array.isArray(bookingResult.value.data?.bookings)
+            ? bookingResult.value.data.bookings
             : [];
           bookings.sort((a, b) => (String(a.date) + String(a.time)).localeCompare(String(b.date) + String(b.time)));
           const bookingsContainer = document.getElementById("patientBookings");
