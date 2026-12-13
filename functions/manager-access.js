@@ -129,6 +129,15 @@ export function createRevokeManagerRoleHandler({ db, auth, HttpsError }) {
     if (target.customClaims?.admin !== true) {
       fail(HttpsError, "failed-precondition", "The selected account is not a manager.");
     }
+    let targetMarker;
+    try {
+      targetMarker = await db.doc("ram_care_admin_access/" + uid).get();
+    } catch {
+      fail(HttpsError, "unavailable", "The selected manager's current access state could not be checked.");
+    }
+    if (targetMarker.exists && targetMarker.data()?.active !== true) {
+      fail(HttpsError, "failed-precondition", "This manager's Firestore access is already revoked.");
+    }
 
     let otherAdminCount = 0;
     let pageToken;
