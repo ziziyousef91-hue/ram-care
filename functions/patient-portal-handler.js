@@ -67,6 +67,9 @@ export function createPatientPortalLinkHandler({ db, auth, HttpsError }) {
     if (user.disabled === true) {
       return fail(HttpsError, "failed-precondition", "This email account is disabled.");
     }
+    if (user.customClaims?.admin === true) {
+      return fail(HttpsError, "failed-precondition", "An administrator account cannot be linked as a patient.");
+    }
     if (user.emailVerified !== true) {
       return fail(HttpsError, "failed-precondition", "The patient must verify their email address before the clinic links it to a record.");
     }
