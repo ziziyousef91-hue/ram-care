@@ -81,15 +81,19 @@ test("staff readiness approval is separate, admin-only, confirmed, and re-audite
   assert.match(html, /هذا لا ينشر قواعد Firebase ولا يفعّل حسابات الموظفين وحده/);
 });
 
-test("production entrypoint and privacy notice do not imply that staff access is already enabled", () => {
-  assert.match(html, /الدخول متاح حاليًا لحساب المدير المصرّح به فقط/);
-  assert.match(html, /تفعيل حسابات الموظفين ينتظر اعتماد مراجعة الأمان وجاهزية البيانات/);
-  assert.match(html, /حسابات الموظفين لم تُفعّل بعد/);
+test("entrypoint links patient and staff portals while role access requires manager approval", () => {
+  assert.match(html, /تظهر لكل حساب الواجهة والصلاحيات المعتمدة له/);
+  assert.match(html, /href="\.\/booking\.html"/);
+  assert.match(html, /href="\.\/patient\.html"/);
+  assert.match(html, /href="\.\/staff-request\.html"/);
+  assert.match(html, /id="patientAccountLinkPanel"/);
+  assert.match(html, /id="staffAccountLinkPanel"/);
+  assert.match(html, /اعتماد أدوار الموظفين يتم من نموذج اعتماد الأدوار أدناه فقط/);
+  assert.match(html, /لا يحصل أي حساب موظف على صلاحية قبل تأكيد البريد وموافقة المدير على الدور/);
   assert.match(html, /النسخ الاحتياطي والاستعادة متاحان للمدير فقط/);
-  assert.match(html, /إعدادات الفروع وإدارة حسابات الموظفين غير متاحتين من هذه الشاشة/);
   const privacy = readFileSync(resolve(root, "public/privacy.html"), "utf8");
-  assert.match(privacy, /يقتصر الوصول الفعلي إلى قاعدة البيانات على حساب المدير المصرّح به/);
-  assert.match(privacy, /حسابات الموظفين لم تُفعّل بعد/);
+  assert.match(privacy, /إنشاء حساب دخول عام لا يمنح أي دور أو وصول إلى سجلات العيادة تلقائيًا/);
+  assert.match(privacy, /تربط العيادة الحساب بملف المريض بعد التحقق من الهوية/);
 });
 
 
