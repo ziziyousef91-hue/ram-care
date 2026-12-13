@@ -13,6 +13,7 @@ const AUDIT_COLLECTIONS = {
 
 export function createReadinessHandler({
   db,
+  auth,
   HttpsError,
   auditPatientReadiness,
   maxDocsPerCollection = DEFAULT_MAX_DOCS_PER_COLLECTION,
@@ -39,8 +40,24 @@ export function createReadinessHandler({
   }
 
   return async function auditAndApproveStaffReadiness(request) {
-    if (!request?.auth || request.auth.token?.admin !== true) {
+    if (!request?.auth || request.auth.token?.admin !== true || typeof request.auth.uid !== "string") {
       throw new HttpsError("permission-denied", "Only an administrator with the trusted Firebase Auth admin claim may run this audit.");
+    }
+    if (!auth || typeof auth.getUser !== "function") {
+      throw new HttpsError("internal", "Current administrator verification is unavailable; staff access remains closed.");
+    }
+    let caller;
+    try {
+      caller = await auth.getUser(request.auth.uid);
+    } catch {
+      throw new HttpsError("unauthenticated", "The administrator account could not be verified.");
+    }
+    if (caller.disabled === true || caller.customClaims?.admin !== true) {
+      throw new HttpsError("permission-denied", "Current administrator access has been revoked or disabled.");
+    }
+    const adminMarker = await db.doc("ram_care_admin_access/" + request.auth.uid).get();
+    if (adminMarker.exists && adminMarker.data()?.active !== true) {
+      throw new HttpsError("permission-denied", "This administrator account has been revoked.");
     }
 
     let collections;
