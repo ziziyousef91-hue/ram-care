@@ -795,6 +795,10 @@
           <label for="managerRegistryOtherUids">UIDs حسابات المديرين الحاليين الأخرى (UID واحد لكل سطر أو افصلي بفاصلة)</label>
           <textarea id="managerRegistryOtherUids" rows="3" maxlength="4000" autocomplete="off" placeholder="أدخلي فقط UIDs لحسابات مديرين موجودة ومفعّلة بالفعل"></textarea>
         </div></div>
+        <label class="field" style="margin-top:10px;">
+          <input id="managerRegistryConfirmComplete" type="checkbox" required />
+          أؤكد أنني راجعت جميع الحسابات الحالية التي تحمل admin: true في Firebase Authentication داخل المشروع الصحيح، وأن القائمة أعلاه كاملة وصحيحة.
+        </label>
         <button type="submit" id="managerRegistryInitSubmit" class="danger">تهيئة سجل المديرين — مرة واحدة</button>
       </form>
       <div id="managerRegistryInitResult" class="notice" role="status" aria-live="polite" style="margin-top:12px; white-space:pre-line;"></div>
@@ -2672,6 +2676,11 @@
           result.className = "notice error";
           return;
         }
+        if (!document.getElementById("managerRegistryConfirmComplete").checked) {
+          result.textContent = "أكدي أولًا أنكِ راجعتِ جميع حسابات المديرين الحالية في المشروع الصحيح.";
+          result.className = "notice error";
+          return;
+        }
         const otherUids = rawOtherUids.split(/[\s,;]+/u).filter(Boolean);
         if (otherUids.length > 19) {
           result.textContent = "يمكن تهيئة سجل لا يزيد عن 20 مديرًا، بما فيهم حسابك الحالي.";
@@ -2698,8 +2707,9 @@
         const managerUids = [activeUserUid, ...otherUids];
         const confirmed = window.confirm(
           "هذه عملية لمرة واحدة فقط. سيتم تسجيل " + managerUids.length
-          + " مديرًا (بما فيهم حسابك الحالي). أي حساب مدير قائم لم يُدرج سيفقد صلاحية المدير بعد التهيئة. "
-          + "هل تحققتِ من كل UIDs في مشروع ram-care-security-test ومن أن كل حساب يحمل admin: true؟"
+          + " مديرًا (بما فيهم حسابك الحالي)."
+          + "\n\nقائمة UIDs التي ستُحفظ:\n" + managerUids.join("\n")
+          + "\n\nأي مدير قائم غير مدرج سيفقد الصلاحية. هل تحققتِ من كل الحسابات في ram-care-security-test وأن كل حساب يحمل admin: true؟"
         );
         if (!confirmed) return;
         submit.disabled = true;
@@ -2717,6 +2727,7 @@
             + " حسابات تم التحقق منها. لم تُمنح أي مطالبة admin جديدة، ولم تُغيّر بيانات المرضى أو قواعد Firebase المنشورة.";
           result.className = "notice success";
           document.getElementById("managerRegistryOtherUids").disabled = true;
+          document.getElementById("managerRegistryConfirmComplete").disabled = true;
           submit.disabled = true;
         } catch (error) {
           console.error("Manager registry initialization failed:", error);
