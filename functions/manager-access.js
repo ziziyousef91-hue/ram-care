@@ -9,6 +9,19 @@ function validUid(value) {
     && !value.includes("/") && value !== "." && value !== ".." && !/^__.*__$/u.test(value);
 }
 
+const MANAGER_REGISTRY_PATH = "ram_care_security_config/managerRegistryV1";
+
+function registryUids(data) {
+  if (!data || data.initialized !== true || !Array.isArray(data.activeUids)
+    || data.activeUids.some(uid => !validUid(uid))
+    || new Set(data.activeUids).size !== data.activeUids.length) {
+    throw Object.assign(new Error("Manager registry is not initialized or is malformed."), {
+      code: "failed-precondition",
+    });
+  }
+  return data.activeUids;
+}
+
 export async function requireCurrentAdmin(request, { db, auth, HttpsError }) {
   const uid = request?.auth?.uid;
   if (typeof uid !== "string" || !uid || request.auth.token?.admin !== true) {
@@ -126,6 +139,21 @@ export function createGrantManagerRoleHandler({ db, auth, HttpsError }) {
       // Marker first: no token can become admin until the server-owned active marker is written.
       await db.doc("ram_care_admin_access/" + uid).set({ active: true });
       await auth.setCustomUserClaims(uid, { ...(target.customClaims || {}), admin: true });
+      await db.runTransaction(async transaction => {
+        const registryRef = db.doc(MANAGER_REGISTRY_PATH);
+        const registrySnapshot = await transaction.get(registryRef);
+        const activeUids = registryUids(registrySnapshot.exists ? registrySnapshot.data() : null);
+        if (!activeUids.includes(actorUid)) {
+          throw Object.assign(new Error("Current manager is missing from the registry."), {
+            code: "failed-precondition",
+          });
+        }
+        transaction.set(registryRef, {
+          initialized: true,
+          activeUids: [...activeUids, uid],
+          updatedAt: new Date().toISOString(),
+        });
+      });
       await candidateRef.set({ ...candidate, status: "granted" });
     } catch {
       try { await db.doc("ram_care_admin_access/" + uid).set({ active: false }); } catch {}
@@ -156,43 +184,36 @@ export function createRevokeManagerRoleHandler({ db, auth, HttpsError }) {
     if (target.customClaims?.admin !== true) {
       fail(HttpsError, "failed-precondition", "The selected account is not a manager.");
     }
-    let targetMarker;
+    // Registry transaction serializes concurrent revocations and prevents removing the last manager.
     try {
-      targetMarker = await db.doc("ram_care_admin_access/" + uid).get();
-    } catch {
-      fail(HttpsError, "unavailable", "The selected manager's current access state could not be checked.");
-    }
-    if (targetMarker.exists && targetMarker.data()?.active !== true) {
-      fail(HttpsError, "failed-precondition", "This manager's Firestore access is already revoked.");
-    }
-
-    let otherAdminCount = 0;
-    let pageToken;
-    try {
-      do {
-        const page = await auth.listUsers(1000, pageToken);
-        const candidates = (page.users || []).filter(user =>
-          user.uid !== uid && user.disabled !== true && user.customClaims?.admin === true
-        );
-        const eligible = await Promise.all(candidates.map(async user => {
-          const marker = await db.doc("ram_care_admin_access/" + user.uid).get();
-          return !marker.exists || marker.data()?.active === true;
-        }));
-        otherAdminCount += eligible.filter(Boolean).length;
-        pageToken = page.pageToken;
-      } while (pageToken);
-    } catch {
-      fail(HttpsError, "unavailable", "Other active managers could not be verified. No manager access was changed.");
-    }
-    if (otherAdminCount < 1) {
-      fail(HttpsError, "failed-precondition", "At least one other active manager must remain.");
-    }
-
-    // Close Firestore first, so an old ID token is denied before the claim is removed.
-    try {
-      await db.doc("ram_care_admin_access/" + uid).set({ active: false });
-    } catch {
-      fail(HttpsError, "unavailable", "The access marker could not be closed. No role change was confirmed.");
+      await db.runTransaction(async transaction => {
+        const registryRef = db.doc(MANAGER_REGISTRY_PATH);
+        const markerRef = db.doc("ram_care_admin_access/" + uid);
+        const [registrySnapshot, markerSnapshot] = await Promise.all([
+          transaction.get(registryRef),
+          transaction.get(markerRef),
+        ]);
+        const activeUids = registryUids(registrySnapshot.exists ? registrySnapshot.data() : null);
+        if (!activeUids.includes(uid)) {
+          fail(HttpsError, "failed-precondition", "The selected manager is not active in the trusted registry.");
+        }
+        if (markerSnapshot.exists && markerSnapshot.data()?.active !== true) {
+          fail(HttpsError, "failed-precondition", "This manager's Firestore access is already revoked.");
+        }
+        const remaining = activeUids.filter(activeUid => activeUid !== uid);
+        if (remaining.length < 1) {
+          fail(HttpsError, "failed-precondition", "At least one other active manager must remain.");
+        }
+        transaction.set(markerRef, { active: false });
+        transaction.set(registryRef, {
+          initialized: true,
+          activeUids: remaining,
+          updatedAt: new Date().toISOString(),
+        });
+      });
+    } catch (error) {
+      if (error?.code === "failed-precondition") throw error;
+      fail(HttpsError, "unavailable", "Manager registry could not be updated safely. No role change was confirmed.");
     }
     const claims = { ...(target.customClaims || {}) };
     delete claims.admin;
