@@ -229,6 +229,35 @@ test("manager nomination refuses unknown or unverified accounts without creating
   assert.equal(env.db.inspect("ram_care_manager_candidates/buyer-unverified"), undefined);
 });
 
+test("manager nomination refuses an account with an existing staff or patient profile", async () => {
+  const env = environment({
+    profiles: { candidate: { role: "reception", active: true } },
+    managerCandidates: {},
+  });
+  const nominate = handler(env, createManagerCandidateHandler);
+
+  await assert.rejects(
+    nominate({ ...env.adminRequest, data: { email: "candidate@example.test" } }),
+    error => error.code === "failed-precondition",
+  );
+  assert.equal(env.db.inspect("ram_care_manager_candidates/candidate"), undefined);
+});
+
+test("manager nomination refuses an account that already has manager claims", async () => {
+  const env = environment({ managerCandidates: {} });
+  env.authUsers.set("existing-manager", {
+    uid: "existing-manager", email: "existing-manager@example.test", emailVerified: true,
+    disabled: false, customClaims: { admin: true },
+  });
+  const nominate = handler(env, createManagerCandidateHandler);
+
+  await assert.rejects(
+    nominate({ ...env.adminRequest, data: { email: "existing-manager@example.test" } }),
+    error => error.code === "failed-precondition",
+  );
+  assert.equal(env.db.inspect("ram_care_manager_candidates/existing-manager"), undefined);
+});
+
 test("manager grant requires a different verified account without a conflicting profile", async () => {
   const env = environment();
   const grant = handler(env, createGrantManagerRoleHandler);
