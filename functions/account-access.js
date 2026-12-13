@@ -22,6 +22,21 @@ function requireAdmin(request, HttpsError) {
   return uid;
 }
 
+
+async function requireCurrentAdmin(request, auth, HttpsError) {
+  const uid = requireAdmin(request, HttpsError);
+  let user;
+  try {
+    user = await auth.getUser(uid);
+  } catch {
+    fail(HttpsError, "unauthenticated", "The administrator account could not be verified.");
+  }
+  if (user.disabled === true || user.customClaims?.admin !== true) {
+    fail(HttpsError, "permission-denied", "Administrator access has been revoked or disabled.");
+  }
+  return uid;
+}
+
 function cleanEmail(value) {
   return typeof value === "string" ? value.trim().toLowerCase() : "";
 }
@@ -243,6 +258,120 @@ export function createSetAccountAccessHandler({ db, auth, HttpsError }) {
 
     await ref.set({ role, active });
     return { success: true, uid, role, active, patientId: null };
+  };
+}
+
+
+export function createManagerCandidateHandler({ auth, HttpsError }) {
+  return async function createManagerCandidate(request) {
+    await requireCurrentAdmin(request, auth, HttpsError);
+    const email = cleanEmail(request.data?.email);
+    if (!EMAIL_RE.test(email) || email.length > 254) {
+      fail(HttpsError, "invalid-argument", "Enter a valid email address.");
+    }
+
+    let user;
+    try {
+      user = await auth.createUser({ email, emailVerified: false, disabled: false });
+    } catch (error) {
+      if (errorCode(error) === "auth/email-already-exists") {
+        fail(HttpsError, "already-exists", "An account with this email already exists. Refresh the account list instead.");
+      }
+      fail(HttpsError, "internal", "Could not create the manager candidate account.");
+    }
+
+    try {
+      const emailVerificationLink = await auth.generateEmailVerificationLink(email);
+      const passwordResetLink = await auth.generatePasswordResetLink(email);
+      return {
+        uid: user.uid,
+        email,
+        emailVerificationLink,
+        passwordResetLink,
+        activated: false,
+      };
+    } catch {
+      try { await auth.deleteUser(user.uid); } catch {}
+      fail(HttpsError, "internal", "Could not generate both account setup links; the candidate account was removed.");
+    }
+  };
+}
+
+export function createGrantManagerRoleHandler({ db, auth, HttpsError }) {
+  return async function grantManagerRole(request) {
+    const actorUid = await requireCurrentAdmin(request, auth, HttpsError);
+    const uid = request.data?.uid;
+    if (!isValidUid(uid) || uid === actorUid) {
+      fail(HttpsError, "invalid-argument", "Choose a different, valid manager candidate account.");
+    }
+
+    let target;
+    try {
+      target = await auth.getUser(uid);
+    } catch {
+      fail(HttpsError, "not-found", "The manager candidate account does not exist.");
+    }
+    if (!target.email || target.disabled === true || target.emailVerified !== true) {
+      fail(HttpsError, "failed-precondition", "The candidate must verify their email and have an enabled account first.");
+    }
+    if (target.customClaims?.admin === true) {
+      fail(HttpsError, "already-exists", "This account is already a manager.");
+    }
+    const profile = await db.collection("ram_care_users").doc(uid).get();
+    if (profile.exists) {
+      fail(HttpsError, "failed-precondition", "This account already has a staff or patient role. Use a new manager-only account.");
+    }
+
+    const claims = { ...(target.customClaims || {}), admin: true };
+    try {
+      await auth.setCustomUserClaims(uid, claims);
+    } catch {
+      fail(HttpsError, "internal", "Could not grant manager access.");
+    }
+    return { success: true, uid, email: target.email, role: "admin" };
+  };
+}
+
+export function createRevokeManagerRoleHandler({ auth, HttpsError }) {
+  return async function revokeManagerRole(request) {
+    const actorUid = await requireCurrentAdmin(request, auth, HttpsError);
+    const uid = request.data?.uid;
+    if (!isValidUid(uid) || uid === actorUid) {
+      fail(HttpsError, "failed-precondition", "You cannot revoke your own manager access from this page.");
+    }
+
+    let target;
+    try {
+      target = await auth.getUser(uid);
+    } catch {
+      fail(HttpsError, "not-found", "The manager account does not exist.");
+    }
+    if (target.customClaims?.admin !== true) {
+      fail(HttpsError, "failed-precondition", "The selected account is not a manager.");
+    }
+
+    let otherAdminCount = 0;
+    let pageToken;
+    do {
+      const page = await auth.listUsers(1000, pageToken);
+      otherAdminCount += (page.users || []).filter(user =>
+        user.uid !== uid && user.disabled !== true && user.customClaims?.admin === true
+      ).length;
+      pageToken = page.pageToken;
+    } while (pageToken);
+
+    if (otherAdminCount < 1) {
+      fail(HttpsError, "failed-precondition", "At least one other enabled manager must remain.");
+    }
+
+    const claims = { ...(target.customClaims || {}) };
+    delete claims.admin;
+    try {
+      await auth.setCustomUserClaims(uid, claims);
+    } catch {
+      fail(HttpsError, "internal", "Could not revoke this manager's access.");
+    }
+    return { success: true, uid, email: target.email || "", role: "unassigned" };
   };
 }
 
