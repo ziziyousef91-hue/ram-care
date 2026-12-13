@@ -6,6 +6,9 @@ import {
   createListAccountUsersHandler,
   createSetAccountAccessHandler,
   createTeamAccountHandler,
+  createManagerCandidateHandler,
+  createGrantManagerRoleHandler,
+  createRevokeManagerRoleHandler,
 } from "../account-access.js";
 
 class FakeHttpsError extends Error {
@@ -106,6 +109,11 @@ function fakeAuth(seedUsers = []) {
       return structuredClone(user);
     },
     async generatePasswordResetLink(email) { return "https://example.test/reset?email=" + encodeURIComponent(email); },
+    async generateEmailVerificationLink(email) { return "https://example.test/verify?email=" + encodeURIComponent(email); },
+    async setCustomUserClaims(uid, claims) {
+      if (!users.has(uid)) throw Object.assign(new Error("not found"), { code: "auth/user-not-found" });
+      users.set(uid, { ...users.get(uid), customClaims: structuredClone(claims) });
+    },
     async deleteUser(uid) {
       if (!users.has(uid)) throw Object.assign(new Error("not found"), { code: "auth/user-not-found" });
       users.delete(uid);
@@ -223,6 +231,56 @@ test("manager can create a staff login and receive a one-time password reset lin
   );
 });
 
+
+
+test("manager handoff requires verified email, promotes a fresh account, and never revokes the last manager", async () => {
+  const db = fakeDb();
+  const auth = fakeAuth([{
+    uid: "manager-uid", email: "current-manager@example.test", emailVerified: true,
+    disabled: false, customClaims: { admin: true },
+  }]);
+  const createCandidate = createManagerCandidateHandler({ auth, HttpsError: FakeHttpsError });
+  const grantManager = createGrantManagerRoleHandler({ db, auth, HttpsError: FakeHttpsError });
+  const revokeManager = createRevokeManagerRoleHandler({ auth, HttpsError: FakeHttpsError });
+
+  const candidate = await createCandidate({
+    ...adminRequest,
+    data: { email: "clinic.manager@example.test" },
+  });
+  assert.equal(candidate.activated, false);
+  assert.match(candidate.emailVerificationLink, /^https:\/\/example\.test\/verify\?/u);
+  assert.match(candidate.passwordResetLink, /^https:\/\/example\.test\/reset\?/u);
+  assert.equal(auth.users.get(candidate.uid).customClaims.admin, undefined);
+
+  await assert.rejects(
+    () => grantManager({ ...adminRequest, data: { uid: candidate.uid } }),
+    error => error instanceof FakeHttpsError && error.code === "failed-precondition",
+  );
+
+  auth.users.set(candidate.uid, { ...auth.users.get(candidate.uid), emailVerified: true });
+  assert.deepEqual(
+    await grantManager({ ...adminRequest, data: { uid: candidate.uid } }),
+    { success: true, uid: candidate.uid, email: "clinic.manager@example.test", role: "admin" },
+  );
+  assert.equal(auth.users.get(candidate.uid).customClaims.admin, true);
+
+  const newManagerRequest = { auth: { uid: candidate.uid, token: { admin: true } }, data: { uid: "manager-uid" } };
+  assert.deepEqual(
+    await revokeManager(newManagerRequest),
+    { success: true, uid: "manager-uid", email: "current-manager@example.test", role: "unassigned" },
+  );
+  assert.equal(auth.users.get("manager-uid").customClaims.admin, undefined);
+  assert.equal(auth.users.get(candidate.uid).customClaims.admin, true);
+
+  await assert.rejects(
+    () => revokeManager({ auth: { uid: candidate.uid, token: { admin: true } }, data: { uid: candidate.uid } }),
+    error => error instanceof FakeHttpsError && error.code === "failed-precondition",
+  );
+  await assert.rejects(
+    () => revokeManager({ auth: { uid: candidate.uid, token: { admin: true } }, data: { uid: "missing-uid" } }),
+    error => error instanceof FakeHttpsError && error.code === "not-found",
+  );
+});
 
 test("session-doctor accounts stay inactive until the server readiness marker passes", async () => {
   const db = fakeDb();
