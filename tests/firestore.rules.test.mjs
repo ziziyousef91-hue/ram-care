@@ -209,6 +209,16 @@ test("linked patients can read only their own approved profile, treatment plan a
   }));
 });
 
+test("newly registered but unlinked users can check only their own missing profile", async () => {
+  const unlinkedUid = "synthetic-unlinked-patient";
+  const db = testEnv.authenticatedContext(unlinkedUid).firestore();
+  const own = await assertSucceeds(getDoc(doc(db, "ram_care_users", unlinkedUid)));
+  assert.equal(own.exists(), false);
+  await assertFails(getDoc(doc(db, "ram_care_users", PATIENT_UID)));
+  await assertFails(getDoc(doc(db, "ram_care_patient_contacts", PATIENT_ID)));
+  await assertFails(getDocs(collection(db, "ram_care_patient_contacts")));
+});
+
 test("unverified or malformed patient profiles do not gain cross-record access", async () => {
   const malformedUid = "synthetic-malformed-patient";
   await testEnv.withSecurityRulesDisabled(async context => {
