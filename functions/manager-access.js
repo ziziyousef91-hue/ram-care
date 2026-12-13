@@ -227,6 +227,21 @@ export function createGrantManagerRoleHandler({ db, auth, HttpsError }) {
       });
       await candidateRef.set({ ...candidate, status: "granted" });
     } catch {
+      // Roll back registry membership too: otherwise a failed grant could leave a phantom manager
+      // counted by later revocations even though the Auth claim was removed.
+      try {
+        await db.runTransaction(async transaction => {
+          const registryRef = db.doc(MANAGER_REGISTRY_PATH);
+          const snapshot = await transaction.get(registryRef);
+          if (!snapshot.exists) return;
+          const activeUids = registryUids(snapshot.data());
+          transaction.set(registryRef, {
+            initialized: true,
+            activeUids: activeUids.filter(activeUid => activeUid !== uid),
+            updatedAt: new Date().toISOString(),
+          });
+        });
+      } catch {}
       try { await db.doc("ram_care_admin_access/" + uid).set({ active: false }); } catch {}
       try {
         const claims = { ...(target.customClaims || {}) };
