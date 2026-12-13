@@ -103,7 +103,7 @@ test("rejects callers without the trusted admin claim before reading data", asyn
 });
 
 test("a revoked manager marker blocks the readiness audit before reading clinic collections", async () => {
-  const fake = fakeDb({ markers: { "ram_care_admin_access/" + ADMIN_UID: { active: false } } });
+  const fake = fakeDb({ markers: { ["ram_care_admin_access/" + ADMIN_UID]: { active: false } } });
   await assert.rejects(handlerFor(fake)({
     auth: { uid: ADMIN_UID, token: { admin: true } },
   }), error => error.code === "permission-denied");
