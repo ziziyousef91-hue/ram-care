@@ -34,8 +34,8 @@ function bookingRecord(id, overrides = {}) {
 function sessionRecord(id, overrides = {}) {
   return {
     id, patientName: "Synthetic Patient", type: "PT", price: 100, doctor: "Dr Test",
-    docPercent: 50, docShare: 50, date: "2026-12-09", status: "لم تتم بعد",
-    updatedAt: TIME, ...overrides,
+    doctorUid: "session-doctor-test-uid", docPercent: 50, docShare: 50,
+    date: "2026-12-09", status: "لم تتم بعد", updatedAt: TIME, ...overrides,
   };
 }
 function subscriptionRecord(id, overrides = {}) {
