@@ -23,6 +23,7 @@ function buildEmulatorHtml() {
     ['apiKey: "AIzaSyDdcF4WAlu3zmUo73guyM3aLq_J7C4ww-0"', 'apiKey: "demo-key"'],
     ['authDomain: "ram-care-security-test.firebaseapp.com"', 'authDomain: "' + PROJECT_ID + '.firebaseapp.com"'],
     ['projectId: "ram-care-security-test"', 'projectId: "' + PROJECT_ID + '"'],
+    ['const approvedProductionFirebaseProjectId = "";', 'const approvedProductionFirebaseProjectId = "' + PROJECT_ID + '";'],
     [
       "getFirestore,",
       "getFirestore, connectFirestoreEmulator,"

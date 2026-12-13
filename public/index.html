@@ -233,6 +233,7 @@
       <a class="public-booking-link" href="./booking.html">أنا مريض وأريد حجز موعد بدون تسجيل دخول</a>
       <a class="public-booking-link" href="./patient.html">أنا مريض ولدي حساب — الدخول إلى ملفي</a>
       <a class="public-booking-link" href="./staff-request.html">أنا موظف — طلب حساب وتأكيد البريد</a>
+      <a class="public-booking-link" href="./manager-signup.html">أنا مالك العيادة — إنشاء حسابي وتأكيد البريد</a>
       <p id="ramLoginMessage" role="status" aria-live="polite">يلزم الاتصال بالإنترنت لأول تسجيل دخول.</p>
     </div>
   </section>
@@ -785,11 +786,12 @@
     </section>
     <section class="panel" id="managerHandoffPanel" style="margin-top:16px; display:none;">
       <h3>حساب المدير وتسليم الصلاحيات</h3>
-      <p class="muted">استخدمي بريدًا مملوكًا للعيادة. لا تسحبي صلاحية الحساب الحالي إلا بعد تجهيز حساب المدير الجديد وتأكيد بريده وتسجيل دخوله بنجاح. لا يظهر هنا أي كلمة مرور.</p>
+      <p class="muted">يجب أن ينشئ مالك العيادة حسابه بنفسه ويؤكد بريده أولًا. هذه اللوحة لا تنشئ حسابًا للمشتري ولا تعرض روابط التحقق أو تعيين كلمة المرور. لا تسحبي صلاحية الحساب الحالي إلا بعد دخول المدير الجديد واختبار الوصول بنجاح.</p>
       <p class="notice">UID الجلسة الحالية: <code id="managerCurrentUid"></code></p>
+      <p id="managerRegistryStateNotice" class="notice warning" role="status" aria-live="polite"></p>
       <hr />
       <h4>تهيئة سجل المديرين الموثوق (مرة واحدة فقط)</h4>
-      <p class="notice warning">قبل التهيئة، راجعي Firebase Authentication داخل مشروع ram-care-security-test وتحققي من كل الحسابات الحالية التي تحمل مطالبة admin: true. ستضم التهيئة UID الجلسة الحالية والقائمة التي تدخلينها فقط؛ أي مدير قائم غير مدرج سيفقد صلاحية المدير بعد التهيئة. لا تستخدمي UID قديمًا أو مخمّنًا، ولا تكملي قبل التأكد من القائمة كاملة.</p>
+      <p class="notice warning">هذه النسخة مضبوطة حاليًا على مشروع Firebase الاختباري <code>ram-care-security-test</code>، ولا يجوز استخدامه كإنتاج لعيادة مشتري. قبل أي تهيئة اختبارية، راجعي Firebase Authentication في المشروع الذي تقصدينه فعلًا وتحققي من كل الحسابات الحالية التي تحمل مطالبة admin: true. ستضم التهيئة UID الجلسة الحالية والقائمة التي تدخلينها فقط؛ أي مدير قائم غير مدرج سيفقد صلاحية المدير بعد التهيئة. لا تستخدمي UID قديمًا أو مخمّنًا، ولا تكملي قبل التأكد من القائمة كاملة.</p>
       <form id="managerRegistryInitForm">
         <div class="form-grid"><div class="field">
           <label for="managerRegistryOtherUids">UIDs حسابات المديرين الحاليين الأخرى (UID واحد لكل سطر أو افصلي بفاصلة)</label>
@@ -804,17 +806,15 @@
       <div id="managerRegistryInitResult" class="notice" role="status" aria-live="polite" style="margin-top:12px; white-space:pre-line;"></div>
       <form id="managerCandidateForm">
         <div class="form-grid"><div class="field">
-          <label for="managerCandidateEmail">بريد المدير الجديد</label>
-          <input id="managerCandidateEmail" type="email" maxlength="254" required autocomplete="off" placeholder="manager@clinic.example" />
+          <label for="managerCandidateEmail">بريد حساب مالك العيادة الذي أنشأه وأكّد بريده بنفسه</label>
+          <input id="managerCandidateEmail" type="email" maxlength="254" required autocomplete="off" placeholder="owner@clinic.example" />
         </div></div>
-        <button type="submit" id="managerCandidateSubmit">إنشاء حساب مدير غير مفعّل</button>
+        <button type="submit" id="managerCandidateSubmit">ترشيح حساب المدير الموثّق</button>
       </form>
       <div id="managerCandidateResult" class="notice" role="status" aria-live="polite" style="margin-top:12px; white-space:pre-line;"></div>
-      <div id="managerCandidateLinks" style="display:none; margin-top:12px;">
-        <p><strong>UID الحساب الجديد:</strong> <code id="managerCandidateUid"></code></p>
-        <p><a id="managerVerifyLink" target="_blank" rel="noopener noreferrer">رابط تأكيد البريد للمدير الجديد</a></p>
-        <p><a id="managerPasswordLink" target="_blank" rel="noopener noreferrer">رابط تعيين كلمة المرور للمدير الجديد</a></p>
-        <p class="muted">أرسلي الروابط إلى صاحب البريد المقصود فقط. بعد تأكيد البريد، استخدمي UID أدناه لمنحه صلاحية المدير.</p>
+      <div id="managerCandidateDetails" style="display:none; margin-top:12px;">
+        <p><strong>UID الحساب المرشّح:</strong> <code id="managerCandidateUid"></code></p>
+        <p class="muted">تم تسجيل الترشيح فقط. لم يتم إنشاء الحساب أو إرسال روابط إعداد أو منح صلاحية المدير. بعد مراجعة هوية المالك، استخدمي UID أدناه للمنح الصريح.</p>
       </div>
       <hr />
       <form id="grantManagerForm"><div class="form-grid"><div class="field">
@@ -1049,6 +1049,9 @@
       appId: "1:1004264424521:web:6c959b9494283536c6b98"
     };
 
+    // Keep empty until the clinic-owned production Firebase project is explicitly approved.
+    const approvedProductionFirebaseProjectId = "";
+
     // Safety boundary: branch previews and alternate hosts must never connect to production Firebase.
     // Only the explicitly approved production hostname may initialize the live project.
     const approvedProductionHosts = new Set(["ram-clinics-ui.pages.dev"]);
@@ -1066,6 +1069,27 @@
       throw new Error("Blocked Firebase production initialization on unapproved hostname: " + location.hostname);
     }
 
+    // Do not attach the official Pages hostname or trusted native shell to a test-only Firebase project.
+    if ((approvedProductionHosts.has(location.hostname) || isApprovedNativeShell)
+      && firebaseConfig.projectId === "ram-care-security-test") {
+      const notice = "إعدادات هذه النسخة تشير إلى مشروع Firebase اختباري. لن يتم تشغيل تسجيل الدخول أو ربط بيانات العيادة حتى يتم تعيين المشروع المعتمد.";
+      const message = document.getElementById("ramLoginMessage");
+      if (message) message.textContent = notice;
+      const submit = document.getElementById("ramLoginSubmit");
+      if (submit) submit.disabled = true;
+      throw new Error("Blocked app initialization: test-only Firebase project configured for an approved production host.");
+    }
+
+    if ((approvedProductionHosts.has(location.hostname) || isApprovedNativeShell)
+      && (!approvedProductionFirebaseProjectId || firebaseConfig.projectId !== approvedProductionFirebaseProjectId)) {
+      const notice = "لم يتم اعتماد مشروع Firebase المستخدم لهذه النسخة. تم إيقاف تسجيل الدخول والربط حتى يتم تحديد مشروع العيادة المعتمد ومطابقة الإعدادات.";
+      const message = document.getElementById("ramLoginMessage");
+      if (message) message.textContent = notice;
+      const submit = document.getElementById("ramLoginSubmit");
+      if (submit) submit.disabled = true;
+      throw new Error("Blocked app initialization: Firebase project is not explicitly approved for this installation.");
+    }
+
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
     const functions = getFunctions(app);
@@ -1080,8 +1104,6 @@
     const callServerListMyAssignedSessions = httpsCallable(functions, "listMyAssignedSessions");
     const callServerUpdateMyAssignedSessionStatus = httpsCallable(functions, "updateMyAssignedSessionStatus");
     const auth = getAuth(app);
-    const LEGACY_CACHE_ADMIN_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1"; // Legacy cache migration only; this value does not grant admin access.
-
     const cols = {
       bookings: collection(db, "ram_care_bookings"),
       sessions: collection(db, "ram_care_sessions"),
@@ -1136,34 +1158,15 @@
       }
     }
 
+    // Only read cache entries scoped to this authenticated UID. Unscoped legacy caches
+    // have no trustworthy owner and are never imported into a clinic installation.
     function readUserCacheArray(type, uid) {
       const key = getUserStorageKey(uid, type);
       try {
         const scopedRaw = localStorage.getItem(key);
-        if (scopedRaw !== null) return readArray(key);
+        return scopedRaw === null ? [] : readArray(key);
       } catch (e) {
         setStatus("تعذر قراءة الكاش المرتبط بالحساب الحالي.");
-        return [];
-      }
-      const legacyKey = LEGACY_STORE_KEYS[type];
-      if (uid !== LEGACY_CACHE_ADMIN_UID || !legacyKey) return [];
-      try {
-        const legacyRaw = localStorage.getItem(legacyKey);
-        if (legacyRaw === null) return [];
-        const legacyValue = JSON.parse(legacyRaw);
-        if (!Array.isArray(legacyValue)) {
-          setStatus("الكاش القديم غير سليم؛ تم تجاهله ولم يُستخدم.");
-          return [];
-        }
-        if (storeArray(key, legacyValue)) {
-          localStorage.removeItem(legacyKey);
-          return legacyValue;
-        }
-        setStatus("تعذر نقل الكاش القديم إلى مساحة مرتبطة بالحساب.");
-        return [];
-      } catch (e) {
-        console.error("Legacy cache migration failed:", e);
-        setStatus("تعذر ترقية الكاش القديم؛ لم تُحمّل هذه البيانات.");
         return [];
       }
     }
@@ -1232,6 +1235,7 @@
     const firstServerSnapshotReceived = new Set();
     let currentRole = "admin";
     let isAdminAuthenticated = false;
+    let managerRegistryReady = false;
     let firestoreUnsubscribers = [];
     let staffProfileUnsubscribe = null;
     let staffReadinessUnsubscribe = null;
@@ -1268,37 +1272,21 @@
 
       const scopedQueueKey = getUserStorageKey(uid, "pending_operations");
       let rawQueue = null;
-      let queueCameFromLegacyKey = false;
       try {
         rawQueue = localStorage.getItem(scopedQueueKey);
-        if (rawQueue === null && uid === LEGACY_CACHE_ADMIN_UID) {
-          rawQueue = localStorage.getItem(LEGACY_STORE_KEYS.pending);
-          queueCameFromLegacyKey = rawQueue !== null;
-        }
       } catch (e) {
         queueRestoreBlocked = true;
         setStatus("تعذر قراءة قائمة التعديلات؛ تم إيقاف المزامنة للحفاظ على البيانات.");
       }
 
       if (!queueRestoreBlocked) {
-        const parsedQueue = parsePendingQueue(rawQueue, uid, {
-          allowLegacy: uid === LEGACY_CACHE_ADMIN_UID && queueCameFromLegacyKey
-        });
+        const parsedQueue = parsePendingQueue(rawQueue, uid, { allowLegacy: false });
         if (!parsedQueue.ok) {
           pendingOperations = [];
           queueRestoreBlocked = true;
           setStatus("قائمة التعديلات المحلية غير سليمة أو تخص حسابًا آخر. أوقفت المزامنة ولم أحذف القائمة.");
         } else {
           pendingOperations = parsedQueue.operations;
-          if (parsedQueue.kind === "legacy") {
-            try {
-              localStorage.setItem(scopedQueueKey, serializePendingQueue(uid, pendingOperations));
-              localStorage.removeItem(LEGACY_STORE_KEYS.pending);
-            } catch (e) {
-              queueRestoreBlocked = true;
-              setStatus("تعذر ترقية قائمة التعديلات القديمة؛ احتفظت بالنسخة القديمة وأوقفت المزامنة.");
-            }
-          }
         }
       } else {
         pendingOperations = [];
@@ -1319,15 +1307,10 @@
       renderAll();
     }
 
-    // Clear caches on sign-out, but preserve pending queues so edits remain recoverable
-    // under their original account and cannot replay under another UID.
-    function clearManagerCandidateLinks() {
-      const panel = document.getElementById("managerCandidateLinks");
+    // Clear transient candidate data. Setup links are never generated or displayed by this UI.
+    function clearManagerCandidateDetails() {
+      const panel = document.getElementById("managerCandidateDetails");
       if (panel) panel.style.display = "none";
-      for (const id of ["managerVerifyLink", "managerPasswordLink"]) {
-        const link = document.getElementById(id);
-        if (link) link.removeAttribute("href");
-      }
       const candidateUid = document.getElementById("managerCandidateUid");
       if (candidateUid) candidateUid.textContent = "";
       const grantUid = document.getElementById("grantManagerUid");
@@ -1337,7 +1320,7 @@
     }
 
     function clearLocalStateWhileLoggedOut() {
-      clearManagerCandidateLinks();
+      clearManagerCandidateDetails();
       stopStaffProfileListener();
       const previousUid = activeUserUid;
       isAdminAuthenticated = false;
@@ -1620,6 +1603,20 @@
       if (managerHandoffPanel) managerHandoffPanel.style.display = isAdmin && isAdminAuthenticated ? "block" : "none";
       const managerCurrentUid = document.getElementById("managerCurrentUid");
       if (managerCurrentUid) managerCurrentUid.textContent = isAdminAuthenticated && activeUserUid ? activeUserUid : "";
+      const managerRegistryStateNotice = document.getElementById("managerRegistryStateNotice");
+      if (managerRegistryStateNotice) {
+        managerRegistryStateNotice.textContent = managerRegistryReady
+          ? "تم التحقق من سجل المديرين الموثوق وعلامة وصول الحساب الحالي من الخادم."
+          : "سجل المديرين غير مهيأ بعد أو لم يتم التحقق منه. تظل عمليات الترشيح والمنح والإلغاء مقفلة.";
+        managerRegistryStateNotice.className = managerRegistryReady ? "notice success" : "notice warning";
+      }
+      const managerRegistryInitForm = document.getElementById("managerRegistryInitForm");
+      if (managerRegistryInitForm) managerRegistryInitForm.style.display = isAdmin && isAdminAuthenticated && !managerRegistryReady ? "" : "none";
+      const managerOpsVisible = isAdmin && isAdminAuthenticated && managerRegistryReady;
+      for (const id of ["managerCandidateForm", "managerCandidateResult", "grantManagerForm", "grantManagerResult", "revokeManagerForm", "revokeManagerResult"]) {
+        const element = document.getElementById(id);
+        if (element) element.style.display = managerOpsVisible ? "" : "none";
+      }
       const sessionDoctorAuditPanel = document.getElementById("sessionDoctorAuditPanel");
       if (sessionDoctorAuditPanel) sessionDoctorAuditPanel.style.display = isAdmin && isAdminAuthenticated ? "block" : "none";
       const patientAccountLinkPanel = document.getElementById("patientAccountLinkPanel");
@@ -2278,6 +2275,7 @@
         stopFirestoreListeners();
         const authNotice = pendingAuthNotice;
         pendingAuthNotice = "";
+        managerRegistryReady = false;
         clearLocalStateWhileLoggedOut();
         roleSelect.disabled = false;
         loginGate.style.display = "flex";
@@ -2291,7 +2289,7 @@
       // rules and the server callable independently enforce this same trusted claim.
       let tokenResult;
       try {
-        tokenResult = await getIdTokenResult(user);
+        tokenResult = await getIdTokenResult(user, true);
       } catch (error) {
         if (generation !== authStateGeneration) return;
         console.error("Failed to verify Firebase Auth claims:", error);
@@ -2304,6 +2302,47 @@
         return;
       }
       if (generation !== authStateGeneration || !auth.currentUser || auth.currentUser.uid !== user.uid) return;
+
+      managerRegistryReady = false;
+      if (tokenResult?.claims?.admin === true) {
+        try {
+          // Once the registry exists, validate registry membership and the server-owned access marker.
+          const registrySnapshot = await getDocFromServer(doc(db, "ram_care_security_config", "managerRegistryV1"));
+          if (generation !== authStateGeneration || !auth.currentUser || auth.currentUser.uid !== user.uid) return;
+          if (registrySnapshot.exists()) {
+            const registry = registrySnapshot.data();
+            if (registry.initialized !== true
+              || !Array.isArray(registry.activeUids)
+              || registry.activeUids.some(uid => typeof uid !== "string" || !uid || uid.includes("/"))
+              || new Set(registry.activeUids).size !== registry.activeUids.length
+              || !registry.activeUids.includes(user.uid)) {
+              throw new Error("The trusted manager registry does not authorize this UID.");
+            }
+            const accessSnapshot = await getDocFromServer(doc(db, "ram_care_admin_access", user.uid));
+            if (generation !== authStateGeneration || !auth.currentUser || auth.currentUser.uid !== user.uid) return;
+            if (!accessSnapshot.exists() || accessSnapshot.data()?.active !== true) {
+              throw new Error("The trusted manager access marker is closed or missing.");
+            }
+            managerRegistryReady = true;
+          } else {
+            // Legacy transition: existing access may be used only to initialize the registry.
+            managerRegistryReady = false;
+          }
+        } catch (error) {
+          if (generation !== authStateGeneration) return;
+          console.error("Trusted manager registry validation failed:", error);
+          pendingAuthNotice = "تعذر التحقق من سجل المديرين وعلامة الوصول من الخادم. تم إيقاف الدخول الإداري لحماية بيانات العيادة.";
+          isAdminAuthenticated = false;
+          isUserAuthenticated = false;
+          managerRegistryReady = false;
+          try {
+            await signOut(auth);
+          } catch (signOutError) {
+            console.error("Sign-out after manager registry validation failure failed:", signOutError);
+          }
+          return;
+        }
+      }
 
       if (tokenResult?.claims?.admin === true) {
         stopStaffProfileListener();
@@ -2328,6 +2367,7 @@
 
       isUserAuthenticated = false;
       isAdminAuthenticated = false;
+      managerRegistryReady = false;
       stopStaffProfileListener();
       stopFirestoreListeners();
       activeUserUid = null;
@@ -2712,7 +2752,8 @@
           "هذه عملية لمرة واحدة فقط. سيتم تسجيل " + managerUids.length
           + " مديرًا (بما فيهم حسابك الحالي)."
           + "\n\nقائمة UIDs التي ستُحفظ:\n" + managerUids.join("\n")
-          + "\n\nأي مدير قائم غير مدرج سيفقد الصلاحية. هل تحققتِ من كل الحسابات في ram-care-security-test وأن كل حساب يحمل admin: true؟"
+          + "\n\nأي مدير قائم غير مدرج سيفقد الصلاحية. معرّف مشروع Firebase في هذه النسخة: " + firebaseConfig.projectId
+          + ". تأكدي أن المشروع مقصود للاختبار فقط ولا تهيّئي به إنتاج عيادة مشتري."
         );
         if (!confirmed) return;
         submit.disabled = true;
@@ -2729,6 +2770,8 @@
           result.textContent = "تمت تهيئة سجل المديرين بنجاح لعدد " + data.managerCount
             + " حسابات تم التحقق منها. لم تُمنح أي مطالبة admin جديدة، ولم تُغيّر بيانات المرضى أو قواعد Firebase المنشورة.";
           result.className = "notice success";
+          managerRegistryReady = true;
+          applyPermissions();
           document.getElementById("managerRegistryOtherUids").disabled = true;
           document.getElementById("managerRegistryConfirmComplete").disabled = true;
           submit.disabled = true;
@@ -2756,54 +2799,53 @@
         event.preventDefault();
         const result = document.getElementById("managerCandidateResult");
         const submit = document.getElementById("managerCandidateSubmit");
-        const email = document.getElementById("managerCandidateEmail").value.trim();
-        const links = document.getElementById("managerCandidateLinks");
-        if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin" || !activeUserUid) {
-          result.textContent = "إنشاء حساب مدير جديد متاح للمدير الحالي الموثّق فقط.";
+        const email = document.getElementById("managerCandidateEmail").value.trim().toLowerCase();
+        const details = document.getElementById("managerCandidateDetails");
+        if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin" || !activeUserUid || !managerRegistryReady) {
+          result.textContent = "ترشيح حساب المدير متاح فقط بعد التحقق من سجل المديرين الموثوق.";
           result.className = "notice error";
           return;
         }
         if (!navigator.onLine) {
-          result.textContent = "يلزم اتصال بالخادم. لم يتم إنشاء أي حساب.";
+          result.textContent = "يلزم اتصال بالخادم. لم يتم تسجيل أي ترشيح.";
           result.className = "notice error";
           return;
         }
-        if (!email || email.length > 254 || !email.includes("@")) {
-          result.textContent = "أدخلي بريدًا صحيحًا مملوكًا للعيادة.";
+        if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email)) {
+          result.textContent = "أدخلي بريدًا صحيحًا يتحكم فيه مالك العيادة.";
           result.className = "notice error";
           return;
         }
-        if (!window.confirm("سيتم إنشاء حساب مدير غير مفعّل لهذا البريد. لن تتغير صلاحيات المدير الحالي. هل تريدين المتابعة؟")) return;
+        if (!window.confirm("سيتم التحقق من حساب موجود ومؤكّد البريد ثم تسجيل ترشيحه فقط. يجب أن يكون مالك العيادة قد أنشأ الحساب بنفسه وأكد بريده. لن ننشئ حسابًا أو نرسل روابط إعداد أو نمنح صلاحية بعد. هل تريدين المتابعة؟")) return;
         submit.disabled = true;
-        clearManagerCandidateLinks();
-        result.textContent = "جارٍ إنشاء حساب المدير غير المفعّل...";
+        clearManagerCandidateDetails();
+        result.textContent = "جارٍ التحقق من حساب المالك وتسجيل الترشيح...";
         result.className = "notice";
         try {
           const response = await callServerCreateManagerCandidate({ email });
           const data = response?.data;
           if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin"
-            || !data || typeof data.uid !== "string"
-            || typeof data.emailVerificationLink !== "string"
-            || typeof data.passwordResetLink !== "string") {
-            throw new Error("Invalid manager candidate response.");
+            || !data || typeof data.uid !== "string" || !data.uid
+            || typeof data.email !== "string" || data.email !== email
+            || data.activated !== false || data.awaitingManagerApproval !== true
+            || Object.keys(data).sort().join(",") !== "activated,awaitingManagerApproval,email,uid") {
+            throw new Error("Invalid manager nomination response.");
           }
-          result.textContent = "تم إنشاء الحساب كمرشح فقط. لم تُمنح صلاحية المدير بعد، ولم يتغير حسابك الحالي.";
+          result.textContent = "تم تسجيل ترشيح حساب المالك فقط. لم يتم إنشاء حساب أو إرسال روابط أو منح صلاحية المدير.";
           result.className = "notice success";
           document.getElementById("managerCandidateUid").textContent = data.uid;
           document.getElementById("grantManagerUid").value = data.uid;
-          document.getElementById("managerVerifyLink").href = data.emailVerificationLink;
-          document.getElementById("managerPasswordLink").href = data.passwordResetLink;
-          if (links) links.style.display = "block";
+          if (details) details.style.display = "block";
         } catch (error) {
-          console.error("Manager candidate creation failed:", error);
+          console.error("Manager nomination failed:", error);
           const messages = {
             "functions/permission-denied": "صلاحية المدير الحالي غير مؤكدة أو تم إلغاؤها.",
-            "functions/already-exists": "هذا البريد لديه حساب بالفعل. لا ننشئ حسابًا مكررًا؛ تحققي من هويته.",
+            "functions/already-exists": "يوجد ترشيح سابق لهذا الحساب؛ راجعي حالته ولا تحاولي إنشاء ترشيح مكرر.",
             "functions/invalid-argument": "راجعي البريد المدخل.",
-            "functions/unavailable": "تعذر التحقق من صلاحيات المدير أو إتمام إنشاء الحساب.",
-            "functions/internal": "تعذر إتمام إنشاء الحساب وروابط الإعداد؛ راجعي سجل الدالة."
+            "functions/failed-precondition": "على مالك العيادة إنشاء الحساب بنفسه وتأكيد البريد أولًا. قد يكون الحساب غير مفعّل أو مرتبطًا بالفعل بدور موظف/مريض أو مدير.",
+            "functions/unavailable": "تعذر التحقق من الحساب أو حفظ الترشيح؛ لم يتم تأكيد أي تغيير."
           };
-          result.textContent = messages[error?.code || ""] || "لم يتم تأكيد إنشاء الحساب. راجعي الاتصال وسجل الدالة.";
+          result.textContent = messages[error?.code || ""] || "لم يتم تأكيد الترشيح. راجعي الاتصال وصلاحيات الحساب.";
           result.className = "notice error";
         } finally {
           submit.disabled = false;
@@ -2818,7 +2860,7 @@
         const result = document.getElementById("grantManagerResult");
         const submit = document.getElementById("grantManagerSubmit");
         const uid = document.getElementById("grantManagerUid").value.trim();
-        if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin" || !activeUserUid) {
+        if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin" || !activeUserUid || !managerRegistryReady) {
           result.textContent = "منح صلاحية المدير متاح للمدير الموثّق فقط.";
           result.className = "notice error";
           return;
@@ -2871,7 +2913,7 @@
         const result = document.getElementById("revokeManagerResult");
         const submit = document.getElementById("revokeManagerSubmit");
         const uid = document.getElementById("revokeManagerUid").value.trim();
-        if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin" || !activeUserUid) {
+        if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin" || !activeUserUid || !managerRegistryReady) {
           result.textContent = "إلغاء صلاحيات مدير متاح للمدير الموثّق فقط.";
           result.className = "notice error";
           return;
