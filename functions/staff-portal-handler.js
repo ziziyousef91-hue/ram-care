@@ -1,3 +1,5 @@
+import { requireCurrentAdmin } from "./manager-access.js";
+
 function fail(HttpsError, code, message) {
   throw new HttpsError(code, message);
 }
@@ -14,9 +16,7 @@ export function createStaffAccountLinkHandler({ db, auth, HttpsError }) {
   }
 
   return async function linkStaffAccountToRole(request) {
-    if (!request?.auth?.uid || request.auth.token?.admin !== true) {
-      return fail(HttpsError, "permission-denied", "Only the trusted clinic administrator can assign staff roles.");
-    }
+    await requireCurrentAdmin(request, { db, auth, HttpsError });
 
     const email = normalizeEmail(request.data?.email);
     const role = request.data?.role;
