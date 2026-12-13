@@ -227,6 +227,28 @@ export function createPublicBookingHandler({ db, now = () => new Date() }) {
 
     try {
       await consumeRateLimit(db, typeof request.ip === "string" ? request.ip : "unknown", timestamp.getTime());
+
+      // Reject a time that is already confirmed, but allow multiple pending requests;
+      // reception performs the final conflict check before confirming any request.
+      const sameDateSnapshot = await db.collection("ram_care_bookings")
+        .where("date", "==", validation.data.date)
+        .get();
+      const slotAlreadyConfirmed = sameDateSnapshot.docs.some((snapshot) => {
+        const existing = snapshot.data() || {};
+        return existing.branch === validation.data.branch
+          && existing.time === validation.data.time
+          && existing.status !== "ملغي"
+          && (existing.arrived === true
+            || existing.status === "مؤكد"
+            || existing.status === "تم الدخول للطبيب");
+      });
+      if (slotAlreadyConfirmed) {
+        return sendJson(response, 409, {
+          success: false,
+          message: "هذا الوقت مؤكد بالفعل في الفرع المختار. اختاري وقتًا آخر.",
+        });
+      }
+
       const bookingRef = db.collection("ram_care_bookings").doc();
       await bookingRef.set({
         ...validation.data,
