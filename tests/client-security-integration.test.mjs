@@ -51,8 +51,11 @@ test("owner signup is self-service, requires email verification, and never grant
   assert.ok(owner.includes('firebaseConfig.projectId === "ram-care-security-test"'));
   assert.match(owner, /manager access|صلاحية المدير/);
   assert.doesNotMatch(owner, /setCustomUserClaims|grantManagerRole|managerRegistryV1/);
-  assert.ok(owner.indexOf("await sendEmailVerification(credential.user") < owner.indexOf("await signOut(auth)"),
-    "verification email must be sent before signing out the newly created account");
+  const signupStart = owner.indexOf('form.addEventListener("submit"');
+  const signupFlow = signupStart >= 0 ? owner.slice(signupStart) : "";
+  assert.ok(signupStart >= 0
+    && signupFlow.indexOf("await sendEmailVerification(credential.user") < signupFlow.indexOf("await signOut(auth)"),
+    "the signup flow must send verification before signing out the newly created account");
   assert.ok(patient.includes('firebaseConfig.projectId === "ram-care-security-test"'));
   assert.ok(staff.includes('firebaseConfig.projectId === "ram-care-security-test"'));
   assert.ok(booking.includes('const endpointIsTestOnly = ENDPOINT.includes("ram-care-security-test")'));
