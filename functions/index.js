@@ -1,9 +1,11 @@
 import { initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { HttpsError, onCall, onRequest } from "firebase-functions/v2/https";
 import { auditPatientReadiness } from "./readiness-audit.js";
 import { createReadinessHandler } from "./readiness-handler.js";
 import { createPublicBookingHandler } from "./public-booking.js";
+import { createPatientPortalLinkHandler } from "./patient-portal-handler.js";
 
 initializeApp();
 const db = getFirestore();
@@ -21,4 +23,9 @@ export const auditAndApproveStaffReadiness = onCall(
 export const submitPublicBooking = onRequest(
   { region: "us-central1", maxInstances: 5, memory: "256MiB" },
   createPublicBookingHandler({ db })
+);
+
+// A verified email and trusted admin approval are required before an account can access one patient record.
+export const linkPatientAccountToRecord = onCall(
+  createPatientPortalLinkHandler({ db, auth: getAuth(), HttpsError })
 );
