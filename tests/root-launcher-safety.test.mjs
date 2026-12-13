@@ -118,6 +118,7 @@ test("Cloudflare Pages root fallback preserves standalone clinic portal routes",
     ["/patient.html", "/public/patient.html"],
     ["/staff-request.html", "/public/staff-request.html"],
     ["/booking.html", "/public/booking.html"],
+    ["/privacy.html", "/public/privacy.html"],
   ];
 
   for (const [route, target] of routeMappings) {
