@@ -473,6 +473,12 @@
               <input id="bkPhone" type="tel" maxlength="30" required placeholder="01xxxxxxxxx" />
             </div>
             <div class="field">
+              <label for="bkPatientId">ربط الموعد بملف مريض (اختياري)</label>
+              <select id="bkPatientId">
+                <option value="">موعد غير مربوط بملف بعد</option>
+              </select>
+            </div>
+            <div class="field">
               <label>الفرع *</label>
               <select id="bkBranch">
                 <option value="الفرع الرئيسي">الفرع الرئيسي</option>
@@ -2495,15 +2501,23 @@
     document.getElementById("patSearch").addEventListener("input", renderPatients);
 
     function refreshPatientPortalLinkOptions() {
-      const select = document.getElementById("patientPortalPatientId");
-      if (!select) return;
-      const previous = select.value;
       const patientRecords = Array.isArray(state.patients) ? state.patients : [];
-      select.innerHTML = '<option value="">اختاري ملف المريض</option>' + patientRecords
+      const options = patientRecords
         .filter(patient => patient && typeof patient.id === "string" && patient.id)
         .map(patient => '<option value="' + esc(patient.id) + '">' + esc(patient.name || "بدون اسم")
           + ' — ' + esc(patient.phone || "بدون هاتف") + '</option>').join("");
-      if (patientRecords.some(patient => patient && patient.id === previous)) select.value = previous;
+      const accountSelect = document.getElementById("patientPortalPatientId");
+      if (accountSelect) {
+        const previous = accountSelect.value;
+        accountSelect.innerHTML = '<option value="">اختاري ملف المريض</option>' + options;
+        if (patientRecords.some(patient => patient && patient.id === previous)) accountSelect.value = previous;
+      }
+      const bookingSelect = document.getElementById("bkPatientId");
+      if (bookingSelect) {
+        const previous = bookingSelect.value;
+        bookingSelect.innerHTML = '<option value="">موعد غير مربوط بملف بعد</option>' + options;
+        if (patientRecords.some(patient => patient && patient.id === previous)) bookingSelect.value = previous;
+      }
     }
 
     function renderPatients() {
@@ -2633,6 +2647,10 @@
         arrived: false,
         updatedAt: new Date().toISOString()
       };
+      const linkedPatientId = document.getElementById("bkPatientId")?.value;
+      if (linkedPatientId && state.patients.some(patient => patient.id === linkedPatientId)) {
+        item.patientId = linkedPatientId;
+      }
       try {
         await saveRecord("bookings", item);
       } catch (error) {
@@ -2662,6 +2680,14 @@
             <div class="card-actions no-print">
               <a href="${waUrl(b.phone, msg)}" target="_blank"><button type="button" class="success sm">تذكير / ترحيب واتساب</button></a>
               ${(["admin", "reception"].includes(currentRole)) ? `
+                <div class="field" style="min-width:220px; flex:1;">
+                  <label for="bookingPatient-${esc(b.id)}">ربط الموعد بحساب مريض</label>
+                  <select id="bookingPatient-${esc(b.id)}" data-booking-link-select="${esc(b.id)}">
+                    <option value="">غير مربوط بملف مريض</option>
+                    ${state.patients.map(patient => '<option value="' + esc(patient.id) + '" ' + (b.patientId === patient.id ? "selected" : "") + '>' + esc(patient.name || "بدون اسم") + ' — ' + esc(patient.phone || "بدون هاتف") + '</option>').join("")}
+                  </select>
+                  <button type="button" class="secondary sm" data-link-bk="${esc(b.id)}">حفظ ربط المريض</button>
+                </div>
                 <button type="button" class="secondary sm" data-confirm-bk="${esc(b.id)}">تأكيد الموعد</button>
                 <button type="button" class="warning sm" data-arrive-bk="${esc(b.id)}">تسجيل حضور (Finish)</button>
                 <button type="button" class="danger sm" data-del-bk="${esc(b.id)}">إلغاء</button>
@@ -2670,6 +2696,40 @@
           </article>
         `;
       }).join("");
+
+      container.querySelectorAll("[data-link-bk]").forEach(btn => {
+        btn.onclick = async () => {
+          const booking = state.bookings.find(item => item && item.id === btn.dataset.linkBk);
+          if (!booking || !["admin", "reception"].includes(currentRole)) return;
+          const select = Array.from(container.querySelectorAll("[data-booking-link-select]"))
+            .find(item => item.dataset.bookingLinkSelect === booking.id);
+          const patientId = select?.value || "";
+          const patient = state.patients.find(item => item && item.id === patientId);
+          if (!patient) {
+            alert("اختاري ملف مريض من القائمة أولًا. لإزالة الربط، استخدمي إلغاء الربط بعد مراجعة الصلاحيات.");
+            return;
+          }
+          const phoneDigits = value => String(value || "").replace(/\\D/g, "");
+          const phoneMismatch = phoneDigits(patient.phone) && phoneDigits(booking.phone)
+            && phoneDigits(patient.phone) !== phoneDigits(booking.phone);
+          const nameMismatch = String(patient.name || "").trim() !== String(booking.name || "").trim();
+          if ((phoneMismatch || nameMismatch) && !window.confirm("اسم أو هاتف الحجز لا يطابق بيانات الملف المحدد تمامًا. هل تحققتِ من هوية المريض قبل الربط؟")) return;
+          const previousPatientId = booking.patientId;
+          booking.patientId = patientId;
+          btn.disabled = true;
+          try {
+            await saveRecord("bookings", booking);
+            setStatus("تم ربط الموعد بملف المريض المحدد. سيظهر في بوابة المريض بعد تحديثها.");
+          } catch (error) {
+            if (previousPatientId) booking.patientId = previousPatientId;
+            else delete booking.patientId;
+            console.error("Booking patient linking failed:", error);
+            alert("لم يتم حفظ ربط الموعد. راجعي حالة المزامنة وصلاحيات الاستقبال.");
+          } finally {
+            btn.disabled = false;
+          }
+        };
+      });
 
       container.querySelectorAll("[data-confirm-bk]").forEach(btn => {
         btn.onclick = async () => {
