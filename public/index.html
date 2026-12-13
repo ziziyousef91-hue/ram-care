@@ -2672,7 +2672,7 @@
           result.className = "notice error";
           return;
         }
-        const otherUids = rawOtherUids.split(/[\\s,;]+/u).filter(Boolean);
+        const otherUids = rawOtherUids.split(/[\s,;]+/u).filter(Boolean);
         if (otherUids.length > 19) {
           result.textContent = "يمكن تهيئة سجل لا يزيد عن 20 مديرًا، بما فيهم حسابك الحالي.";
           result.className = "notice error";
