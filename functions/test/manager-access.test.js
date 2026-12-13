@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  createInitializeManagerRegistryHandler,
   createManagerCandidateHandler,
   createGrantManagerRoleHandler,
   createRevokeManagerRoleHandler,
@@ -19,6 +20,7 @@ function environment({
   },
   failClaimWrite = false,
   failLink = false,
+  registryInitialized = true,
 } = {}) {
   const authUsers = new Map();
   if (users) {
@@ -40,12 +42,14 @@ function environment({
   const docs = new Map();
   for (const [uid, profile] of Object.entries(profiles)) docs.set("ram_care_users/" + uid, structuredClone(profile));
   for (const [uid, marker] of Object.entries(markers)) docs.set("ram_care_admin_access/" + uid, structuredClone(marker));
-  docs.set("ram_care_security_config/managerRegistryV1", {
-    initialized: true,
-    activeUids: [...authUsers.values()]
-      .filter(user => user.disabled !== true && user.customClaims?.admin === true)
-      .map(user => user.uid),
-  });
+  if (registryInitialized) {
+    docs.set("ram_care_security_config/managerRegistryV1", {
+      initialized: true,
+      activeUids: [...authUsers.values()]
+        .filter(user => user.disabled !== true && user.customClaims?.admin === true)
+        .map(user => user.uid),
+    });
+  }
   for (const [uid, candidate] of Object.entries(managerCandidates)) {
     docs.set("ram_care_manager_candidates/" + uid, structuredClone(candidate));
   }
@@ -303,4 +307,34 @@ test("concurrent revocations cannot remove the last active manager", async () =>
   const registry = env.db.inspect("ram_care_security_config/managerRegistryV1");
   assert.equal(registry.activeUids.length, 2);
   assert.ok(registry.activeUids.includes("manager-a"));
+});
+
+test("one-time registry initialization accepts only existing admin accounts and writes active markers", async () => {
+  const env = environment({ registryInitialized: false });
+  const initialize = handler(env, createInitializeManagerRegistryHandler);
+  const result = await initialize({
+    ...env.adminRequest,
+    data: { managerUids: ["manager-a", "manager-b"] },
+  });
+  assert.deepEqual(result, { success: true, initialized: true, managerCount: 2 });
+  assert.deepEqual(env.db.inspect("ram_care_security_config/managerRegistryV1"), {
+    initialized: true, activeUids: ["manager-a", "manager-b"], updatedAt: env.db.inspect("ram_care_security_config/managerRegistryV1").updatedAt,
+  });
+  assert.deepEqual(env.db.inspect("ram_care_admin_access/manager-a"), { active: true });
+  assert.deepEqual(env.db.inspect("ram_care_admin_access/manager-b"), { active: true });
+});
+
+test("registry initialization cannot grant a new admin claim or run twice", async () => {
+  const env = environment({ registryInitialized: false });
+  const initialize = handler(env, createInitializeManagerRegistryHandler);
+  await assert.rejects(
+    initialize({ ...env.adminRequest, data: { managerUids: ["manager-a", "candidate"] } }),
+    error => error.code === "failed-precondition",
+  );
+  assert.notEqual(env.authUsers.get("candidate").customClaims.admin, true);
+  await initialize({ ...env.adminRequest, data: { managerUids: ["manager-a", "manager-b"] } });
+  await assert.rejects(
+    initialize({ ...env.adminRequest, data: { managerUids: ["manager-a", "manager-b"] } }),
+    error => error.code === "already-exists",
+  );
 });
