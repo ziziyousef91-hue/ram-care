@@ -787,6 +787,17 @@
       <h3>حساب المدير وتسليم الصلاحيات</h3>
       <p class="muted">استخدمي بريدًا مملوكًا للعيادة. لا تسحبي صلاحية الحساب الحالي إلا بعد تجهيز حساب المدير الجديد وتأكيد بريده وتسجيل دخوله بنجاح. لا يظهر هنا أي كلمة مرور.</p>
       <p class="notice">UID الجلسة الحالية: <code id="managerCurrentUid"></code></p>
+      <hr />
+      <h4>تهيئة سجل المديرين الموثوق (مرة واحدة فقط)</h4>
+      <p class="notice warning">قبل التهيئة، راجعي Firebase Authentication داخل مشروع ram-care-security-test وتحققي من كل الحسابات الحالية التي تحمل مطالبة admin: true. ستضم التهيئة UID الجلسة الحالية والقائمة التي تدخلينها فقط؛ أي مدير قائم غير مدرج سيفقد صلاحية المدير بعد التهيئة. لا تستخدمي UID قديمًا أو مخمّنًا، ولا تكملي قبل التأكد من القائمة كاملة.</p>
+      <form id="managerRegistryInitForm">
+        <div class="form-grid"><div class="field">
+          <label for="managerRegistryOtherUids">UIDs حسابات المديرين الحاليين الأخرى (UID واحد لكل سطر أو افصلي بفاصلة)</label>
+          <textarea id="managerRegistryOtherUids" rows="3" maxlength="4000" autocomplete="off" placeholder="أدخلي فقط UIDs لحسابات مديرين موجودة ومفعّلة بالفعل"></textarea>
+        </div></div>
+        <button type="submit" id="managerRegistryInitSubmit" class="danger">تهيئة سجل المديرين — مرة واحدة</button>
+      </form>
+      <div id="managerRegistryInitResult" class="notice" role="status" aria-live="polite" style="margin-top:12px; white-space:pre-line;"></div>
       <form id="managerCandidateForm">
         <div class="form-grid"><div class="field">
           <label for="managerCandidateEmail">بريد المدير الجديد</label>
@@ -1058,6 +1069,7 @@
     const callServerPatientAccountLink = httpsCallable(functions, "linkPatientAccountToRecord");
     const callServerStaffAccountLink = httpsCallable(functions, "linkStaffAccountToRole");
     const callServerSessionReadinessAudit = httpsCallable(functions, "auditAndApproveSessionDoctors");
+    const callServerInitializeManagerRegistry = httpsCallable(functions, "initializeManagerRegistry");
     const callServerCreateManagerCandidate = httpsCallable(functions, "createManagerCandidate");
     const callServerGrantManagerRole = httpsCallable(functions, "grantManagerRole");
     const callServerRevokeManagerRole = httpsCallable(functions, "revokeManagerRole");
@@ -2642,6 +2654,87 @@
       }
     });
 
+
+    const managerRegistryInitForm = document.getElementById("managerRegistryInitForm");
+    if (managerRegistryInitForm) {
+      managerRegistryInitForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        const result = document.getElementById("managerRegistryInitResult");
+        const submit = document.getElementById("managerRegistryInitSubmit");
+        const rawOtherUids = document.getElementById("managerRegistryOtherUids").value;
+        if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin" || !activeUserUid) {
+          result.textContent = "تهيئة سجل المديرين متاحة لحساب المدير الموثّق فقط.";
+          result.className = "notice error";
+          return;
+        }
+        if (!navigator.onLine) {
+          result.textContent = "يلزم اتصال بالخادم. لم يتم تهيئة السجل.";
+          result.className = "notice error";
+          return;
+        }
+        const otherUids = rawOtherUids.split(/[\\s,;]+/u).filter(Boolean);
+        if (otherUids.length > 19) {
+          result.textContent = "يمكن تهيئة سجل لا يزيد عن 20 مديرًا، بما فيهم حسابك الحالي.";
+          result.className = "notice error";
+          return;
+        }
+        if (otherUids.includes(activeUserUid)) {
+          result.textContent = "UID الجلسة الحالية يُضاف تلقائيًا؛ احذفيه من القائمة الأخرى.";
+          result.className = "notice error";
+          return;
+        }
+        if (new Set(otherUids).size !== otherUids.length) {
+          result.textContent = "القائمة تحتوي UID مكررًا. راجعي القائمة ثم حاولي مرة أخرى.";
+          result.className = "notice error";
+          return;
+        }
+        const validUid = uid => typeof uid === "string" && uid.length > 0 && uid.length <= 128
+          && !uid.includes("/") && uid !== "." && uid !== ".." && !/^__.*__$/u.test(uid);
+        if (otherUids.some(uid => !validUid(uid))) {
+          result.textContent = "تحتوي القائمة UID غير صالح. لم يتم تهيئة السجل.";
+          result.className = "notice error";
+          return;
+        }
+        const managerUids = [activeUserUid, ...otherUids];
+        const confirmed = window.confirm(
+          "هذه عملية لمرة واحدة فقط. سيتم تسجيل " + managerUids.length
+          + " مديرًا (بما فيهم حسابك الحالي). أي حساب مدير قائم لم يُدرج سيفقد صلاحية المدير بعد التهيئة. "
+          + "هل تحققتِ من كل UIDs في مشروع ram-care-security-test ومن أن كل حساب يحمل admin: true؟"
+        );
+        if (!confirmed) return;
+        submit.disabled = true;
+        result.textContent = "جارٍ التحقق من الحسابات وتهيئة سجل المديرين مرة واحدة...";
+        result.className = "notice";
+        try {
+          const response = await callServerInitializeManagerRegistry({ managerUids });
+          const data = response?.data;
+          if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin"
+            || !data || data.success !== true || data.initialized !== true
+            || data.managerCount !== managerUids.length) {
+            throw new Error("Invalid manager registry initialization response.");
+          }
+          result.textContent = "تمت تهيئة سجل المديرين بنجاح لعدد " + data.managerCount
+            + " حسابات تم التحقق منها. لم تُمنح أي مطالبة admin جديدة، ولم تُغيّر بيانات المرضى أو قواعد Firebase المنشورة.";
+          result.className = "notice success";
+          document.getElementById("managerRegistryOtherUids").disabled = true;
+          submit.disabled = true;
+        } catch (error) {
+          console.error("Manager registry initialization failed:", error);
+          const messages = {
+            "functions/permission-denied": "الحساب الحالي أو أحد الحسابات المدخلة لا يملك صلاحية المدير الموثّقة.",
+            "functions/already-exists": "سجل المديرين مهيأ بالفعل؛ لم يتم إجراء تهيئة ثانية.",
+            "functions/invalid-argument": "راجعي قائمة UIDs. يجب أن تتضمن القائمة حسابك الحالي دون تكرار.",
+            "functions/failed-precondition": "تعذر التحقق من أحد الحسابات أو أن علامة وصوله مغلقة؛ لم تتم التهيئة.",
+            "functions/unavailable": "تعذر إكمال التهيئة بأمان؛ لم يتم تأكيد أي تغيير."
+          };
+          result.textContent = messages[error?.code || ""]
+            || "لم يتم تأكيد تهيئة سجل المديرين. راجعي صلاحيات الحساب ورسالة الخادم.";
+          result.className = "notice error";
+        } finally {
+          if (!submit.disabled || !result.className.includes("success")) submit.disabled = false;
+        }
+      });
+    }
 
     const managerCandidateForm = document.getElementById("managerCandidateForm");
     if (managerCandidateForm) {
