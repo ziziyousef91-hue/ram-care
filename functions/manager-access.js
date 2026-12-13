@@ -233,6 +233,7 @@ export function createGrantManagerRoleHandler({ db, auth, HttpsError }) {
       fail(HttpsError, "failed-precondition", "This account already has a staff or patient profile. Use a separate manager-only account.");
     }
 
+    let addedRegistryMembership = false;
     try {
       // Marker first: no token can become admin until the server-owned active marker is written.
       await db.doc("ram_care_admin_access/" + uid).set({ active: true });
@@ -247,20 +248,22 @@ export function createGrantManagerRoleHandler({ db, auth, HttpsError }) {
           });
         }
         // Concurrent grants for the same candidate may both pass the earlier Auth check.
-        // Recheck membership inside the transaction so the UID can never be duplicated.
+        // Track whether THIS attempt added membership so its rollback cannot remove another
+        // concurrent grant's already-committed membership.
         if (!activeUids.includes(uid)) {
           transaction.set(registryRef, {
             initialized: true,
             activeUids: [...activeUids, uid],
             updatedAt: new Date().toISOString(),
           });
+          addedRegistryMembership = true;
         }
       });
       await candidateRef.set({ ...candidate, status: "granted" });
     } catch {
-      // Roll back registry membership too: otherwise a failed grant could leave a phantom manager
-      // counted by later revocations even though the Auth claim was removed.
-      try {
+      // Only undo registry membership created by this attempt. A concurrent successful grant
+      // may already own this UID; removing it would leave an active claim without registry access.
+      if (addedRegistryMembership) try {
         await db.runTransaction(async transaction => {
           const registryRef = db.doc(MANAGER_REGISTRY_PATH);
           const snapshot = await transaction.get(registryRef);
