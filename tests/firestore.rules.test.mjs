@@ -6,13 +6,15 @@ import {
   assertFails,
   assertSucceeds,
 } from "@firebase/rules-unit-testing";
-import { collection, doc, getDoc, getDocs, setDoc, updateDoc } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, query, where, setDoc, updateDoc } from "firebase/firestore";
 
 const PROJECT_ID = "demo-ram-care-security-test";
 const ADMIN_UID = "synthetic-test-admin-uid";
 const LEGACY_MANAGER_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1";
 const RECEPTION_UID = "synthetic-test-reception";
 const DOCTOR_UID = "synthetic-test-doctor";
+const SESSION_DOCTOR_UID = "synthetic-test-session-doctor";
+const OTHER_SESSION_DOCTOR_UID = "synthetic-other-session-doctor";
 const PATIENT_ID = "synthetic-test-patient";
 const OTHER_PATIENT_ID = "synthetic-other-patient";
 const PATIENT_UID = "synthetic-patient-user";
@@ -49,6 +51,14 @@ beforeEach(async () => {
     });
     await setDoc(doc(db, "ram_care_users", DOCTOR_UID), {
       role: "doctor",
+      active: true,
+    });
+    await setDoc(doc(db, "ram_care_users", SESSION_DOCTOR_UID), {
+      role: "session_doctor",
+      active: true,
+    });
+    await setDoc(doc(db, "ram_care_users", OTHER_SESSION_DOCTOR_UID), {
+      role: "session_doctor",
       active: true,
     });
     await setDoc(doc(db, "ram_care_users", PATIENT_UID), {
@@ -122,7 +132,35 @@ beforeEach(async () => {
     });
     // Admin-only legacy/financial data remains accessible to the trusted admin.
     await setDoc(doc(db, "ram_care_sessions", "synthetic-session"), {
-      testOnly: true,
+      id: "synthetic-session",
+      patientName: "Synthetic Session Patient",
+      type: "Physiotherapy",
+      price: 200,
+      doctor: "Synthetic Session Doctor",
+      doctorUid: SESSION_DOCTOR_UID,
+      docPercent: 50,
+      docShare: 100,
+      date: "2099-01-01",
+      status: "لم تتم بعد",
+      updatedAt: "2026-12-10T00:00:00.000Z",
+    });
+    await setDoc(doc(db, "ram_care_sessions", "other-session"), {
+      id: "other-session",
+      patientName: "Other Synthetic Patient",
+      type: "Physiotherapy",
+      price: 200,
+      doctor: "Other Synthetic Doctor",
+      doctorUid: OTHER_SESSION_DOCTOR_UID,
+      docPercent: 50,
+      docShare: 100,
+      date: "2099-01-01",
+      status: "لم تتم بعد",
+      updatedAt: "2026-12-10T00:00:00.000Z",
+    });
+    await setDoc(doc(db, "ram_care_security_config", "sessionDoctorAccessV1"), {
+      sessionsReady: true,
+      invalidCount: 0,
+      sessionsCount: 2,
     });
   });
 });
@@ -200,6 +238,25 @@ test("only a trusted admin custom claim unlocks legacy and financial records", a
     medicalReady: false,
     treatmentReady: false,
   }));
+});
+
+
+test("session doctors can list and update status only for sessions assigned to their UID", async () => {
+  const db = testEnv.authenticatedContext(SESSION_DOCTOR_UID).firestore();
+  const ownSession = doc(db, "ram_care_sessions", "synthetic-session");
+  await assertSucceeds(getDoc(ownSession));
+  await assertFails(getDoc(doc(db, "ram_care_sessions", "other-session")));
+  await assertFails(getDocs(collection(db, "ram_care_sessions")));
+  const assigned = await getDocs(query(collection(db, "ram_care_sessions"), where("doctorUid", "==", SESSION_DOCTOR_UID)));
+  assert.equal(assigned.size, 1);
+  await assertSucceeds(updateDoc(ownSession, {
+    status: "تمت",
+    updatedAt: "2026-12-10T00:05:00.000Z",
+  }));
+  await assertFails(updateDoc(ownSession, {
+    price: 9999,
+  }));
+  await assertSucceeds(getDoc(doc(db, "ram_care_security_config", "sessionDoctorAccessV1")));
 });
 
 test("a verified patient can read only the records linked to their own UID", async () => {
