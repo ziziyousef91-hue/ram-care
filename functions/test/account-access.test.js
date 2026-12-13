@@ -239,9 +239,9 @@ test("manager handoff requires verified email, promotes a fresh account, and nev
     uid: "manager-uid", email: "current-manager@example.test", emailVerified: true,
     disabled: false, customClaims: { admin: true },
   }]);
-  const createCandidate = createManagerCandidateHandler({ auth, HttpsError: FakeHttpsError });
+  const createCandidate = createManagerCandidateHandler({ db, auth, HttpsError: FakeHttpsError });
   const grantManager = createGrantManagerRoleHandler({ db, auth, HttpsError: FakeHttpsError });
-  const revokeManager = createRevokeManagerRoleHandler({ auth, HttpsError: FakeHttpsError });
+  const revokeManager = createRevokeManagerRoleHandler({ db, auth, HttpsError: FakeHttpsError });
 
   const candidate = await createCandidate({
     ...adminRequest,
@@ -263,6 +263,7 @@ test("manager handoff requires verified email, promotes a fresh account, and nev
     { success: true, uid: candidate.uid, email: "clinic.manager@example.test", role: "admin" },
   );
   assert.equal(auth.users.get(candidate.uid).customClaims.admin, true);
+  assert.deepEqual(db.inspect("ram_care_admin_access", candidate.uid), { active: true });
 
   const newManagerRequest = { auth: { uid: candidate.uid, token: { admin: true } }, data: { uid: "manager-uid" } };
   assert.deepEqual(
@@ -271,6 +272,7 @@ test("manager handoff requires verified email, promotes a fresh account, and nev
   );
   assert.equal(auth.users.get("manager-uid").customClaims.admin, undefined);
   assert.equal(auth.users.get(candidate.uid).customClaims.admin, true);
+  assert.deepEqual(db.inspect("ram_care_admin_access", "manager-uid"), { active: false });
 
   await assert.rejects(
     () => revokeManager({ auth: { uid: candidate.uid, token: { admin: true } }, data: { uid: candidate.uid } }),
@@ -279,6 +281,22 @@ test("manager handoff requires verified email, promotes a fresh account, and nev
   await assert.rejects(
     () => revokeManager({ auth: { uid: candidate.uid, token: { admin: true } }, data: { uid: "missing-uid" } }),
     error => error instanceof FakeHttpsError && error.code === "not-found",
+  );
+});
+
+
+test("an old admin claim cannot call manager functions once the server marker is false", async () => {
+  const db = fakeDb({
+    ram_care_admin_access: { "manager-uid": { active: false } },
+  });
+  const auth = fakeAuth([{
+    uid: "manager-uid", email: "current-manager@example.test", emailVerified: true,
+    disabled: false, customClaims: { admin: true },
+  }]);
+  const handler = createListAccountUsersHandler({ db, auth, HttpsError: FakeHttpsError });
+  await assert.rejects(
+    () => handler(adminRequest),
+    error => error instanceof FakeHttpsError && error.code === "permission-denied",
   );
 });
 
