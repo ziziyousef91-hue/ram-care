@@ -114,7 +114,7 @@ async function run() {
     });
 
     await bookingPage.goto("http://127.0.0.1:" + address.port + "/booking.html", { waitUntil: "domcontentloaded" });
-    assert.match(await bookingPage.title(), /^RAM CLINICS\\s*\\|\\s*حجز موعد$/i,
+    assert.match(await bookingPage.title(), /^RAM CLINICS\s*\|\s*حجز موعد$/i,
       "public booking page should have its own RAM CLINICS title");
     assert.equal(await bookingPage.locator("#ramLoginForm").count(), 0,
       "public patients should not need the staff login form");
