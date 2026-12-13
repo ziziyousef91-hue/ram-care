@@ -5,11 +5,23 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    // Admin status must be granted by a trusted server through Firebase Auth custom claims.
-    // Never trust a client-editable Firestore profile as the source of admin authority.
+    function adminAccessPath() {
+      return /databases/$(database)/documents/ram_care_admin_access/$(request.auth.uid);
+    }
+
+    // A trusted manager marker permits immediate revocation even while a stale ID token
+    // still carries admin=true. Marker creation/update is server-only.
     function isAdmin() {
       return signedIn()
-        && request.auth.token.admin == true;
+        && request.auth.token.admin == true
+        && (
+          !exists(adminAccessPath())
+          || (
+            get(adminAccessPath()).data.keys().hasOnly(["active"])
+            && get(adminAccessPath()).data.keys().hasAll(["active"])
+            && get(adminAccessPath()).data.active == true
+          )
+        );
     }
 
     function userProfilePath() {
@@ -367,6 +379,13 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
+    // Manager access markers are server-managed; the browser cannot grant itself administrator access.
+    match /ram_care_admin_access/{uid} {
+      allow get: if isAdmin();
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
     // Safety default: unmodeled collections remain admin-only. Exclude every
     // collection with dedicated schema rules so this additive fallback cannot bypass them.
     match /{collectionName}/{document=**} {
@@ -378,7 +397,8 @@ service cloud.firestore {
         && collectionName != "ram_care_patient_medical"
         && collectionName != "ram_care_patient_treatment"
         && collectionName != "ram_care_patient_reception_notes"
-        && collectionName != "ram_care_sessions";
+        && collectionName != "ram_care_sessions"
+        && collectionName != "ram_care_admin_access";
     }
   }
 }
