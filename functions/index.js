@@ -9,6 +9,7 @@ import { createPatientPortalLinkHandler } from "./patient-portal-handler.js";
 import { createStaffAccountLinkHandler } from "./staff-portal-handler.js";
 import { createSessionReadinessHandler } from "./session-readiness.js";
 import { createListMyAssignedSessionsHandler, createUpdateMyAssignedSessionStatusHandler } from "./session-doctor-handler.js";
+import { createManagerCandidateHandler, createGrantManagerRoleHandler, createRevokeManagerRoleHandler } from "./manager-access.js";
 import { createPatientBookingsHandler } from "./patient-bookings-handler.js";
 
 initializeApp();
@@ -59,4 +60,19 @@ export const listMyAssignedSessions = onCall(
 export const updateMyAssignedSessionStatus = onCall(
   { region: "us-central1", maxInstances: 5, memory: "256MiB" },
   createUpdateMyAssignedSessionStatusHandler({ db, auth: getAuth(), HttpsError })
+);
+
+export const createManagerCandidate = onCall(
+  { region: "us-central1", maxInstances: 3, memory: "256MiB" },
+  createManagerCandidateHandler({ db, auth: getAuth(), HttpsError })
+);
+
+export const grantManagerRole = onCall(
+  { region: "us-central1", maxInstances: 3, memory: "256MiB" },
+  createGrantManagerRoleHandler({ db, auth: getAuth(), HttpsError })
+);
+
+export const revokeManagerRole = onCall(
+  { region: "us-central1", maxInstances: 3, memory: "256MiB" },
+  createRevokeManagerRoleHandler({ db, auth: getAuth(), HttpsError })
 );
