@@ -12,6 +12,9 @@ import {
   createTeamAccountHandler,
   createSetAccountAccessHandler,
   createDeletePatientAccountHandler,
+  createManagerCandidateHandler,
+  createGrantManagerRoleHandler,
+  createRevokeManagerRoleHandler,
 } from "./account-access.js";
 
 initializeApp();
@@ -63,4 +66,19 @@ export const deletePatientAccount = onCall(
 export const auditAndApproveSessionDoctors = onCall(
   { region: "us-central1", maxInstances: 3, memory: "256MiB" },
   createSessionReadinessHandler({ db, HttpsError })
+);
+
+export const createManagerCandidate = onCall(
+  { region: "us-central1", maxInstances: 3, memory: "256MiB" },
+  createManagerCandidateHandler({ auth: authAdmin, HttpsError })
+);
+
+export const grantManagerRole = onCall(
+  { region: "us-central1", maxInstances: 3, memory: "256MiB" },
+  createGrantManagerRoleHandler({ db, auth: authAdmin, HttpsError })
+);
+
+export const revokeManagerRole = onCall(
+  { region: "us-central1", maxInstances: 3, memory: "256MiB" },
+  createRevokeManagerRoleHandler({ auth: authAdmin, HttpsError })
 );
