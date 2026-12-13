@@ -84,6 +84,9 @@
     if (!allowedHost) {
       showMessage("نسخة معاينة غير متصلة بنظام الحسابات. استخدمي رابط RAM CLINICS الأساسي.", "error");
       submit.disabled = true;
+    } else if (firebaseConfig.projectId === "ram-care-security-test") {
+      showMessage("إعداد هذه النسخة يشير إلى مشروع Firebase اختباري. لن يتم إنشاء حسابات حتى يتم تحديد مشروع العيادة المعتمد.", "error");
+      submit.disabled = true;
     } else {
       const app = initializeApp(firebaseConfig, "ramClinicsStaffRequestPortal");
       const auth = getAuth(app);
