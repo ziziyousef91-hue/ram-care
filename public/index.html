@@ -582,7 +582,10 @@
       </section>
 
       <section class="panel">
-        <h2>سجل الجلسات</h2>
+        <div class="card-top">
+          <h2>سجل الجلسات</h2>
+          <button type="button" id="refreshMySessionsBtn" class="secondary sm" style="display:none;">تحديث الجلسات المسندة</button>
+        </div>
         <div id="sessionsList" class="cards-list"></div>
       </section>
     </div>
@@ -1542,6 +1545,8 @@
       if (paymentPanel) paymentPanel.style.display = isAdmin && isAdminAuthenticated ? "block" : "none";
       const staffDataAuditPanel = document.getElementById("staffDataAuditPanel");
       if (staffDataAuditPanel) staffDataAuditPanel.style.display = isAdmin && isAdminAuthenticated ? "block" : "none";
+      const refreshMySessionsBtn = document.getElementById("refreshMySessionsBtn");
+      if (refreshMySessionsBtn) refreshMySessionsBtn.style.display = currentRole === "session_doctor" && isUserAuthenticated ? "inline-block" : "none";
       const sessionDoctorAuditPanel = document.getElementById("sessionDoctorAuditPanel");
       if (sessionDoctorAuditPanel) sessionDoctorAuditPanel.style.display = isAdmin && isAdminAuthenticated ? "block" : "none";
       const patientAccountLinkPanel = document.getElementById("patientAccountLinkPanel");
@@ -2028,6 +2033,14 @@
         renderAll();
         setStatus("تعذر التحقق من الجلسات المسندة؛ لم يتم عرض بيانات مالية أو بيانات من الكاش.");
       }
+    }
+
+    const refreshMySessionsButton = document.getElementById("refreshMySessionsBtn");
+    if (refreshMySessionsButton) {
+      refreshMySessionsButton.addEventListener("click", () => {
+        if (currentRole !== "session_doctor" || !activeUserUid || !isUserAuthenticated) return;
+        void loadAssignedSessionsForDoctor(activeUserUid, authStateGeneration);
+      });
     }
 
     function startFirestoreListeners() {
