@@ -234,6 +234,53 @@ test("all manager-access mutations fail closed in the test-only Firebase project
   assert.equal(env.authUsers.get("manager-b").customClaims.admin, true);
 });
 
+test("all manager-access mutations fail closed when the runtime Firebase project is unknown", async () => {
+  const projectEnvKeys = ["GCLOUD_PROJECT", "GCP_PROJECT", "GOOGLE_CLOUD_PROJECT"];
+  const originalEnv = new Map(projectEnvKeys.map(key => [key, process.env[key]]));
+  for (const key of projectEnvKeys) delete process.env[key];
+
+  const env = environment();
+  const registryBefore = env.db.inspect("ram_care_security_config/managerRegistryV1");
+  const candidateBefore = env.db.inspect("ram_care_manager_candidates/candidate");
+  const markerBefore = env.db.inspect("ram_care_admin_access/manager-b");
+  const calls = [
+    [
+      handler(env, createInitializeManagerRegistryHandler),
+      { ...env.adminRequest, data: { managerUids: ["manager-a", "manager-b"] } },
+    ],
+    [
+      handler(env, createManagerCandidateHandler),
+      { ...env.adminRequest, data: { email: "candidate@example.test" } },
+    ],
+    [
+      handler(env, createGrantManagerRoleHandler),
+      { ...env.adminRequest, data: { uid: "candidate" } },
+    ],
+    [
+      handler(env, createRevokeManagerRoleHandler),
+      { ...env.adminRequest, data: { uid: "manager-b" } },
+    ],
+  ];
+
+  try {
+    for (const [call, request] of calls) {
+      await assert.rejects(call(request), error => error.code === "failed-precondition");
+    }
+  } finally {
+    for (const key of projectEnvKeys) {
+      const original = originalEnv.get(key);
+      if (original === undefined) delete process.env[key];
+      else process.env[key] = original;
+    }
+  }
+
+  assert.deepEqual(env.db.inspect("ram_care_security_config/managerRegistryV1"), registryBefore);
+  assert.deepEqual(env.db.inspect("ram_care_manager_candidates/candidate"), candidateBefore);
+  assert.deepEqual(env.db.inspect("ram_care_admin_access/manager-b"), markerBefore);
+  assert.notEqual(env.authUsers.get("candidate").customClaims.admin, true);
+  assert.equal(env.authUsers.get("manager-b").customClaims.admin, true);
+});
+
 test("manager nomination requires buyer-owned verified account and never returns setup links", async () => {
   const env = environment({ managerCandidates: {} });
   const create = handler(env, createManagerCandidateHandler);
