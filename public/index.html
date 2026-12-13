@@ -2688,6 +2688,59 @@
       });
     }
 
+    const grantManagerForm = document.getElementById("grantManagerForm");
+    if (grantManagerForm) {
+      grantManagerForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        const result = document.getElementById("grantManagerResult");
+        const submit = document.getElementById("grantManagerSubmit");
+        const uid = document.getElementById("grantManagerUid").value.trim();
+        if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin" || !activeUserUid) {
+          result.textContent = "منح صلاحية المدير متاح للمدير الموثّق فقط.";
+          result.className = "notice error";
+          return;
+        }
+        if (!navigator.onLine) {
+          result.textContent = "يلزم اتصال بالخادم. لم تتغير الصلاحيات.";
+          result.className = "notice error";
+          return;
+        }
+        if (!uid || uid.length > 128 || uid === activeUserUid || uid.includes("/")) {
+          result.textContent = "أدخلي UID صحيحًا ومختلفًا عن الحساب الحالي.";
+          result.className = "notice error";
+          return;
+        }
+        if (!window.confirm("سيُمنح هذا الحساب صلاحية مدير كاملة، بما فيها بيانات المرضى والمالية. تأكدي من ملكية الحساب وتأكيد البريد. هل تريدين المتابعة؟")) return;
+        submit.disabled = true;
+        result.textContent = "جارٍ التحقق من البريد والحساب ومنح الصلاحية...";
+        result.className = "notice";
+        try {
+          const response = await callServerGrantManagerRole({ uid });
+          if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin") {
+            result.textContent = "انتهت جلسة المدير؛ أعيدي تسجيل الدخول قبل متابعة النقل.";
+            result.className = "notice error";
+            return;
+          }
+          result.textContent = "تم منح صلاحية المدير للحساب " + response.data.uid + ". سجّلي دخولًا بهذا الحساب الجديد وتحققي من فتح لوحة المدير قبل إلغاء صلاحية الحساب القديم.";
+          result.className = "notice success";
+        } catch (error) {
+          console.error("Manager grant failed:", error);
+          const messages = {
+            "functions/permission-denied": "صلاحية المدير الحالي غير مؤكدة.",
+            "functions/not-found": "لم يتم العثور على UID لهذا الحساب.",
+            "functions/failed-precondition": "الحساب يحتاج إلى تأكيد البريد، أو لديه دور موظف/مريض، أو أنه معطّل.",
+            "functions/already-exists": "الحساب لديه صلاحية مدير بالفعل.",
+            "functions/invalid-argument": "راجعي UID المدخل.",
+            "functions/unavailable": "تعذر التحقق من الحساب؛ لم يتم تأكيد تغيير الصلاحيات."
+          };
+          result.textContent = messages[error?.code || ""] || "تعذر منح الصلاحية؛ لم يتم تأكيد أي تغيير.";
+          result.className = "notice error";
+        } finally {
+          submit.disabled = false;
+        }
+      });
+    }
+
     const runSessionDoctorReadinessAuditBtn = document.getElementById("runSessionDoctorReadinessAuditBtn");
     const sessionDoctorReadinessAuditResult = document.getElementById("sessionDoctorReadinessAuditResult");
     if (runSessionDoctorReadinessAuditBtn && sessionDoctorReadinessAuditResult) {
