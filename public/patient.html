@@ -127,6 +127,8 @@
       messagingSenderId: "1004264424521",
       appId: "1:1004264424521:web:6c959b9494283536c6b98"
     };
+    // Keep empty until a clinic-owned production Firebase project is approved.
+    const approvedFirebaseProjectId = "";
 
     const isApprovedNativeShell = typeof window.Capacitor?.isNativePlatform === "function"
       && window.Capacitor.isNativePlatform()
@@ -175,6 +177,11 @@
       document.getElementById("refreshLinkStatus").disabled = true;
     } else if (firebaseConfig.projectId === "ram-care-security-test") {
       message("إعداد هذه النسخة ما زال يشير إلى مشروع Firebase اختباري. تم إيقاف تسجيل الدخول وإنشاء الحسابات حتى يتم تحديد مشروع العيادة المعتمد.", "error");
+      document.getElementById("loginButton").disabled = true;
+      document.getElementById("registerButton").disabled = true;
+      document.getElementById("refreshLinkStatus").disabled = true;
+    } else if (!approvedFirebaseProjectId || firebaseConfig.projectId !== approvedFirebaseProjectId) {
+      message("لم يتم اعتماد مشروع Firebase المستخدم لهذه النسخة. تم إيقاف تسجيل الدخول وإنشاء الحسابات حتى يتم تحديد مشروع العيادة المعتمد ومطابقة الإعدادات.", "error");
       document.getElementById("loginButton").disabled = true;
       document.getElementById("registerButton").disabled = true;
       document.getElementById("refreshLinkStatus").disabled = true;
