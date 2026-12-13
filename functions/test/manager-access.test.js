@@ -119,6 +119,11 @@ function environment({
       if (!value) throw Object.assign(new Error("not found"), { code: "auth/user-not-found" });
       return structuredClone(value);
     },
+    async getUserByEmail(email) {
+      const value = [...authUsers.values()].find(user => user.email?.toLowerCase() === email.toLowerCase());
+      if (!value) throw Object.assign(new Error("not found"), { code: "auth/user-not-found" });
+      return structuredClone(value);
+    },
     async createUser(input) {
       if ([...authUsers.values()].some(user => user.email?.toLowerCase() === input.email.toLowerCase())) {
         throw Object.assign(new Error("exists"), { code: "auth/email-already-exists" });
@@ -159,34 +164,48 @@ function handler(env, factory) {
   return factory({ db: env.db, auth: env.auth, HttpsError: FakeHttpsError });
 }
 
-test("manager candidate creation requires a trusted active manager and returns setup links only", async () => {
-  const env = environment();
+test("manager nomination requires buyer-owned verified account and never returns setup links", async () => {
+  const env = environment({ managerCandidates: {} });
   const create = handler(env, createManagerCandidateHandler);
   await assert.rejects(
-    create({ data: { email: "new@example.test" } }),
+    create({ data: { email: "candidate@example.test" } }),
     error => error.code === "permission-denied",
   );
-  const result = await create({ ...env.adminRequest, data: { email: "  New.Manager@Example.test " } });
-  assert.equal(result.email, "new.manager@example.test");
+
+  const result = await create({ ...env.adminRequest, data: { email: "  Candidate@Example.test " } });
+  assert.equal(result.uid, "candidate");
+  assert.equal(result.email, "candidate@example.test");
   assert.equal(result.activated, false);
-  assert.match(result.emailVerificationLink, /^https:\/\/example\.test\/verify/);
-  assert.match(result.passwordResetLink, /^https:\/\/example\.test\/reset/);
-  assert.equal(env.authUsers.get(result.uid).emailVerified, false);
-  assert.equal(env.authUsers.get(result.uid).customClaims.admin, undefined);
-  assert.deepEqual(env.db.inspect("ram_care_manager_candidates/" + result.uid), {
-    email: "new.manager@example.test",
+  assert.equal(result.awaitingManagerApproval, true);
+  assert.equal("emailVerificationLink" in result, false);
+  assert.equal("passwordResetLink" in result, false);
+  assert.equal(env.authUsers.get("candidate").emailVerified, true);
+  assert.equal(env.authUsers.get("candidate").customClaims.admin, undefined);
+  assert.deepEqual(env.db.inspect("ram_care_manager_candidates/candidate"), {
+    email: "candidate@example.test",
     createdBy: "manager-a",
     status: "pending",
   });
 });
 
-test("candidate creation rolls back the new account when secure setup links cannot be generated", async () => {
-  const env = environment({ failLink: true });
+test("manager nomination refuses unknown or unverified accounts without creating credentials", async () => {
+  const env = environment({ managerCandidates: {} });
+  const create = handler(env, createManagerCandidateHandler);
   await assert.rejects(
-    handler(env, createManagerCandidateHandler)({ ...env.adminRequest, data: { email: "fresh@example.test" } }),
-    error => error.code === "internal",
+    create({ ...env.adminRequest, data: { email: "new@example.test" } }),
+    error => error.code === "failed-precondition",
   );
-  assert.equal([...env.authUsers.values()].some(user => user.email === "fresh@example.test"), false);
+  assert.equal([...env.authUsers.values()].some(user => user.email === "new@example.test"), false);
+
+  env.authUsers.set("buyer-unverified", {
+    uid: "buyer-unverified", email: "buyer@example.test", emailVerified: false,
+    disabled: false, customClaims: {},
+  });
+  await assert.rejects(
+    create({ ...env.adminRequest, data: { email: "buyer@example.test" } }),
+    error => error.code === "failed-precondition",
+  );
+  assert.equal(env.db.inspect("ram_care_manager_candidates/buyer-unverified"), undefined);
 });
 
 test("manager grant requires a different verified account without a conflicting profile", async () => {
