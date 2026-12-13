@@ -44,6 +44,32 @@ export async function listAllAuthUsers(auth) {
   return users;
 }
 
+async function assertFirestoreEmpty(db) {
+  if (typeof db.listCollections !== "function") {
+    refuse("could not verify that Firestore is empty; use a supported Admin SDK and try again.");
+  }
+  let collections;
+  try {
+    collections = await db.listCollections();
+  } catch {
+    refuse("Firestore collection inventory failed; no changes were made.");
+  }
+  if (!Array.isArray(collections)) {
+    refuse("Firestore collection inventory returned an unexpected result; no changes were made.");
+  }
+  for (const collection of collections) {
+    let snapshot;
+    try {
+      snapshot = await collection.limit(1).get();
+    } catch {
+      refuse("could not verify that every Firestore collection is empty; no changes were made.");
+    }
+    if (snapshot.size > 0 || snapshot.empty === false) {
+      refuse("Firestore already contains documents. First-owner bootstrap is for a fresh, empty clinic project only; use a new project or a separately reviewed migration.");
+    }
+  }
+}
+
 async function readPreflight({ db, auth, projectId, approvedProjectId, ownerEmail }) {
   if (projectId === TEST_ONLY_FIREBASE_PROJECT_ID) {
     refuse("the RAM CLINICS test-only Firebase project can never be used.");
@@ -104,6 +130,7 @@ async function readPreflight({ db, auth, projectId, approvedProjectId, ownerEmai
   if (candidateSnapshot.exists) {
     refuse("a manager-candidate record already exists for this UID; review it before bootstrapping.");
   }
+  await assertFirestoreEmpty(db);
 
   return { email, owner, registryRef, profileRef, markerRef, candidateRef };
 }
@@ -205,6 +232,7 @@ export async function bootstrapFirstClinicManager({
   if (!sameOwner(currentOwner, preflight.email) || currentOwner.customClaims?.admin === true) {
     refuse("the owner account changed after preflight; no manager changes were made.");
   }
+  await assertFirestoreEmpty(db);
 
   await db.runTransaction(async transaction => {
     const [registrySnapshot, profileSnapshot, markerSnapshot, candidateSnapshot] = await Promise.all([
