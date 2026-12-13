@@ -22,7 +22,7 @@ function authPage(route, { configuredProjectId = PROJECT_ID, allowlistProjectId 
     hostSetup = 'const approvedProductionHosts = new Set(["ram-clinics-ui.pages.dev"]);\nconst isApprovedNativeShell = false;';
     hostGuard = "if (!approvedProductionHosts.has(location.hostname) && !isApprovedNativeShell) {";
     testProjectGuard = 'if ((approvedProductionHosts.has(location.hostname) || isApprovedNativeShell)\n      && firebaseConfig.projectId === "ram-care-security-test") {';
-    projectGuard = "if (!approvedProductionFirebaseProjectId || firebaseConfig.projectId !== approvedProductionFirebaseProjectId) {";
+    projectGuard = 'if ((approvedProductionHosts.has(location.hostname) || isApprovedNativeShell)\\n      && (!approvedProductionFirebaseProjectId || firebaseConfig.projectId !== approvedProductionFirebaseProjectId)) {';
     initialize = "const app = initializeApp(firebaseConfig);";
   } else if (route === "/manager-signup.html") {
     body = '<form id="ownerSignupForm"></form>';
