@@ -192,7 +192,7 @@ function environment({
   const adminRequest = { auth: { uid: "manager-a", token: { admin: true } } };
   return { auth, db, docs, adminRequest, authUsers, setClaimWriteFailure(value) { failClaimWriteNow = value; } };
 }
-function handler(env, factory, options = {}) {
+function handler(env, factory, options = { projectId: "ram-care-manager-access-unit-test" }) {
   return factory({ db: env.db, auth: env.auth, HttpsError: FakeHttpsError, ...options });
 }
 
@@ -245,19 +245,19 @@ test("all manager-access mutations fail closed when the runtime Firebase project
   const markerBefore = env.db.inspect("ram_care_admin_access/manager-b");
   const calls = [
     [
-      handler(env, createInitializeManagerRegistryHandler),
+      handler(env, createInitializeManagerRegistryHandler, { projectId: "" }),
       { ...env.adminRequest, data: { managerUids: ["manager-a", "manager-b"] } },
     ],
     [
-      handler(env, createManagerCandidateHandler),
+      handler(env, createManagerCandidateHandler, { projectId: "" }),
       { ...env.adminRequest, data: { email: "candidate@example.test" } },
     ],
     [
-      handler(env, createGrantManagerRoleHandler),
+      handler(env, createGrantManagerRoleHandler, { projectId: "" }),
       { ...env.adminRequest, data: { uid: "candidate" } },
     ],
     [
-      handler(env, createRevokeManagerRoleHandler),
+      handler(env, createRevokeManagerRoleHandler, { projectId: "" }),
       { ...env.adminRequest, data: { uid: "manager-b" } },
     ],
   ];
