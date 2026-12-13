@@ -222,7 +222,7 @@
   <section id="ramLoginGate" role="dialog" aria-modal="true" aria-labelledby="ramLoginTitle">
     <div class="login-card">
       <h2 id="ramLoginTitle">تسجيل الدخول إلى RAM CLINICS</h2>
-      <p>الدخول متاح حاليًا لحساب المدير المصرّح به فقط. تفعيل حسابات الموظفين ينتظر اعتماد مراجعة الأمان وجاهزية البيانات.</p>
+      <p>تظهر لكل حساب الواجهة والصلاحيات المعتمدة له. المرضى لهم بوابة منفصلة ولا يمكنهم فتح لوحة إدارة العيادة.</p>
       <form id="ramLoginForm" autocomplete="on">
         <label for="ramLoginEmail">البريد الإلكتروني</label>
         <input id="ramLoginEmail" type="email" autocomplete="username" required />
@@ -231,6 +231,7 @@
         <button id="ramLoginSubmit" type="submit">تسجيل الدخول</button>
       </form>
       <a class="public-booking-link" href="./booking.html">أنا مريض وأريد حجز موعد بدون تسجيل دخول</a>
+      <a class="public-booking-link" href="./patient.html">أنا مريض ولدي حساب — الدخول إلى ملفي</a>
       <p id="ramLoginMessage" role="status" aria-live="polite">يلزم الاتصال بالإنترنت لأول تسجيل دخول.</p>
     </div>
   </section>
@@ -760,6 +761,26 @@
       <p class="muted">الاعتماد لا ينشر قواعد Firebase ولا يفعّل دخول الموظفين وحده؛ يجب نشر قواعد الأدوار المعتمدة بشكل منفصل.</p>
       <div id="staffReadinessAuditResult" class="notice" role="status" aria-live="polite" style="display:none; white-space:pre-line; margin-top:12px;"></div>
     </section>
+    <section class="panel" id="patientAccountLinkPanel" style="margin-top:16px; display:none;">
+      <h3>ربط حساب المريض بملفه</h3>
+      <p class="muted">يُنشئ المريض حسابه من بوابة المريض ويؤكد بريده الإلكتروني أولًا. اختاري ملفه من القائمة وأدخلي البريد الذي أكده؛ لن يتم الربط إلا من حساب المدير الموثّق.</p>
+      <form id="patientAccountLinkForm">
+        <div class="form-grid">
+          <div class="field">
+            <label for="patientPortalPatientId">ملف المريض</label>
+            <select id="patientPortalPatientId" required>
+              <option value="">حمّلي ملفات المرضى أولًا</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="patientPortalEmail">البريد الإلكتروني المؤكَّد</label>
+            <input id="patientPortalEmail" type="email" maxlength="254" autocomplete="off" required placeholder="patient@example.com" />
+          </div>
+        </div>
+        <button type="submit" id="patientAccountLinkSubmit">ربط الحساب بالملف المحدد</button>
+      </form>
+      <div id="patientAccountLinkResult" class="notice" role="status" aria-live="polite" style="margin-top:12px;"></div>
+    </section>
   </div>
 
   <script>
@@ -951,6 +972,7 @@
     const db = getFirestore(app);
     const functions = getFunctions(app);
     const callServerReadinessAudit = httpsCallable(functions, "auditAndApproveStaffReadiness");
+    const callServerPatientAccountLink = httpsCallable(functions, "linkPatientAccountToRecord");
     const auth = getAuth(app);
     const LEGACY_CACHE_ADMIN_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1"; // Legacy cache migration only; this value does not grant admin access.
 
@@ -1463,6 +1485,8 @@
       if (paymentPanel) paymentPanel.style.display = isAdmin && isAdminAuthenticated ? "block" : "none";
       const staffDataAuditPanel = document.getElementById("staffDataAuditPanel");
       if (staffDataAuditPanel) staffDataAuditPanel.style.display = isAdmin && isAdminAuthenticated ? "block" : "none";
+      const patientAccountLinkPanel = document.getElementById("patientAccountLinkPanel");
+      if (patientAccountLinkPanel) patientAccountLinkPanel.style.display = isAdmin && isAdminAuthenticated ? "block" : "none";
       document.getElementById("sessionFormPanel").style.display = isAdmin ? "block" : "none";
       document.getElementById("subFormPanel").style.display = isAdmin ? "block" : "none";
       document.getElementById("invFormPanel").style.display = isAdmin ? "block" : "none";
@@ -2136,6 +2160,59 @@
       return `https://wa.me/${intl}?text=${encodeURIComponent(msg)}`;
     }
 
+    const patientAccountLinkForm = document.getElementById("patientAccountLinkForm");
+    if (patientAccountLinkForm) {
+      patientAccountLinkForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        const result = document.getElementById("patientAccountLinkResult");
+        const submit = document.getElementById("patientAccountLinkSubmit");
+        const email = document.getElementById("patientPortalEmail").value.trim();
+        const patientId = document.getElementById("patientPortalPatientId").value;
+        if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin" || !activeUserUid) {
+          result.textContent = "ربط الحسابات متاح للمدير الموثق فقط.";
+          return;
+        }
+        if (!navigator.onLine) {
+          result.textContent = "يحتاج ربط الحساب اتصالًا بالخادم. لم يتم تغيير أي صلاحية.";
+          return;
+        }
+        if (!patientId || !state.patients.some(patient => patient.id === patientId)) {
+          result.textContent = "اختاري ملف مريض موجودًا من القائمة.";
+          return;
+        }
+        if (!window.confirm("هل تأكدتِ أن البريد الإلكتروني تابع للمريض المحدد، وأنه أكد بريده؟ سيُمنح الحساب وصولًا إلى هذا الملف وحده.")) return;
+
+        submit.disabled = true;
+        result.textContent = "جارٍ التحقق من البريد والملف...";
+        try {
+          const response = await callServerPatientAccountLink({ email, patientId });
+          if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin") {
+            result.textContent = "انتهت جلسة المدير. أعيدي تسجيل الدخول قبل متابعة ربط الحسابات.";
+            return;
+          }
+          result.textContent = response.data?.alreadyLinked
+            ? "الحساب مربوط بالفعل بهذا الملف، ولم تتغير الصلاحيات."
+            : "تم ربط الحساب الموثق بالملف المحدد. يستطيع المريض تسجيل الدخول من بوابة المريض.";
+          result.className = "notice success";
+        } catch (error) {
+          console.error("Patient portal linking failed:", error);
+          const code = error?.code || "unknown";
+          const messages = {
+            "functions/permission-denied": "العملية متاحة للمدير الموثق فقط.",
+            "functions/not-found": "لا يوجد حساب بهذا البريد أو لا يوجد ملف مريض صالح.",
+            "functions/failed-precondition": "لم يتم الربط: تأكدي من تأكيد البريد وأن الحساب غير معطل وغير مربوط بملف آخر.",
+            "functions/already-exists": "هذا الحساب مرتبط بدور موظف أو بملف مريض آخر؛ لم تتغير صلاحياته.",
+            "functions/invalid-argument": "راجعي البريد الإلكتروني واختيار ملف المريض.",
+            "functions/unavailable": "تعذر التحقق من الحساب أو الملف الآن. لم يتم تأكيد الربط."
+          };
+          result.textContent = messages[code] || "تعذر ربط الحساب. لم يتم تأكيد أي تغيير؛ راجعي الاتصال أو سجل الدالة.";
+          result.className = "notice error";
+        } finally {
+          submit.disabled = false;
+        }
+      });
+    }
+
     // ========== 1. إدارة المرضى والكشوفات ==========
     const patientForm = document.getElementById("patientForm");
     patientForm.addEventListener("submit", async e => {
@@ -2417,7 +2494,20 @@
 
     document.getElementById("patSearch").addEventListener("input", renderPatients);
 
+    function refreshPatientPortalLinkOptions() {
+      const select = document.getElementById("patientPortalPatientId");
+      if (!select) return;
+      const previous = select.value;
+      const patientRecords = Array.isArray(state.patients) ? state.patients : [];
+      select.innerHTML = '<option value="">اختاري ملف المريض</option>' + patientRecords
+        .filter(patient => patient && typeof patient.id === "string" && patient.id)
+        .map(patient => '<option value="' + esc(patient.id) + '">' + esc(patient.name || "بدون اسم")
+          + ' — ' + esc(patient.phone || "بدون هاتف") + '</option>').join("");
+      if (patientRecords.some(patient => patient && patient.id === previous)) select.value = previous;
+    }
+
     function renderPatients() {
+      refreshPatientPortalLinkOptions();
       const term = (document.getElementById("patSearch").value || "").trim().toLowerCase();
       const list = state.patients.filter(p =>
         !term ||
