@@ -7,6 +7,7 @@ import { createReadinessHandler } from "./readiness-handler.js";
 import { createPublicBookingHandler } from "./public-booking.js";
 import { createPatientPortalLinkHandler } from "./patient-portal-handler.js";
 import { createStaffAccountLinkHandler } from "./staff-portal-handler.js";
+import { createPatientBookingsHandler } from "./patient-bookings-handler.js";
 
 initializeApp();
 const db = getFirestore();
@@ -34,4 +35,10 @@ export const linkPatientAccountToRecord = onCall(
 // Staff roles are assigned only by the trusted administrator to verified existing accounts.
 export const linkStaffAccountToRole = onCall(
   createStaffAccountLinkHandler({ db, auth: getAuth(), HttpsError })
+);
+
+// Returns only safe scheduling fields for the currently linked, verified patient.
+export const listMyPatientBookings = onCall(
+  { region: "us-central1", maxInstances: 5 },
+  createPatientBookingsHandler({ db, HttpsError })
 );
