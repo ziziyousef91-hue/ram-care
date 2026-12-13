@@ -981,7 +981,7 @@
     import { encryptBackup, decryptBackup, isEncryptedBackup } from "./backup-crypto.js";
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import {
-      getFirestore, collection, doc, getDoc, getDocFromServer, getDocsFromServer, setDoc, deleteDoc, onSnapshot, writeBatch, waitForPendingWrites, query, where
+      getFirestore, collection, doc, getDoc, getDocFromServer, getDocsFromServer, setDoc, deleteDoc, onSnapshot, writeBatch, waitForPendingWrites
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
     import {
       getAuth, getIdTokenResult, onAuthStateChanged, signInWithEmailAndPassword, signOut,
@@ -1024,6 +1024,8 @@
     const callServerPatientAccountLink = httpsCallable(functions, "linkPatientAccountToRecord");
     const callServerStaffAccountLink = httpsCallable(functions, "linkStaffAccountToRole");
     const callServerSessionReadinessAudit = httpsCallable(functions, "auditAndApproveSessionDoctors");
+    const callServerListMyAssignedSessions = httpsCallable(functions, "listMyAssignedSessions");
+    const callServerUpdateMyAssignedSessionStatus = httpsCallable(functions, "updateMyAssignedSessionStatus");
     const auth = getAuth(app);
     const LEGACY_CACHE_ADMIN_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1"; // Legacy cache migration only; this value does not grant admin access.
 
@@ -1382,7 +1384,7 @@
           || (type === "bookings" && (op === "upsert" || op === "delete"));
       }
       if (role === "doctor") return (type === "medical" || type === "treatment") && op === "upsert";
-      if (role === "session_doctor") return type === "sessions" && op === "upsert";
+      if (role === "session_doctor") return false;
       return false;
     }
 
@@ -1988,6 +1990,46 @@
       renderAll();
     }
 
+    function isSafeAssignedSessionProjection(session) {
+      if (!session || typeof session !== "object" || Array.isArray(session)) return false;
+      const keys = Object.keys(session).sort().join(",");
+      return keys === "date,id,patientName,status,type"
+        && typeof session.id === "string" && session.id.length > 0
+        && typeof session.patientName === "string"
+        && typeof session.type === "string"
+        && typeof session.date === "string"
+        && ["تمت", "لم تتم بعد"].includes(session.status);
+    }
+
+    async function loadAssignedSessionsForDoctor(uid, generation) {
+      if (!navigator.onLine) {
+        state.sessions = [];
+        renderAll();
+        setStatus("عرض جلسات دكتور الجلسات يحتاج اتصالًا للتحقق من الصلاحيات؛ لم يتم عرض بيانات الكاش.");
+        return;
+      }
+      try {
+        const response = await callServerListMyAssignedSessions({});
+        if (generation !== authStateGeneration || !auth.currentUser
+          || auth.currentUser.uid !== uid || activeUserUid !== uid
+          || currentRole !== "session_doctor" || isAdminAuthenticated) return;
+        const sessions = response?.data?.sessions;
+        if (!Array.isArray(sessions) || !sessions.every(isSafeAssignedSessionProjection)) {
+          throw new Error("The server returned an invalid assigned-session projection.");
+        }
+        state.sessions = sessions;
+        storeUserCacheArray("sessions", sessions);
+        renderAll();
+        setStatus("تم تحميل " + sessions.length + " جلسة مسندة إلى حسابك فقط.");
+      } catch (error) {
+        console.error("Safe assigned-session load failed:", error);
+        state.sessions = [];
+        storeUserCacheArray("sessions", []);
+        renderAll();
+        setStatus("تعذر التحقق من الجلسات المسندة؛ لم يتم عرض بيانات مالية أو بيانات من الكاش.");
+      }
+    }
+
     function startFirestoreListeners() {
       if (listenersStarted || !isUserAuthenticated || !activeUserUid) return;
       listenersStarted = true;
@@ -2034,41 +2076,10 @@
       }
 
       if (roleAtStart === "session_doctor") {
-        // Query by the authenticated UID so Firestore rules can prove every returned record is assigned to this doctor.
-        const assignedSessions = query(cols.sessions, where("doctorUid", "==", uidAtStart));
-        const unsub = onSnapshot(assignedSessions, { includeMetadataChanges: true }, snap => {
-          if (!isUserAuthenticated || isAdminAuthenticated || activeUserUid !== uidAtStart || currentRole !== roleAtStart) return;
-          const cloudById = new Map(snap.docs
-            .map(d => ({ ...d.data(), id: d.id }))
-            .filter(session => session.doctorUid === uidAtStart)
-            .map(session => [session.id, session]));
-          if (snap.metadata.fromCache) {
-            for (const local of state.sessions || []) {
-              if (local && local.doctorUid === uidAtStart && !cloudById.has(local.id)) cloudById.set(local.id, local);
-            }
-          }
-          for (const op of pendingFor("sessions")) {
-            if (!roleAllowsQueueOperation(roleAtStart, op.op, op.type) || op.op !== "upsert"
-              || !op.item || op.item.doctorUid !== uidAtStart
-              || !["تمت", "لم تتم بعد"].includes(op.item.status)) {
-              queueRestoreBlocked = true;
-              setStatus("توقفت مزامنة الجلسات: توجد عملية أوفلاين خارج صلاحيات دكتور الجلسات.");
-              return;
-            }
-            cloudById.set(op.id, op.item);
-          }
-          state.sessions = Array.from(cloudById.values()).sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
-          storeUserCacheArray("sessions", state.sessions);
-          renderAll();
-          setStatus(snap.metadata.fromCache
-            ? "جلسات محفوظة محليًا — جاري التحقق من جلسات حسابك"
-            : "تم تحميل الجلسات المسندة إلى حسابك فقط");
-          if (!snap.metadata.fromCache) void flushPendingOperations();
-        }, error => {
-          console.error("Assigned session listener failed:", error);
-          setStatus(errorMessage(error) + " — تعذر تحميل الجلسات المسندة إلى حسابك.");
-        });
-        firestoreUnsubscribers.push(unsub);
+        // The raw session collection contains prices and staff compensation. Never read it from the client.
+        state.sessions = [];
+        renderAll();
+        void loadAssignedSessionsForDoctor(uidAtStart, authStateGeneration);
         return;
       }
 
@@ -3060,9 +3071,42 @@
 
       container.querySelectorAll("[data-toggle-ses]").forEach(btn => {
         btn.onclick = async () => {
-          const s = state.sessions.find(x => x.id === btn.dataset.toggleSes);
-          if (!s) return;
-          const updated = { ...s, status: s.status === "تمت" ? "لم تتم بعد" : "تمت", updatedAt: new Date().toISOString() };
+          const session = state.sessions.find(item => item.id === btn.dataset.toggleSes);
+          if (!session) return;
+          const nextStatus = session.status === "تمت" ? "لم تتم بعد" : "تمت";
+
+          if (currentRole === "session_doctor") {
+            if (!isUserAuthenticated || isAdminAuthenticated || !activeUserUid || !navigator.onLine) {
+              setStatus("تحديث حالة الجلسة يحتاج اتصالًا آمنًا بالخادم.");
+              return;
+            }
+            btn.disabled = true;
+            try {
+              const response = await callServerUpdateMyAssignedSessionStatus({
+                sessionId: session.id,
+                status: nextStatus,
+              });
+              const updated = response?.data?.session;
+              if (!isSafeAssignedSessionProjection(updated) || updated.id !== session.id
+                || !auth.currentUser || auth.currentUser.uid !== activeUserUid
+                || currentRole !== "session_doctor") {
+                throw new Error("The server returned an invalid session update response.");
+              }
+              state.sessions = upsertById(state.sessions, updated);
+              storeUserCacheArray("sessions", state.sessions);
+              renderAll();
+              setStatus("تم تحديث حالة الجلسة فقط.");
+            } catch (error) {
+              console.error("Session status update failed:", error);
+              setStatus("تعذر تحديث حالة الجلسة؛ لم يتم تغيير السعر أو أي بيانات أخرى.");
+              if (activeUserUid) void loadAssignedSessionsForDoctor(activeUserUid, authStateGeneration);
+            } finally {
+              btn.disabled = false;
+            }
+            return;
+          }
+
+          const updated = { ...session, status: nextStatus, updatedAt: new Date().toISOString() };
           await saveRecord("sessions", updated);
         };
       });
