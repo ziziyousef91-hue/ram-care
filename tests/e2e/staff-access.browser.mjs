@@ -261,6 +261,9 @@ async function run() {
     const internEmail = "intern-journey@example.test";
     const internPassword = "E2e-Intern-Password-123!";
     const internUid = await createAuthUser(internEmail, internPassword);
+    const sessionDoctorEmail = "session-doctor-journey@example.test";
+    const sessionDoctorPassword = "E2e-Session-Doctor-Password-123!";
+    const sessionDoctorUid = await createAuthUser(sessionDoctorEmail, sessionDoctorPassword);
     const backupAdminEmail = "backup-import-admin@example.test";
     const backupAdminPassword = "E2e-Import-Admin-Password-123!";
     const backupAdminUid = await createAuthUser(backupAdminEmail, backupAdminPassword);
@@ -285,6 +288,7 @@ async function run() {
       await setDoc(doc(firestore, "ram_care_users", doctorUid), { role: "doctor", active: true });
       await setDoc(doc(firestore, "ram_care_users", nursingUid), { role: "nursing", active: true });
       await setDoc(doc(firestore, "ram_care_users", internUid), { role: "intern", active: true });
+      await setDoc(doc(firestore, "ram_care_users", sessionDoctorUid), { role: "session_doctor", active: true });
       await setDoc(doc(firestore, "ram_care_patient_contacts", PATIENT_ID), {
         name: "E2E Reception Patient",
         phone: "01000000000",
@@ -595,6 +599,7 @@ async function run() {
     await adminPage.locator("#sesType").fill("E2E Synthetic Session");
     await adminPage.locator("#sesPrice").fill("250");
     await adminPage.locator("#sesDoctor").fill("E2E Test Doctor");
+    await adminPage.locator("#sesDoctorUid").fill(sessionDoctorUid);
     await adminPage.locator("#sesDocPercent").fill("40");
     await adminPage.locator("#sesDate").fill("2099-03-01");
     await adminPage.locator("#sesStatus").selectOption({ label: "لم تتم بعد" });
