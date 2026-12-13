@@ -14,6 +14,7 @@ import {
 const ADMIN_UID = "admin-test-uid";
 const OTHER_UID = "other-test-uid";
 const TIME = "2026-12-08T00:00:00.000Z";
+const SESSION_DOCTOR_UID = "session-doctor-test-uid";
 
 function patientRecord(id, overrides = {}) {
   return {
@@ -34,7 +35,7 @@ function bookingRecord(id, overrides = {}) {
 function sessionRecord(id, overrides = {}) {
   return {
     id, patientName: "Synthetic Patient", type: "PT", price: 100, doctor: "Dr Test",
-    docPercent: 50, docShare: 50, date: "2026-12-09", status: "لم تتم بعد",
+    doctorUid: SESSION_DOCTOR_UID, docPercent: 50, docShare: 50, date: "2026-12-09", status: "لم تتم بعد",
     updatedAt: TIME, ...overrides,
   };
 }
@@ -150,7 +151,7 @@ test("all current application record shapes pass their matching payload schema",
     ["bookings", "b-1", { id: "b-1", name: "Patient", phone: "01000000000", branch: "Main",
       visitType: "exam", date: "2026-12-09", time: "10:00", status: "مؤكد", arrived: false, updatedAt: TIME }],
     ["sessions", "s-1", { id: "s-1", patientName: "Patient", type: "PT", price: 100, doctor: "Dr",
-      docPercent: 50, docShare: 50, date: "2026-12-09", status: "لم تتم بعد", updatedAt: TIME }],
+      doctorUid: SESSION_DOCTOR_UID, docPercent: 50, docShare: 50, date: "2026-12-09", status: "لم تتم بعد", updatedAt: TIME }],
     ["subs", "sub-1", { id: "sub-1", patientName: "Patient", type: "PT", count: 2, total: 200,
       paid: 100, remaining: 100, staff: "Staff", staffPercent: 50, staffShare: 100,
       slots: [{ index: 1, done: false, date: "" }, { index: 2, done: true, date: "2026-12-09" }],
