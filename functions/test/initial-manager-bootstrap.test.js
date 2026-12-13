@@ -16,6 +16,7 @@ function fixture({
   addLegacyAdminOnClaimFailure = false,
   mutateClaimThenFail = false,
   mutateRegistryAfterClaim = false,
+  disableDocumentEnumeration = false,
 } = {}) {
   const authUsers = new Map((users || [{
     uid: "clinic-owner-uid",
@@ -75,17 +76,26 @@ function fixture({
     doc: ref,
     async listCollections() {
       const collectionIds = [...new Set([...documents.keys()].map(path => path.split("/")[0]))];
-      return collectionIds.map(id => ({
-        id,
-        limit() {
-          return {
-            async get() {
-              const hasDocuments = [...documents.keys()].some(path => path.startsWith(id + "/"));
-              return { empty: !hasDocuments, size: hasDocuments ? 1 : 0 };
-            },
+      return collectionIds.map(id => {
+        const collection = { id };
+        if (!disableDocumentEnumeration) {
+          collection.listDocuments = async () => {
+            // Firestore can return a missing document reference when that parent
+            // has a nested subcollection. Model that behavior for the empty-project
+            // preflight regression test.
+            const prefix = id + "/";
+            const childIds = new Set();
+            for (const path of documents.keys()) {
+              if (!path.startsWith(prefix)) continue;
+              const remainder = path.slice(prefix.length);
+              const childId = remainder.split("/")[0];
+              if (childId) childIds.add(childId);
+            }
+            return [...childIds].map(childId => ({ id: childId, path: prefix + childId }));
           };
-        },
-      }));
+        }
+        return collection;
+      });
     },
     async runTransaction(callback) {
       const writes = [];
@@ -262,6 +272,34 @@ test("refuses first-owner bootstrap when any Firestore collection already contai
   );
   assert.equal(env.authUsers.get("clinic-owner-uid").customClaims.admin, undefined);
   assert.equal(env.documents.has("ram_care_admin_access/clinic-owner-uid"), false);
+});
+
+
+test("refuses nested Firestore data under a missing parent document", async () => {
+  const env = fixture({
+    docs: {
+      "ram_care_nested_archive/missing-parent/records/record-1": { payload: "orphaned subcollection" },
+    },
+  });
+  await assert.rejects(
+    bootstrapFirstClinicManager(args(env)),
+    /documents or nested subcollections/,
+  );
+  assert.equal(env.authUsers.get("clinic-owner-uid").customClaims.admin, undefined);
+  assert.equal(env.documents.has("ram_care_security_config/managerRegistryV1"), false);
+});
+
+test("fails closed when Firestore document references cannot be enumerated", async () => {
+  const env = fixture({
+    docs: { "ram_care_archive/missing-parent/records/record-1": { payload: true } },
+    disableDocumentEnumeration: true,
+  });
+  await assert.rejects(
+    bootstrapFirstClinicManager(args(env)),
+    /could not enumerate document references/,
+  );
+  assert.equal(env.authUsers.get("clinic-owner-uid").customClaims.admin, undefined);
+  assert.equal(env.documents.has("ram_care_security_config/managerRegistryV1"), false);
 });
 
 test("uncertain claim write with changed owner verification keeps a closed registry instead of deleting it", async () => {
