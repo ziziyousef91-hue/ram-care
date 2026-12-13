@@ -208,6 +208,8 @@
     #ramLoginGate label { display:block; margin: 14px 0 6px; }
     #ramLoginGate input { width:100%; box-sizing:border-box; padding:12px; border-radius:10px; border:1px solid #697386; background:var(--input-bg, #11151d); color:inherit; font:inherit; }
     #ramLoginGate button { width:100%; margin-top:16px; padding:12px; border-radius:10px; font:inherit; cursor:pointer; }
+    #ramLoginGate .public-booking-link { display:block; width:100%; margin-top:12px; padding:11px 12px; border:1px solid var(--primary); border-radius:10px; text-align:center; color:#5eead4; text-decoration:none; font-weight:700; }
+    #ramLoginGate .public-booking-link:focus-visible { outline:2px solid #5eead4; outline-offset:3px; }
     #ramLoginMessage { margin-top:12px; line-height:1.6; overflow-wrap:anywhere; }
     #roleSelect { display:none !important; }
     #ramLogoutBtn[hidden] { display:none !important; }
@@ -227,6 +229,7 @@
         <input id="ramLoginPassword" type="password" autocomplete="current-password" required />
         <button id="ramLoginSubmit" type="submit">تسجيل الدخول</button>
       </form>
+      <a class="public-booking-link" href="./booking.html">أنا مريض وأريد حجز موعد بدون تسجيل دخول</a>
       <p id="ramLoginMessage" role="status" aria-live="polite">يلزم الاتصال بالإنترنت لأول تسجيل دخول.</p>
     </div>
   </section>
