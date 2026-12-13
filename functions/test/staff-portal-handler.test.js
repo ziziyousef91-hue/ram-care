@@ -10,6 +10,7 @@ function fakeEnvironment({
   users = [{ uid: "verified-staff-uid", email: "staff@example.com", emailVerified: true }],
   profiles = {},
   sessionReadiness = null,
+  adminMarker = null,
   failProfileWrite = false,
 } = {}) {
   const documents = new Map(Object.entries(profiles).map(([uid, profile]) => [
@@ -17,6 +18,9 @@ function fakeEnvironment({
   ]));
   if (sessionReadiness !== null) {
     documents.set("ram_care_security_config/sessionDoctorAccessV1", structuredClone(sessionReadiness));
+  }
+  if (adminMarker !== null) {
+    documents.set("ram_care_admin_access/synthetic-admin", structuredClone(adminMarker));
   }
   const db = {
     doc(path) {
@@ -33,6 +37,14 @@ function fakeEnvironment({
     },
   };
   const auth = {
+    async getUser(uid) {
+      if (uid === "synthetic-admin") {
+        return { uid, email: "admin@example.com", emailVerified: true, disabled: false, customClaims: { admin: true } };
+      }
+      const found = users.find(entry => entry.uid === uid);
+      if (!found) throw Object.assign(new Error("user not found"), { code: "auth/user-not-found" });
+      return structuredClone(found);
+    },
     async getUserByEmail(email) {
       const user = users.find(entry => entry.email.toLowerCase() === email.toLowerCase());
       if (!user) {
@@ -56,6 +68,12 @@ test("requires the trusted admin claim", async () => {
   const env = fakeEnvironment();
   await assert.rejects(handler(env)({ data: INPUT.data }), error => error.code === "permission-denied");
   await assert.rejects(handler(env)({ auth: { uid: "staff", token: { admin: false } }, ...INPUT }), error => error.code === "permission-denied");
+  assert.equal(env.documents.has("ram_care_users/verified-staff-uid"), false);
+});
+
+test("a revoked manager marker blocks staff role assignment with a stale token", async () => {
+  const env = fakeEnvironment({ adminMarker: { active: false } });
+  await assert.rejects(handler(env)({ ...ADMIN, ...INPUT }), error => error.code === "permission-denied");
   assert.equal(env.documents.has("ram_care_users/verified-staff-uid"), false);
 });
 
