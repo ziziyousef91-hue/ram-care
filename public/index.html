@@ -2627,6 +2627,67 @@
     });
 
 
+    const managerCandidateForm = document.getElementById("managerCandidateForm");
+    if (managerCandidateForm) {
+      managerCandidateForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        const result = document.getElementById("managerCandidateResult");
+        const submit = document.getElementById("managerCandidateSubmit");
+        const email = document.getElementById("managerCandidateEmail").value.trim();
+        const links = document.getElementById("managerCandidateLinks");
+        if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin" || !activeUserUid) {
+          result.textContent = "إنشاء حساب مدير جديد متاح للمدير الحالي الموثّق فقط.";
+          result.className = "notice error";
+          return;
+        }
+        if (!navigator.onLine) {
+          result.textContent = "يلزم اتصال بالخادم. لم يتم إنشاء أي حساب.";
+          result.className = "notice error";
+          return;
+        }
+        if (!email || email.length > 254 || !email.includes("@")) {
+          result.textContent = "أدخلي بريدًا صحيحًا مملوكًا للعيادة.";
+          result.className = "notice error";
+          return;
+        }
+        if (!window.confirm("سيتم إنشاء حساب مدير غير مفعّل لهذا البريد. لن تتغير صلاحيات المدير الحالي. هل تريدين المتابعة؟")) return;
+        submit.disabled = true;
+        result.textContent = "جارٍ إنشاء حساب المدير غير المفعّل...";
+        result.className = "notice";
+        if (links) links.style.display = "none";
+        try {
+          const response = await callServerCreateManagerCandidate({ email });
+          const data = response?.data;
+          if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin"
+            || !data || typeof data.uid !== "string"
+            || typeof data.emailVerificationLink !== "string"
+            || typeof data.passwordResetLink !== "string") {
+            throw new Error("Invalid manager candidate response.");
+          }
+          result.textContent = "تم إنشاء الحساب كمرشح فقط. لم تُمنح صلاحية المدير بعد، ولم يتغير حسابك الحالي.";
+          result.className = "notice success";
+          document.getElementById("managerCandidateUid").textContent = data.uid;
+          document.getElementById("grantManagerUid").value = data.uid;
+          document.getElementById("managerVerifyLink").href = data.emailVerificationLink;
+          document.getElementById("managerPasswordLink").href = data.passwordResetLink;
+          if (links) links.style.display = "block";
+        } catch (error) {
+          console.error("Manager candidate creation failed:", error);
+          const messages = {
+            "functions/permission-denied": "صلاحية المدير الحالي غير مؤكدة أو تم إلغاؤها.",
+            "functions/already-exists": "هذا البريد لديه حساب بالفعل. لا ننشئ حسابًا مكررًا؛ تحققي من هويته.",
+            "functions/invalid-argument": "راجعي البريد المدخل.",
+            "functions/unavailable": "تعذر التحقق من صلاحيات المدير أو إتمام إنشاء الحساب.",
+            "functions/internal": "تعذر إتمام إنشاء الحساب وروابط الإعداد؛ راجعي سجل الدالة."
+          };
+          result.textContent = messages[error?.code || ""] || "لم يتم تأكيد إنشاء الحساب. راجعي الاتصال وسجل الدالة.";
+          result.className = "notice error";
+        } finally {
+          submit.disabled = false;
+        }
+      });
+    }
+
     const runSessionDoctorReadinessAuditBtn = document.getElementById("runSessionDoctorReadinessAuditBtn");
     const sessionDoctorReadinessAuditResult = document.getElementById("sessionDoctorReadinessAuditResult");
     if (runSessionDoctorReadinessAuditBtn && sessionDoctorReadinessAuditResult) {
