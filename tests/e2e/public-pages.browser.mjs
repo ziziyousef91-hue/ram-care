@@ -96,6 +96,11 @@ async function run() {
     await ownerSignupPage.goto("http://127.0.0.1:" + address.port + "/manager-signup.html", { waitUntil: "domcontentloaded" });
     assert.match(await ownerSignupPage.title(), /RAM CLINICS/,
       "owner signup should have its own RAM CLINICS title");
+    await ownerSignupPage.waitForFunction(
+      () => document.querySelector("#ownerSignupNotice")?.textContent?.includes("نسخة معاينة غير متصلة بنظام الحسابات"),
+      undefined,
+      { timeout: 15000 }
+    );
     assert.equal(await ownerSignupPage.locator("#ownerSignupSubmit").isDisabled(), true,
       "unapproved preview hosts must not create manager accounts");
     assert.match(await ownerSignupPage.locator("#ownerSignupNotice").innerText(),
