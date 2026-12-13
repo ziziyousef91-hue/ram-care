@@ -148,7 +148,6 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/ram_care_users/$(data.doctorUid)).data.role == "session_doctor"
         && data.docPercent is number && data.docPercent >= 0 && data.docPercent <= 100
         && data.docShare is number && data.docShare >= 0 && data.docShare <= 100000000
-        && data.docShare == (data.price * data.docPercent / 100).round()
         && data.date is string && data.date.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
         && data.status in ["لم تتم بعد", "تمت"]
         && (data.updatedAt is timestamp
