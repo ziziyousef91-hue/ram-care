@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0d9488">
+  <title>RAM CLINICS | بوابة المريض</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <style>
+    :root{color-scheme:dark;--bg:#0f172a;--panel:#1e293b;--panel2:#0b1324;--text:#f8fafc;--muted:#b6c4d7;--line:#334155;--accent:#0d9488;--bad:#fecaca;--good:#a7f3d0}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;line-height:1.7}
+    main{max-width:900px;margin:0 auto;padding:20px 14px 50px}.brand{padding:18px;border:1px solid var(--line);border-radius:18px;background:var(--panel);margin-bottom:16px}
+    h1{font-size:1.35rem;color:#5eead4;margin:0 0 4px}h2{font-size:1.08rem;margin:0 0 12px;color:#5eead4}p{margin:8px 0}.muted{color:var(--muted);font-size:.92rem}
+    .card{padding:18px;border:1px solid var(--line);border-radius:16px;background:var(--panel);margin:12px 0}
+    label{display:block;font-size:.9rem;margin:12px 0 5px;color:var(--muted)}input,select,textarea{width:100%;font:inherit;color:var(--text);background:var(--panel2);border:1px solid #475569;border-radius:10px;padding:11px}
+    button,.linkbtn{display:inline-flex;align-items:center;justify-content:center;padding:10px 14px;border:0;border-radius:10px;background:var(--accent);color:white;font:inherit;font-weight:700;text-decoration:none;cursor:pointer;margin:8px 0 0}
+    button.secondary,.linkbtn.secondary{background:var(--panel2);border:1px solid #475569}button.danger{background:#991b1b}button:disabled{opacity:.55;cursor:not-allowed}
+    .actions{display:flex;flex-wrap:wrap;gap:8px}.notice{padding:12px;border:1px solid #475569;border-radius:12px;margin-top:12px;overflow-wrap:anywhere}.notice.success{color:var(--good)}.notice.error{color:var(--bad)}
+    [hidden]{display:none!important}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.item{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--panel2);min-width:0}.item .key{color:var(--muted);font-size:.82rem}.item .val{white-space:pre-wrap;overflow-wrap:anywhere}.bar{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+    .pill{font-size:.8rem;border:1px solid var(--line);border-radius:99px;padding:3px 9px;color:var(--muted)}footer{text-align:center;color:var(--muted);font-size:.82rem;margin-top:24px}
+  </style>
+</head>
+<body>
+<main>
+  <header class="brand">
+    <h1>RAM CLINICS</h1>
+    <p>بوابة المريض — ملفك الطبي المرتبط بحسابك فقط</p>
+    <p class="muted">لن يظهر ملف طبي بمجرد كتابة بريدك الإلكتروني. يربط فريق العيادة الحساب بملف المريض بعد التحقق.</p>
+  </header>
+
+  <section id="loginPanel" class="card">
+    <h2>دخول المريض</h2>
+    <p class="muted">استخدمي بريدك الإلكتروني وكلمة مرورك. لإنشاء حساب جديد، يجب تأكيد البريد أولًا.</p>
+    <form id="loginForm">
+      <label for="email">البريد الإلكتروني</label>
+      <input id="email" type="email" autocomplete="email" required maxlength="254">
+      <label for="password">كلمة المرور</label>
+      <input id="password" type="password" autocomplete="current-password" minlength="8" required>
+      <div class="actions">
+        <button id="loginButton" type="submit">تسجيل الدخول</button>
+        <button id="signupButton" type="button" class="secondary">إنشاء حساب جديد</button>
+      </div>
+    </form>
+    <div id="loginStatus" class="notice" role="status" aria-live="polite">سجّلي الدخول أو أنشئي حسابًا جديدًا.</div>
+    <p><a class="linkbtn secondary" href="./index.html">العودة لواجهة العيادة</a></p>
+  </section>
+
+  <section id="verifyPanel" class="card" hidden>
+    <h2>تأكيد البريد الإلكتروني</h2>
+    <p>أرسلنا رسالة تأكيد إلى <strong id="verifyEmail"></strong>. افتحي الرسالة واضغطي رابط التأكيد، ثم ارجعي إلى هنا.</p>
+    <div class="actions">
+      <button id="resendVerification" type="button" class="secondary">إعادة إرسال رسالة التأكيد</button>
+      <button id="confirmVerified" type="button">أكدت البريد — متابعة</button>
+      <button id="verificationSignOut" type="button" class="secondary">تسجيل الخروج</button>
+    </div>
+    <div id="verifyStatus" class="notice" role="status" aria-live="polite"></div>
+  </section>
+
+  <section id="pendingPanel" class="card" hidden>
+    <h2>الحساب بانتظار ربطه بملف المريض</h2>
+    <p>تم التحقق من بريدك. يحتاج الاستقبال أو المدير إلى ربط هذا الحساب بملفك الصحيح قبل إظهار البيانات الطبية.</p>
+    <p class="muted">لن نربط الحساب تلقائيًا بالاسم أو رقم الهاتف، حتى لا يظهر ملف شخص آخر بالخطأ.</p>
+    <div class="actions">
+      <button id="pendingRefresh" type="button">التحقق من حالة الحساب</button>
+      <button id="pendingSignOut" type="button" class="secondary">تسجيل الخروج</button>
+    </div>
+    <div id="pendingStatus" class="notice" role="status" aria-live="polite"></div>
+  </section>
+
+  <section id="staffAccountPanel" class="card" hidden>
+    <h2>هذا حساب فريق العيادة</h2>
+    <p>هذا البريد مربوط بصلاحية موظف أو مدير، وليس بحساب مريض. افتحي بوابة الفريق للمتابعة.</p>
+    <div class="actions"><a class="linkbtn" href="./index.html">فتح بوابة الفريق</a><button id="staffSignOut" type="button" class="secondary">تسجيل الخروج</button></div>
+  </section>
+
+  <section id="portalPanel" hidden>
+    <div class="card">
+      <div class="bar"><div><h2>ملفي في RAM CLINICS</h2><p id="patientName" class="muted">جاري تحميل الملف…</p></div><span class="pill">عرض فقط</span></div>
+      <p class="muted">يمكنك عرض البيانات المسجلة في العيادة، ولا يمكن تعديل السجل الطبي من هذه الصفحة.</p>
+      <div class="actions">
+        <a class="linkbtn" href="./booking.html">طلب موعد جديد</a>
+        <button id="refreshRecords" type="button" class="secondary">تحديث البيانات</button>
+        <button id="portalSignOut" type="button" class="secondary">تسجيل الخروج</button>
+      </div>
+      <p class="muted">طلب الموعد لا يصبح مؤكدًا حتى يتواصل الاستقبال معك.</p>
+      <div id="portalStatus" class="notice" role="status" aria-live="polite">جاري تحميل البيانات المسموح بها…</div>
+    </div>
+
+    <section class="card"><h2>بيانات المريض</h2><div id="contactData" class="grid"></div></section>
+    <section class="card"><h2>الملف الإداري</h2><div id="adminData" class="grid"></div></section>
+    <section class="card"><h2>المتابعة الطبية</h2><div id="medicalData" class="grid"></div></section>
+    <section class="card"><h2>خطة العلاج أو التغذية</h2><div id="treatmentData" class="grid"></div></section>
+    <section class="card"><h2>التكاليف والدفعات المسجلة</h2><div id="financeData" class="grid"></div><p class="muted">هذه قراءة للسجل المالي المسجل بالعيادة وليست فاتورة ضريبية.</p></section>
+    <section class="card">
+      <h2>حذف حساب المريض</h2>
+      <p class="muted">حذف الحساب يمنع تسجيل الدخول ويزيل ربط الحساب بملفك. لا يحذف ذلك السجل الطبي الذي تحتفظ به العيادة ضمن سجلاتها.</p>
+      <button id="deleteAccount" type="button" class="danger">طلب حذف حسابي</button>
+    </section>
+  </section>
+
+  <footer>RAM CLINICS — بياناتك الخاصة متاحة فقط للحساب الذي ربطه المدير بملفك.</footer>
+</main>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+  import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, reload, signOut, getIdToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+  import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+  import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyDdcF4WAlu3zmUo73guyM3aLq_J7C4ww-0",
+    authDomain: "ram-care-security-test.firebaseapp.com",
+    projectId: "ram-care-security-test",
+    storageBucket: "ram-care-security-test.firebasestorage.app",
+    messagingSenderId: "1004264424521",
+    appId: "1:1004264424521:web:6c959b9494283536c6b98"
+  };
+  const app = initializeApp(firebaseConfig, "ramClinicsPatientPortal");
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+  const functions = getFunctions(app, "us-central1");
+  const ensurePatientProfile = httpsCallable(functions, "ensurePatientProfile");
+  const deletePatientAccount = httpsCallable(functions, "deletePatientAccount");
+
+  const $ = id => document.getElementById(id);
+  const panels = ["loginPanel", "verifyPanel", "pendingPanel", "staffAccountPanel", "portalPanel"];
+  let checking = false;
+  let currentPatientId = null;
+  let currentUid = null;
+
+  function showPanel(id) {
+    for (const panelId of panels) $(panelId).hidden = panelId !== id;
+  }
+  function status(id, message, kind = "") {
+    const el = $(id);
+    el.textContent = message;
+    el.className = "notice" + (kind ? " " + kind : "");
+  }
+  function safeText(value, fallback = "غير مسجل") {
+    if (value === null || value === undefined || value === "") return fallback;
+    if (typeof value === "number") return Number.isFinite(value) ? String(value) : fallback;
+    if (typeof value === "boolean") return value ? "نعم" : "لا";
+    return String(value);
+  }
+  function field(containerId, label, value) {
+    const node = document.createElement("div");
+    node.className = "item";
+    const key = document.createElement("div");
+    key.className = "key";
+    key.textContent = label;
+    const val = document.createElement("div");
+    val.className = "val";
+    val.textContent = safeText(value);
+    node.append(key, val);
+    $(containerId).appendChild(node);
+  }
+  function clearGrid(id) { $(id).replaceChildren(); }
+  function showFields(containerId, pairs) {
+    clearGrid(containerId);
+    for (const [label, value] of pairs) field(containerId, label, value);
+  }
+  function prettyAmount(value) {
+    const amount = Number(value);
+    return Number.isFinite(amount) && amount >= 0
+      ? new Intl.NumberFormat("ar-EG", { style: "decimal", maximumFractionDigits: 2 }).format(amount) + " جنيه"
+      : "غير مسجل";
+  }
+  async function readOwnDoc(collectionName, id) {
+    if (!id) return null;
+    try {
+      const snap = await getDoc(doc(db, collectionName, id));
+      return snap.exists() ? snap.data() : null;
+    } catch (error) {
+      console.warn("A patient-owned section is not readable or not yet available:", collectionName, error?.code);
+      return null;
+    }
+  }
+  async function loadPatientRecords(profile) {
+    const patientId = profile.patientId;
+    const [contact, admin, medical, treatment, finance] = await Promise.all([
+      readOwnDoc("ram_care_patient_contacts", patientId),
+      readOwnDoc("ram_care_patient_admin", patientId),
+      readOwnDoc("ram_care_patient_medical", patientId),
+      readOwnDoc("ram_care_patient_treatment", patientId),
+      readOwnDoc("ram_care_patient_finance", patientId)
+    ]);
+    currentPatientId = patientId;
+    currentUid = auth.currentUser?.uid || null;
+    $("patientName").textContent = contact?.name ? "أهلًا " + contact.name : "ملف المريض";
+    showFields("contactData", [
+      ["الاسم", contact?.name], ["رقم الهاتف", contact?.phone]
+    ]);
+    showFields("adminData", [
+      ["العنوان", admin?.address], ["العمر", admin?.age], ["العمل", admin?.job],
+      ["الفرع", admin?.branch], ["نوع المتابعة", admin?.type], ["الطبيب المسؤول", admin?.doctor],
+      ["مرحلة المتابعة", admin?.stage]
+    ]);
+    showFields("medicalData", [
+      ["التاريخ الطبي", medical?.history], ["التشخيص/ملحوظات الطبيب", medical?.diagnosis],
+      ["آخر تحديث", medical?.updatedAt]
+    ]);
+    showFields("treatmentData", [
+      ["خطة العلاج", treatment?.treatmentPlan], ["خطة الجلسات", treatment?.sessionsPlan],
+      ["خطة الدواء", treatment?.medicationPlan], ["آخر تحديث", treatment?.updatedAt]
+    ]);
+    const payments = Array.isArray(finance?.payments) ? finance.payments : [];
+    const paid = payments.reduce((sum, item) => {
+      const amount = Number(item?.amount);
+      return Number.isFinite(amount) && amount > 0 ? sum + amount : sum;
+    }, 0);
+    showFields("financeData", [
+      ["رسوم الكشف المسجلة", prettyAmount(finance?.examFee)],
+      ["تكلفة الأدوية المسجلة", prettyAmount(finance?.medsCost)],
+      ["إجمالي الدفعات المسجلة", prettyAmount(paid)],
+      ["عدد الدفعات", String(payments.length)]
+    ]);
+    status("portalStatus", "تم تحميل البيانات المتاحة من الخادم. الأقسام غير المسجلة تظهر كـ «غير مسجل».", "success");
+  }
+
+  async function checkAndLoad(user) {
+    if (!user || checking) return;
+    checking = true;
+    try {
+      await reload(user);
+      const activeUser = auth.currentUser;
+      if (!activeUser) return;
+      if (!activeUser.emailVerified) {
+        $("verifyEmail").textContent = activeUser.email || "";
+        showPanel("verifyPanel");
+        status("verifyStatus", "أكدي البريد الإلكتروني قبل طلب الوصول إلى الملف.");
+        return;
+      }
+      await getIdToken(activeUser, true);
+      const profileSnap = await getDoc(doc(db, "ram_care_users", activeUser.uid));
+      if (profileSnap.exists() && profileSnap.data()?.role !== "patient") {
+        showPanel("staffAccountPanel");
+        return;
+      }
+      await ensurePatientProfile();
+      const refreshedProfile = await getDoc(doc(db, "ram_care_users", activeUser.uid));
+      if (!refreshedProfile.exists() || refreshedProfile.data()?.role !== "patient") {
+        throw new Error("تعذر إنشاء ملف وصول آمن لهذا الحساب.");
+      }
+      const profile = refreshedProfile.data();
+      if (profile.active !== true || typeof profile.patientId !== "string" || !profile.patientId) {
+        showPanel("pendingPanel");
+        status("pendingStatus", "حسابك موثّق، لكنه لم يُربط بملف مريض بعد.", "success");
+        return;
+      }
+      showPanel("portalPanel");
+      status("portalStatus", "جاري تحميل السجل المرتبط بالحساب…");
+      await loadPatientRecords(profile);
+    } catch (error) {
+      console.error("Patient portal check failed:", error);
+      showPanel("loginPanel");
+      status("loginStatus", error?.message || "تعذر التحقق من الحساب. حاولي مرة أخرى.", "error");
+    } finally {
+      checking = false;
+    }
+  }
+
+  $("loginForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const email = $("email").value.trim();
+    const password = $("password").value;
+    $("loginButton").disabled = true;
+    status("loginStatus", "جاري تسجيل الدخول والتحقق من البريد والصلاحيات…");
+    try {
+      await signInWithEmailAndPassword(auth, email, password);
+    } catch (error) {
+      status("loginStatus", error?.code === "auth/invalid-credential"
+        ? "البريد الإلكتروني أو كلمة المرور غير صحيحة."
+        : "تعذر تسجيل الدخول. تأكدي من البيانات والاتصال.", "error");
+    } finally {
+      $("loginButton").disabled = false;
+    }
+  });
+
+  $("signupButton").addEventListener("click", async () => {
+    const email = $("email").value.trim();
+    const password = $("password").value;
+    if (!email || password.length < 8) {
+      status("loginStatus", "أدخلي بريدًا صحيحًا وكلمة مرور لا تقل عن 8 أحرف.", "error");
+      return;
+    }
+    $("signupButton").disabled = true;
+    status("loginStatus", "جاري إنشاء الحساب…");
+    try {
+      const credential = await createUserWithEmailAndPassword(auth, email, password);
+      await sendEmailVerification(credential.user);
+      $("verifyEmail").textContent = credential.user.email || email;
+      showPanel("verifyPanel");
+      status("verifyStatus", "أُنشئ الحساب وأُرسلت رسالة التأكيد. راجعي البريد الوارد والرسائل غير المرغوب فيها.", "success");
+    } catch (error) {
+      status("loginStatus", error?.code === "auth/email-already-in-use"
+        ? "هذا البريد لديه حساب بالفعل؛ سجّلي الدخول بدلًا من إنشاء حساب جديد."
+        : "تعذر إنشاء الحساب. تأكدي من البريد وكلمة المرور ثم حاولي مرة أخرى.", "error");
+    } finally {
+      $("signupButton").disabled = false;
+    }
+  });
+
+  $("resendVerification").addEventListener("click", async () => {
+    try {
+      if (!auth.currentUser) throw new Error("سجّلي الدخول أولًا.");
+      await sendEmailVerification(auth.currentUser);
+      status("verifyStatus", "تم إرسال رسالة جديدة.", "success");
+    } catch (error) {
+      status("verifyStatus", error?.message || "تعذر إرسال رسالة التأكيد.", "error");
+    }
+  });
+  $("confirmVerified").addEventListener("click", async () => {
+    if (!auth.currentUser) return;
+    status("verifyStatus", "جاري تحديث حالة البريد…");
+    await checkAndLoad(auth.currentUser);
+  });
+
+  async function signOutUser() {
+    currentPatientId = null; currentUid = null;
+    await signOut(auth);
+    showPanel("loginPanel");
+  }
+  for (const id of ["verificationSignOut", "pendingSignOut", "portalSignOut", "staffSignOut"]) {
+    $(id).addEventListener("click", () => void signOutUser());
+  }
+  $("pendingRefresh").addEventListener("click", () => void checkAndLoad(auth.currentUser));
+  $("refreshRecords").addEventListener("click", async () => {
+    const user = auth.currentUser;
+    if (!user || !currentPatientId) return;
+    try {
+      const profile = await getDoc(doc(db, "ram_care_users", user.uid));
+      if (!profile.exists() || profile.data()?.active !== true || profile.data()?.patientId !== currentPatientId) {
+        showPanel("pendingPanel");
+        status("pendingStatus", "تغيّرت صلاحيات الوصول أو أُلغي الربط. تواصلي مع العيادة.", "error");
+        return;
+      }
+      await loadPatientRecords(profile.data());
+    } catch (error) {
+      status("portalStatus", "تعذر تحديث السجل من الخادم.", "error");
+    }
+  });
+  $("deleteAccount").addEventListener("click", async () => {
+    if (!auth.currentUser || !window.confirm("هل تريدين حذف حساب الدخول؟ سيُلغى ربط الحساب بملفك، لكن السجل الطبي المحفوظ بالعيادة لن يُحذف.")) return;
+    $("deleteAccount").disabled = true;
+    try {
+      await deletePatientAccount();
+      await signOut(auth);
+      showPanel("loginPanel");
+      status("loginStatus", "تم حذف حساب الدخول. السجل الطبي ما زال محفوظًا لدى العيادة.", "success");
+    } catch (error) {
+      status("portalStatus", "تعذر إنهاء حذف الحساب بالكامل. تم إيقاف الوصول إن أمكن؛ تواصلي مع العيادة.", "error");
+    } finally {
+      $("deleteAccount").disabled = false;
+    }
+  });
+
+  onAuthStateChanged(auth, user => {
+    if (!user) {
+      checking = false;
+      currentPatientId = null; currentUid = null;
+      showPanel("loginPanel");
+      return;
+    }
+    void checkAndLoad(user);
+  });
+</script>
+</body>
+</html>
