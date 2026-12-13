@@ -575,3 +575,18 @@ test("manager grant fails closed before any side effects until the trusted regis
     status: "pending",
   });
 });
+
+test("manager nomination fails closed before any writes until the trusted registry is initialized", async () => {
+  const env = environment({ registryInitialized: false, managerCandidates: {} });
+  const nominate = handler(env, createManagerCandidateHandler);
+
+  await assert.rejects(
+    nominate({ ...env.adminRequest, data: { email: "candidate@example.test" } }),
+    error => error.code === "failed-precondition",
+  );
+
+  assert.equal(env.db.inspect("ram_care_security_config/managerRegistryV1"), undefined);
+  assert.equal(env.db.inspect("ram_care_manager_candidates/candidate"), undefined);
+  assert.equal(env.db.inspect("ram_care_admin_access/manager-a")?.active, undefined);
+  assert.equal(env.authUsers.get("candidate").customClaims.admin, undefined);
+});

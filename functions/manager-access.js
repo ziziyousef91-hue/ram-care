@@ -67,6 +67,31 @@ function normalizeEmail(value) {
   return typeof value === "string" ? value.trim().toLowerCase() : "";
 }
 
+async function requireInitializedManagerRegistry(actorUid, { db, HttpsError }) {
+  let activeUids;
+  try {
+    const snapshot = await db.doc(MANAGER_REGISTRY_PATH).get();
+    activeUids = registryUids(snapshot.exists ? snapshot.data() : null);
+  } catch (error) {
+    if (error?.code === "failed-precondition") {
+      fail(HttpsError, "failed-precondition", "Initialize the trusted manager registry before nomination or grant.");
+    }
+    fail(HttpsError, "unavailable", "The trusted manager registry could not be checked.");
+  }
+  if (!activeUids.includes(actorUid)) {
+    fail(HttpsError, "permission-denied", "Only an active manager in the trusted registry may nominate or grant manager access.");
+  }
+  let marker;
+  try {
+    marker = await db.doc("ram_care_admin_access/" + actorUid).get();
+  } catch {
+    fail(HttpsError, "unavailable", "Current manager access could not be rechecked.");
+  }
+  if (!marker.exists || marker.data()?.active !== true) {
+    fail(HttpsError, "permission-denied", "The manager does not have an active server-owned access marker.");
+  }
+}
+
 export function createInitializeManagerRegistryHandler({ db, auth, HttpsError }) {
   return async function initializeManagerRegistry(request) {
     const actorUid = await requireCurrentAdmin(request, { db, auth, HttpsError });
@@ -129,6 +154,7 @@ export function createInitializeManagerRegistryHandler({ db, auth, HttpsError })
 export function createManagerCandidateHandler({ db, auth, HttpsError }) {
   return async function createManagerCandidate(request) {
     const actorUid = await requireCurrentAdmin(request, { db, auth, HttpsError });
+    await requireInitializedManagerRegistry(actorUid, { db, HttpsError });
     const email = normalizeEmail(request.data?.email);
     if (!EMAIL_RE.test(email) || email.length > 254) {
       fail(HttpsError, "invalid-argument", "Enter a valid email address.");
@@ -192,6 +218,7 @@ export function createManagerCandidateHandler({ db, auth, HttpsError }) {
 export function createGrantManagerRoleHandler({ db, auth, HttpsError }) {
   return async function grantManagerRole(request) {
     const actorUid = await requireCurrentAdmin(request, { db, auth, HttpsError });
+    await requireInitializedManagerRegistry(actorUid, { db, HttpsError });
     const uid = request.data?.uid;
     if (!validUid(uid) || uid === actorUid) {
       fail(HttpsError, "invalid-argument", "Choose a different, valid manager candidate.");
@@ -237,13 +264,8 @@ export function createGrantManagerRoleHandler({ db, auth, HttpsError }) {
       const registrySnapshot = await db.doc(MANAGER_REGISTRY_PATH).get();
       activeUidsBeforeGrant = registryUids(registrySnapshot.exists ? registrySnapshot.data() : null);
     } catch (error) {
-      if (error?.code === "failed-precondition") {
-        fail(HttpsError, "failed-precondition", "Initialize the trusted manager registry before granting manager access.");
-      }
+      if (error?.code === "failed-precondition") throw error;
       fail(HttpsError, "unavailable", "The trusted manager registry could not be checked before granting access.");
-    }
-    if (!activeUidsBeforeGrant.includes(actorUid)) {
-      fail(HttpsError, "permission-denied", "Only an active manager in the trusted registry may grant access.");
     }
     if (activeUidsBeforeGrant.includes(uid)) {
       fail(HttpsError, "already-exists", "The candidate is already listed as a trusted manager.");
