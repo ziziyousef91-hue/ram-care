@@ -12,7 +12,7 @@ const ROUTES = [
     projectAllowlist: "approvedProductionFirebaseProjectId",
     initializeSnippet: "const app = initializeApp(firebaseConfig);",
     hostGuard: "if (!approvedProductionHosts.has(location.hostname) && !isApprovedNativeShell) {",
-    testProjectGuard: 'if ((approvedProductionHosts.has(location.hostname) || isApprovedNativeShell)\\n      && firebaseConfig.projectId === "ram-care-security-test") {',
+    testProjectGuard: 'if ((approvedProductionHosts.has(location.hostname) || isApprovedNativeShell)\n      && firebaseConfig.projectId === "ram-care-security-test") {',
     projectGuard: "if (!approvedProductionFirebaseProjectId || firebaseConfig.projectId !== approvedProductionFirebaseProjectId) {",
   },
   {
