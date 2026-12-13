@@ -44,10 +44,22 @@ export function isSessionRecordSchemaValid(documentId, data) {
   return data.docShare === Math.round(data.price * data.docPercent / 100);
 }
 
-export function createSessionReadinessHandler({ db, HttpsError, maxSessions = MAX_SESSIONS_PER_AUDIT }) {
+export function createSessionReadinessHandler({ db, auth, HttpsError, maxSessions = MAX_SESSIONS_PER_AUDIT }) {
   return async function auditAndApproveSessionDoctors(request) {
-    if (!request?.auth || request.auth.token?.admin !== true) {
+    if (!request?.auth || request.auth.token?.admin !== true || typeof request.auth.uid !== "string") {
       throw new HttpsError("permission-denied", "Only a trusted administrator may audit session-doctor access.");
+    }
+    if (!auth || typeof auth.getUser !== "function") {
+      throw new HttpsError("internal", "Current administrator verification is unavailable; session access remains closed.");
+    }
+    let caller;
+    try {
+      caller = await auth.getUser(request.auth.uid);
+    } catch {
+      throw new HttpsError("unauthenticated", "The administrator account could not be verified.");
+    }
+    if (caller.disabled === true || caller.customClaims?.admin !== true) {
+      throw new HttpsError("permission-denied", "Current administrator access has been revoked or disabled.");
     }
 
     let snapshot;
