@@ -217,7 +217,6 @@ export function createGrantManagerRoleHandler({ db, auth, HttpsError }) {
     }
     const candidate = candidateSnapshot.exists ? candidateSnapshot.data() || {} : null;
     if (!candidate
-      || Object.keys(candidate).sort().join(",") !== "createdBy,email,status"
       || candidate.status !== "pending"
       || typeof candidate.createdBy !== "string"
       || candidate.email !== normalizeEmail(target.email)) {
@@ -249,7 +248,6 @@ export function createGrantManagerRoleHandler({ db, auth, HttpsError }) {
         }
         const currentCandidate = currentCandidateSnapshot.exists ? currentCandidateSnapshot.data() || {} : null;
         if (!currentCandidate
-          || Object.keys(currentCandidate).sort().join(",") !== "createdBy,email,status"
           || currentCandidate.status !== "pending"
           || currentCandidate.email !== normalizeEmail(target.email)
           || typeof currentCandidate.createdBy !== "string") {
