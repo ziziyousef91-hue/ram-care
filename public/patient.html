@@ -104,7 +104,7 @@
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-  import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, reload, signOut, getIdToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+  import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, reload, signOut, getIdToken, getIdTokenResult } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
   import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
   import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
@@ -232,6 +232,11 @@
         return;
       }
       await getIdToken(activeUser, true);
+      const tokenResult = await getIdTokenResult(activeUser, true);
+      if (tokenResult.claims?.admin === true) {
+        showPanel("staffAccountPanel");
+        return;
+      }
       const profileSnap = await getDoc(doc(db, "ram_care_users", activeUser.uid));
       if (profileSnap.exists() && profileSnap.data()?.role !== "patient") {
         showPanel("staffAccountPanel");
