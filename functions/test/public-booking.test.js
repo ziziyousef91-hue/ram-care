@@ -47,6 +47,20 @@ function fakeDb() {
         doc(id) {
           return ref(name, id || "booking-" + (++nextBooking));
         },
+        where(field, operator, value) {
+          return {
+            async get() {
+              const prefix = name + "/";
+              const docs = [...documents.entries()]
+                .filter(([key, record]) => key.startsWith(prefix) && operator === "==" && record[field] === value)
+                .map(([key, record]) => ({
+                  id: key.slice(prefix.length),
+                  data: () => structuredClone(record),
+                }));
+              return { docs, size: docs.length };
+            },
+          };
+        },
       };
     },
     async runTransaction(callback) {
@@ -150,6 +164,29 @@ test("honeypot submissions receive a generic success response but write no booki
   await handler(fakeRequest({ body: { website: "bot-filled-this" } }), response);
   assert.equal(response.statusCode, 201);
   assert.equal(response.body.success, true);
+  assert.equal(fake.bookings.length, 0);
+});
+
+test("rejects a public request when the requested branch/time is already confirmed", async () => {
+  const fake = fakeDb();
+  fake.documents.set("ram_care_bookings/already-confirmed", {
+    name: "Existing synthetic booking",
+    phone: "01000000000",
+    branch: "الفرع الرئيسي",
+    visitType: "كشف جديد",
+    date: "2026-05-11",
+    time: "17:00",
+    status: "مؤكد",
+    arrived: false,
+    updatedAt: FIXED_NOW.toISOString(),
+  });
+  const handler = createPublicBookingHandler({ db: fake.db, now: () => FIXED_NOW });
+  const response = fakeResponse();
+
+  await handler(fakeRequest(), response);
+
+  assert.equal(response.statusCode, 409);
+  assert.equal(response.body.success, false);
   assert.equal(fake.bookings.length, 0);
 });
 
