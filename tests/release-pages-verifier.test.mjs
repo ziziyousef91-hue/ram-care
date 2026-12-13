@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { verifyDeployedPages } from "../scripts/verify-pages-release.mjs";
 
 const BASE_URL = "https://ram-clinics-ui.pages.dev/";
@@ -204,4 +207,19 @@ test("release gate rejects host/project guards moved after Firebase initializati
   assert.ok(result.errors.some(item => item.route === "/patient.html" && /host guard.*after Firebase initialization/.test(item.message)));
   assert.ok(result.errors.some(item => item.route === "/staff-request.html" && /test-only project guard.*after Firebase initialization/.test(item.message)));
   assert.ok(result.errors.some(item => item.route === "/booking.html" && /guard.*after the endpoint request/.test(item.message)));
+});
+
+test("release verifier recognizes guard order in the actual reviewed root page source", async () => {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  const rootHtml = readFileSync(resolve(root, "public/index.html"), "utf8");
+  const { fetchImpl } = createFixtureFetch({ overrides: { "/": rootHtml } });
+  const result = await verifyDeployedPages({
+    baseUrl: BASE_URL,
+    expectedProjectId: PROJECT_ID,
+    fetchImpl,
+  });
+
+  const guardFailures = result.errors.filter(item => item.route === "/"
+    && /guard|initialization/i.test(item.message));
+  assert.deepEqual(guardFailures, []);
 });
