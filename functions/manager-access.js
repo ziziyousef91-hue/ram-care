@@ -41,7 +41,7 @@ function normalizeEmail(value) {
 
 export function createManagerCandidateHandler({ db, auth, HttpsError }) {
   return async function createManagerCandidate(request) {
-    await requireCurrentAdmin(request, { db, auth, HttpsError });
+    const actorUid = await requireCurrentAdmin(request, { db, auth, HttpsError });
     const email = normalizeEmail(request.data?.email);
     if (!EMAIL_RE.test(email) || email.length > 254) {
       fail(HttpsError, "invalid-argument", "Enter a valid email address.");
@@ -58,16 +58,22 @@ export function createManagerCandidateHandler({ db, auth, HttpsError }) {
     try {
       const emailVerificationLink = await auth.generateEmailVerificationLink(email);
       const passwordResetLink = await auth.generatePasswordResetLink(email);
+      await db.doc("ram_care_manager_candidates/" + user.uid).set({
+        email: normalizeEmail(user.email || email),
+        createdBy: actorUid,
+        status: "pending",
+      });
       return {
         uid: user.uid,
-        email,
+        email: normalizeEmail(user.email || email),
         emailVerificationLink,
         passwordResetLink,
         activated: false,
       };
     } catch {
+      try { await db.doc("ram_care_manager_candidates/" + user.uid).delete(); } catch {}
       try { await auth.deleteUser(user.uid); } catch {}
-      fail(HttpsError, "internal", "Could not generate secure setup links; the candidate account was removed.");
+      fail(HttpsError, "internal", "Could not create the secure manager candidate and setup links; the candidate account was removed.");
     }
   };
 }
@@ -91,6 +97,21 @@ export function createGrantManagerRoleHandler({ db, auth, HttpsError }) {
     if (target.customClaims?.admin === true) {
       fail(HttpsError, "already-exists", "This account already has manager access.");
     }
+    const candidateRef = db.doc("ram_care_manager_candidates/" + uid);
+    let candidateSnapshot;
+    try {
+      candidateSnapshot = await candidateRef.get();
+    } catch {
+      fail(HttpsError, "unavailable", "The manager candidate approval record could not be checked.");
+    }
+    const candidate = candidateSnapshot.exists ? candidateSnapshot.data() || {} : null;
+    if (!candidate
+      || Object.keys(candidate).sort().join(",") !== "createdBy,email,status"
+      || candidate.status !== "pending"
+      || typeof candidate.createdBy !== "string"
+      || candidate.email !== normalizeEmail(target.email)) {
+      fail(HttpsError, "failed-precondition", "Grant access only to a manager candidate created through the secure handoff flow and verified with the matching email.");
+    }
     let profile;
     try {
       profile = await db.collection("ram_care_users").doc(uid).get();
@@ -105,8 +126,14 @@ export function createGrantManagerRoleHandler({ db, auth, HttpsError }) {
       // Marker first: no token can become admin until the server-owned active marker is written.
       await db.doc("ram_care_admin_access/" + uid).set({ active: true });
       await auth.setCustomUserClaims(uid, { ...(target.customClaims || {}), admin: true });
+      await candidateRef.set({ ...candidate, status: "granted" });
     } catch {
       try { await db.doc("ram_care_admin_access/" + uid).set({ active: false }); } catch {}
+      try {
+        const claims = { ...(target.customClaims || {}) };
+        delete claims.admin;
+        await auth.setCustomUserClaims(uid, claims);
+      } catch {}
       fail(HttpsError, "internal", "Manager access could not be completed; the access marker was closed.");
     }
     return { success: true, uid, email: target.email, role: "admin" };
