@@ -783,6 +783,37 @@
       <button type="button" id="runSessionDoctorReadinessAuditBtn" class="secondary">فحص سجلات الجلسات</button>
       <div id="sessionDoctorReadinessAuditResult" class="notice" role="status" aria-live="polite" style="display:none; white-space:pre-line; margin-top:12px;"></div>
     </section>
+    <section class="panel" id="managerHandoffPanel" style="margin-top:16px; display:none;">
+      <h3>حساب المدير وتسليم الصلاحيات</h3>
+      <p class="muted">استخدمي بريدًا مملوكًا للعيادة. لا تسحبي صلاحية الحساب الحالي إلا بعد تجهيز حساب المدير الجديد وتأكيد بريده وتسجيل دخوله بنجاح. لا يظهر هنا أي كلمة مرور.</p>
+      <p class="notice">UID الجلسة الحالية: <code id="managerCurrentUid"></code></p>
+      <form id="managerCandidateForm">
+        <div class="form-grid"><div class="field">
+          <label for="managerCandidateEmail">بريد المدير الجديد</label>
+          <input id="managerCandidateEmail" type="email" maxlength="254" required autocomplete="off" placeholder="manager@clinic.example" />
+        </div></div>
+        <button type="submit" id="managerCandidateSubmit">إنشاء حساب مدير غير مفعّل</button>
+      </form>
+      <div id="managerCandidateResult" class="notice" role="status" aria-live="polite" style="margin-top:12px; white-space:pre-line;"></div>
+      <div id="managerCandidateLinks" style="display:none; margin-top:12px;">
+        <p><strong>UID الحساب الجديد:</strong> <code id="managerCandidateUid"></code></p>
+        <p><a id="managerVerifyLink" target="_blank" rel="noopener noreferrer">رابط تأكيد البريد للمدير الجديد</a></p>
+        <p><a id="managerPasswordLink" target="_blank" rel="noopener noreferrer">رابط تعيين كلمة المرور للمدير الجديد</a></p>
+        <p class="muted">أرسلي الروابط إلى صاحب البريد المقصود فقط. بعد تأكيد البريد، استخدمي UID أدناه لمنحه صلاحية المدير.</p>
+      </div>
+      <hr />
+      <form id="grantManagerForm"><div class="form-grid"><div class="field">
+        <label for="grantManagerUid">UID حساب المدير الجديد بعد تأكيد البريد</label>
+        <input id="grantManagerUid" type="text" maxlength="128" required autocomplete="off" placeholder="UID الحساب الجديد" />
+      </div></div><button type="submit" id="grantManagerSubmit">منح صلاحية المدير</button></form>
+      <div id="grantManagerResult" class="notice" role="status" aria-live="polite" style="margin-top:12px; white-space:pre-line;"></div>
+      <hr />
+      <form id="revokeManagerForm"><div class="form-grid"><div class="field">
+        <label for="revokeManagerUid">UID المدير القديم الذي تريدين إلغاءه</label>
+        <input id="revokeManagerUid" type="text" maxlength="128" required autocomplete="off" placeholder="UID المدير المراد إلغاء صلاحياته" />
+      </div></div><button type="submit" id="revokeManagerSubmit" class="danger">إلغاء صلاحية المدير المحدد</button></form>
+      <div id="revokeManagerResult" class="notice" role="status" aria-live="polite" style="margin-top:12px; white-space:pre-line;"></div>
+    </section>
     <section class="panel" id="patientAccountLinkPanel" style="margin-top:16px; display:none;">
       <h3>ربط حساب المريض بملفه</h3>
       <p class="muted">يُنشئ المريض حسابه من بوابة المريض ويؤكد بريده الإلكتروني أولًا. اختاري ملفه من القائمة وأدخلي البريد الذي أكده؛ لن يتم الربط إلا من حساب المدير الموثّق.</p>
@@ -1027,6 +1058,9 @@
     const callServerPatientAccountLink = httpsCallable(functions, "linkPatientAccountToRecord");
     const callServerStaffAccountLink = httpsCallable(functions, "linkStaffAccountToRole");
     const callServerSessionReadinessAudit = httpsCallable(functions, "auditAndApproveSessionDoctors");
+    const callServerCreateManagerCandidate = httpsCallable(functions, "createManagerCandidate");
+    const callServerGrantManagerRole = httpsCallable(functions, "grantManagerRole");
+    const callServerRevokeManagerRole = httpsCallable(functions, "revokeManagerRole");
     const callServerListMyAssignedSessions = httpsCallable(functions, "listMyAssignedSessions");
     const callServerUpdateMyAssignedSessionStatus = httpsCallable(functions, "updateMyAssignedSessionStatus");
     const auth = getAuth(app);
@@ -1547,6 +1581,10 @@
       if (staffDataAuditPanel) staffDataAuditPanel.style.display = isAdmin && isAdminAuthenticated ? "block" : "none";
       const refreshMySessionsBtn = document.getElementById("refreshMySessionsBtn");
       if (refreshMySessionsBtn) refreshMySessionsBtn.style.display = currentRole === "session_doctor" && isUserAuthenticated ? "inline-block" : "none";
+      const managerHandoffPanel = document.getElementById("managerHandoffPanel");
+      if (managerHandoffPanel) managerHandoffPanel.style.display = isAdmin && isAdminAuthenticated ? "block" : "none";
+      const managerCurrentUid = document.getElementById("managerCurrentUid");
+      if (managerCurrentUid) managerCurrentUid.textContent = isAdminAuthenticated && activeUserUid ? activeUserUid : "";
       const sessionDoctorAuditPanel = document.getElementById("sessionDoctorAuditPanel");
       if (sessionDoctorAuditPanel) sessionDoctorAuditPanel.style.display = isAdmin && isAdminAuthenticated ? "block" : "none";
       const patientAccountLinkPanel = document.getElementById("patientAccountLinkPanel");
