@@ -1,0 +1,165 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { verifyDeployedPages } from "../scripts/verify-pages-release.mjs";
+
+const BASE_URL = "https://ram-clinics-ui.pages.dev/";
+const PROJECT_ID = "clinic-owned-prod-2026";
+
+function authPage(route, { configuredProjectId = PROJECT_ID, allowlistProjectId = PROJECT_ID } = {}) {
+  const config = `const firebaseConfig = { projectId: "${configuredProjectId}" };`;
+  let title = "RAM CLINICS | إدارة العيادات";
+  let body = "";
+  let allowlistName = "approvedFirebaseProjectId";
+  let hostGuard = 'const allowedHost = location.hostname === "ram-clinics-ui.pages.dev";';
+  let initialize = 'const app = initializeApp(firebaseConfig, "ramClinicsOwnerSignupPortal");';
+
+  if (route === "/") {
+    body = '<form id="ramLoginForm"></form>';
+    allowlistName = "approvedProductionFirebaseProjectId";
+    hostGuard = 'const approvedProductionHosts = new Set(["ram-clinics-ui.pages.dev"]);\nif (!approvedProductionHosts.has(location.hostname)) throw new Error("blocked");';
+    initialize = "const app = initializeApp(firebaseConfig);";
+  } else if (route === "/manager-signup.html") {
+    body = '<form id="ownerSignupForm"></form>';
+  } else if (route === "/patient.html") {
+    title = "بوابة المريض | RAM CLINICS";
+    body = '<button id="loginButton"></button>';
+    initialize = 'const app = initializeApp(firebaseConfig, "ramClinicsPatientPortal");';
+  } else if (route === "/staff-request.html") {
+    title = "طلب حساب موظف | RAM CLINICS";
+    body = '<button id="staffRegisterButton"></button>';
+    initialize = 'const app = initializeApp(firebaseConfig, "ramClinicsStaffRequestPortal");';
+  }
+
+  return `<!doctype html><html><head><title>${title}</title></head><body>${body}<script>
+${config}
+const ${allowlistName} = "${allowlistProjectId}";
+${hostGuard}
+if (firebaseConfig.projectId === "ram-care-security-test") throw new Error("test-only project");
+if (!${allowlistName} || firebaseConfig.projectId !== ${allowlistName}) throw new Error("unapproved project");
+${initialize}
+</script></body></html>`;
+}
+
+function bookingPage({ endpointProjectId = PROJECT_ID, allowlistProjectId = PROJECT_ID } = {}) {
+  return `<!doctype html><html><head><title>RAM CLINICS | حجز موعد</title></head><body>
+<button id="bookingSubmit"></button>
+<script>
+const ENDPOINT = "https://us-central1-${endpointProjectId}.cloudfunctions.net/submitPublicBooking";
+const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "${allowlistProjectId}";
+const approvedHost = location.hostname === "ram-clinics-ui.pages.dev";
+const endpointIsTestOnly = ENDPOINT.includes("ram-care-security-test");
+const endpointMatchesApprovedProject = Boolean(APPROVED_PUBLIC_BOOKING_PROJECT_ID) && endpointProjectId === APPROVED_PUBLIC_BOOKING_PROJECT_ID;
+if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject) { return; }
+</script></body></html>`;
+}
+
+function createFixtureFetch({ overrides = {}, statusByPath = {} } = {}) {
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    const parsed = new URL(url);
+    calls.push({ path: parsed.pathname, options });
+    const html = overrides[parsed.pathname] ?? (
+      parsed.pathname === "/booking.html" ? bookingPage() : authPage(parsed.pathname)
+    );
+    const status = statusByPath[parsed.pathname] ?? 200;
+    return new Response(html, {
+      status,
+      headers: { "content-type": "text/html; charset=utf-8" },
+    });
+  };
+  return { fetchImpl, calls };
+}
+
+test("release gate accepts five distinct served routes with matching approved project guards", async () => {
+  const { fetchImpl, calls } = createFixtureFetch();
+  const result = await verifyDeployedPages({ baseUrl: BASE_URL, expectedProjectId: PROJECT_ID, fetchImpl });
+
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  assert.equal(result.checkedPages.length, 5);
+  assert.equal(calls.length, 5);
+  assert.ok(calls.every(call => call.options.cache === "no-store"));
+  assert.deepEqual(result.errors, []);
+});
+
+test("release gate never approves the test-only Firebase project or fetches pages without an expected project", async () => {
+  let fetchCalls = 0;
+  const fetchImpl = async () => { fetchCalls += 1; throw new Error("must not fetch"); };
+
+  const testProjectResult = await verifyDeployedPages({
+    baseUrl: BASE_URL,
+    expectedProjectId: "ram-care-security-test",
+    fetchImpl,
+  });
+  const missingProjectResult = await verifyDeployedPages({
+    baseUrl: BASE_URL,
+    expectedProjectId: "",
+    fetchImpl,
+  });
+
+  assert.equal(testProjectResult.ok, false);
+  assert.match(testProjectResult.errors.map(item => item.message).join("\n"), /test-only Firebase project/);
+  assert.equal(missingProjectResult.ok, false);
+  assert.match(missingProjectResult.errors.map(item => item.message).join("\n"), /--expected-project-id/);
+  assert.equal(fetchCalls, 0);
+});
+
+test("release gate rejects stale same-HTML fallback pages", async () => {
+  const stale = '<!doctype html><html><head><title>RAM CLINICS | إدارة العيادات</title></head><body>old test app</body></html>';
+  const { fetchImpl } = createFixtureFetch({
+    overrides: {
+      "/": stale,
+      "/manager-signup.html": stale,
+      "/patient.html": stale,
+      "/staff-request.html": stale,
+      "/booking.html": stale,
+    },
+  });
+  const result = await verifyDeployedPages({ baseUrl: BASE_URL, expectedProjectId: PROJECT_ID, fetchImpl });
+
+  assert.equal(result.ok, false);
+  assert.ok(result.errors.some(item => item.route === "/manager-signup.html" && /Missing expected page/.test(item.message)));
+  assert.ok(result.errors.some(item => item.route === "/booking.html" && /Missing expected booking marker/.test(item.message)));
+});
+
+test("release gate rejects a client config that differs from the intended clinic project", async () => {
+  const { fetchImpl } = createFixtureFetch({
+    overrides: { "/patient.html": authPage("/patient.html", { configuredProjectId: "other-clinic-prod-2026" }) },
+  });
+  const result = await verifyDeployedPages({ baseUrl: BASE_URL, expectedProjectId: PROJECT_ID, fetchImpl });
+
+  assert.equal(result.ok, false);
+  assert.ok(result.errors.some(item => item.route === "/patient.html" && /client project does not match/.test(item.message)));
+});
+
+test("release gate rejects a public booking endpoint or allowlist that points to another project", async () => {
+  for (const overrides of [
+    { "/booking.html": bookingPage({ endpointProjectId: "ram-care-security-test", allowlistProjectId: PROJECT_ID }) },
+    { "/booking.html": bookingPage({ endpointProjectId: PROJECT_ID, allowlistProjectId: "another-clinic-prod" }) },
+  ]) {
+    const { fetchImpl } = createFixtureFetch({ overrides });
+    const result = await verifyDeployedPages({ baseUrl: BASE_URL, expectedProjectId: PROJECT_ID, fetchImpl });
+
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.some(item => item.route === "/booking.html" && /public booking endpoint/.test(item.message))
+      || result.errors.some(item => item.route === "/booking.html" && /booking project allowlist/.test(item.message)));
+  }
+});
+
+test("release gate rejects non-HTTPS and non-production host URLs before network requests", async () => {
+  let fetchCalls = 0;
+  const fetchImpl = async () => { fetchCalls += 1; throw new Error("must not fetch"); };
+  const httpResult = await verifyDeployedPages({
+    baseUrl: "http://ram-clinics-ui.pages.dev/",
+    expectedProjectId: PROJECT_ID,
+    fetchImpl,
+  });
+  const previewResult = await verifyDeployedPages({
+    baseUrl: "https://preview.ram-clinics-ui.pages.dev/",
+    expectedProjectId: PROJECT_ID,
+    fetchImpl,
+  });
+
+  assert.equal(httpResult.ok, false);
+  assert.equal(previewResult.ok, false);
+  assert.equal(fetchCalls, 0);
+});
