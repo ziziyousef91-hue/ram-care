@@ -14,6 +14,7 @@ function fixture({
   docs = {},
   failClaimWrite = false,
   mutateClaimThenFail = false,
+  mutateRegistryAfterClaim = false,
 } = {}) {
   const authUsers = new Map((users || [{
     uid: "clinic-owner-uid",
@@ -44,6 +45,11 @@ function fixture({
       }
       if (failClaimWrite) throw new Error("simulated auth claim failure");
       authUsers.set(uid, { ...user, customClaims: clone(claims) });
+      if (mutateRegistryAfterClaim) {
+        const registryPath = "ram_care_security_config/managerRegistryV1";
+        const registry = documents.get(registryPath) || {};
+        documents.set(registryPath, { ...registry, activeUids: [] });
+      }
     },
   };
   const ref = path => ({
@@ -238,6 +244,21 @@ test("uncertain claim write with changed owner verification keeps a closed regis
   const registry = env.documents.get("ram_care_security_config/managerRegistryV1");
   assert.equal(registry.initialized, true);
   assert.deepEqual(registry.activeUids, []);
+  assert.deepEqual(env.documents.get("ram_care_admin_access/clinic-owner-uid"), { active: false });
+  assert.equal(env.authUsers.get("clinic-owner-uid").customClaims.admin, true);
+});
+
+test("post-write verification closes access when registry membership no longer matches", async () => {
+  const env = fixture({ mutateRegistryAfterClaim: true });
+  await assert.rejects(
+    bootstrapFirstClinicManager(args(env, {
+      apply: true,
+      confirmedProjectId: PROJECT,
+      confirmedOwnerEmail: OWNER_EMAIL,
+    })),
+    /post-write registry verification failed/,
+  );
+  assert.deepEqual(env.documents.get("ram_care_security_config/managerRegistryV1").activeUids, []);
   assert.deepEqual(env.documents.get("ram_care_admin_access/clinic-owner-uid"), { active: false });
   assert.equal(env.authUsers.get("clinic-owner-uid").customClaims.admin, true);
 });
