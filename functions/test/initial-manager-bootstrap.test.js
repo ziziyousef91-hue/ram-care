@@ -13,6 +13,7 @@ function fixture({
   users,
   docs = {},
   failClaimWrite = false,
+  addLegacyAdminOnClaimFailure = false,
   mutateClaimThenFail = false,
   mutateRegistryAfterClaim = false,
 } = {}) {
@@ -43,7 +44,18 @@ function fixture({
         authUsers.set(uid, { ...user, emailVerified: false, customClaims: clone(claims) });
         throw new Error("simulated lost response after claim commit and owner verification change");
       }
-      if (failClaimWrite) throw new Error("simulated auth claim failure");
+      if (failClaimWrite) {
+        if (addLegacyAdminOnClaimFailure) {
+          authUsers.set("late-legacy-admin", {
+            uid: "late-legacy-admin",
+            email: "legacy-admin@clinic.example",
+            emailVerified: true,
+            disabled: false,
+            customClaims: { admin: true },
+          });
+        }
+        throw new Error("simulated auth claim failure");
+      }
       authUsers.set(uid, { ...user, customClaims: clone(claims) });
       if (mutateRegistryAfterClaim) {
         const registryPath = "ram_care_security_config/managerRegistryV1";
@@ -206,7 +218,7 @@ test("confirmed apply grants one manager, preserves other custom claims, and ini
   assert.deepEqual(env.authUsers.get("clinic-owner-uid").customClaims, { locale: "ar", admin: true });
 });
 
-test("if the Auth claim write fails, the unclaimed initial registry and marker are rolled back", async () => {
+test("if the Auth claim write fails, the registry remains initialized but empty and its marker closes", async () => {
   const env = fixture({ failClaimWrite: true });
   await assert.rejects(
     bootstrapFirstClinicManager(args(env, {
@@ -216,9 +228,30 @@ test("if the Auth claim write fails, the unclaimed initial registry and marker a
     })),
     /Auth admin claim was not confirmed/,
   );
-  assert.equal(env.documents.has("ram_care_security_config/managerRegistryV1"), false);
-  assert.equal(env.documents.has("ram_care_admin_access/clinic-owner-uid"), false);
+  assert.deepEqual(env.documents.get("ram_care_security_config/managerRegistryV1"), {
+    initialized: true,
+    activeUids: [],
+    updatedAt: env.documents.get("ram_care_security_config/managerRegistryV1").updatedAt,
+  });
+  assert.deepEqual(env.documents.get("ram_care_admin_access/clinic-owner-uid"), { active: false });
   assert.equal(env.authUsers.get("clinic-owner-uid").customClaims.admin, undefined);
+});
+
+test("failed first-owner claim cannot reopen legacy admin access if an old claim appears during recovery", async () => {
+  const env = fixture({ failClaimWrite: true, addLegacyAdminOnClaimFailure: true });
+  await assert.rejects(
+    bootstrapFirstClinicManager(args(env, {
+      apply: true,
+      confirmedProjectId: PROJECT,
+      confirmedOwnerEmail: OWNER_EMAIL,
+    })),
+    /Auth admin claim was not confirmed/,
+  );
+  const registry = env.documents.get("ram_care_security_config/managerRegistryV1");
+  assert.equal(registry.initialized, true);
+  assert.deepEqual(registry.activeUids, []);
+  assert.equal(env.authUsers.get("late-legacy-admin").customClaims.admin, true);
+  assert.deepEqual(env.documents.get("ram_care_admin_access/clinic-owner-uid"), { active: false });
 });
 
 test("refuses first-owner bootstrap when any Firestore collection already contains documents", async () => {
