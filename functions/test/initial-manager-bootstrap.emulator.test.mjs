@@ -7,24 +7,47 @@ import { bootstrapFirstClinicManager } from "../scripts/bootstrap-first-manager.
 
 const AUTH_EMULATOR_HOST = process.env.FIREBASE_AUTH_EMULATOR_HOST;
 const FIRESTORE_EMULATOR_HOST = process.env.FIRESTORE_EMULATOR_HOST;
+const PROJECT_ID = "demo-ram-clinics-bootstrap-suite";
 
-if (!AUTH_EMULATOR_HOST || !FIRESTORE_EMULATOR_HOST) {
-  throw new Error(
-    "These integration tests must run inside firebase emulators:exec with both Auth and Firestore enabled.",
-  );
+function assertLoopbackHost(host, name) {
+  const match = /^(localhost|127\.0\.0\.1|\[::1\]):\d+$/iu.exec(host || "");
+  if (!match) {
+    throw new Error(name + " must point to a loopback emulator host, not a remote service.");
+  }
 }
 
-async function withEmulatorProject(projectId, callback) {
-  // Each scenario gets its own emulator project namespace so registry/auth state
-  // cannot leak from one case into another. The IDs are deliberately demo-only.
-  if (!projectId.startsWith("demo-ram-clinics-bootstrap-")) {
-    throw new Error("Refusing to use a non-demo project ID in the bootstrap emulator test.");
+assertLoopbackHost(AUTH_EMULATOR_HOST, "FIREBASE_AUTH_EMULATOR_HOST");
+assertLoopbackHost(FIRESTORE_EMULATOR_HOST, "FIRESTORE_EMULATOR_HOST");
+
+async function resetEmulatorState(auth, db) {
+  // The integration suite uses one demo project ID for all emulators. Clean
+  // previous synthetic state before each scenario so the suite tests isolation
+  // rather than relying on the emulator's multi-project mode.
+  const users = [];
+  let pageToken;
+  do {
+    const page = await auth.listUsers(1000, pageToken);
+    users.push(...page.users);
+    pageToken = page.pageToken;
+  } while (pageToken);
+
+  for (let offset = 0; offset < users.length; offset += 1000) {
+    const batch = users.slice(offset, offset + 1000);
+    if (batch.length) await auth.deleteUsers(batch.map(user => user.uid));
   }
-  const app = initializeApp({ projectId }, "bootstrap-integration-" + projectId);
+
+  for (const collection of await db.listCollections()) {
+    await db.recursiveDelete(collection);
+  }
+}
+
+async function withEmulatorProject(callback) {
+  const app = initializeApp({ projectId: PROJECT_ID }, "bootstrap-integration");
   const auth = getAuth(app);
   const db = getFirestore(app);
   try {
-    return await callback({ projectId, approvedProjectId: projectId, auth, db });
+    await resetEmulatorState(auth, db);
+    return await callback({ projectId: PROJECT_ID, approvedProjectId: PROJECT_ID, auth, db });
   } finally {
     await deleteApp(app);
   }
@@ -40,7 +63,7 @@ async function createVerifiedOwner(auth, suffix) {
 }
 
 test("dry-run preflight is read-only against real Auth and Firestore emulators", async () => {
-  await withEmulatorProject("demo-ram-clinics-bootstrap-dry", async env => {
+  await withEmulatorProject(async env => {
     const owner = await createVerifiedOwner(env.auth, "dry");
     const result = await bootstrapFirstClinicManager({
       ...env,
@@ -57,7 +80,7 @@ test("dry-run preflight is read-only against real Auth and Firestore emulators",
 });
 
 test("confirmed first-owner apply writes a valid registry, marker, and Auth claim in the emulators", async () => {
-  await withEmulatorProject("demo-ram-clinics-bootstrap-apply", async env => {
+  await withEmulatorProject(async env => {
     const owner = await createVerifiedOwner(env.auth, "apply");
     const result = await bootstrapFirstClinicManager({
       ...env,
@@ -81,7 +104,7 @@ test("confirmed first-owner apply writes a valid registry, marker, and Auth clai
 });
 
 test("a nested subcollection beneath a missing parent blocks bootstrap in the real Firestore emulator", async () => {
-  await withEmulatorProject("demo-ram-clinics-bootstrap-nested", async env => {
+  await withEmulatorProject(async env => {
     const owner = await createVerifiedOwner(env.auth, "nested");
     await env.db.doc(
       "ram_care_nested_archive/missing-parent/records/record-1",
