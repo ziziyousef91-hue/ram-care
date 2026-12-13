@@ -24,6 +24,7 @@ const authAdmin = getAuth();
 export const auditAndApproveStaffReadiness = onCall(
   createReadinessHandler({
     db,
+    auth: authAdmin,
     HttpsError,
     auditPatientReadiness,
   })
