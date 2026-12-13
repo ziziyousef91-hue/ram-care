@@ -52,6 +52,9 @@ export async function requireCurrentAdmin(request, { db, auth, HttpsError }) {
       if (!activeUids.includes(uid)) {
         fail(HttpsError, "permission-denied", "This account is not active in the trusted manager registry.");
       }
+      if (!marker.exists || marker.data()?.active !== true) {
+        fail(HttpsError, "permission-denied", "This manager has no active server-owned access marker.");
+      }
     }
   } catch (error) {
     if (error?.code === "permission-denied" || error?.code === "failed-precondition") throw error;
