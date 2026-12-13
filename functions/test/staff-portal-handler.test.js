@@ -9,11 +9,15 @@ class TestHttpsError extends Error {
 function fakeEnvironment({
   users = [{ uid: "verified-staff-uid", email: "staff@example.com", emailVerified: true }],
   profiles = {},
+  sessionReadiness = null,
   failProfileWrite = false,
 } = {}) {
   const documents = new Map(Object.entries(profiles).map(([uid, profile]) => [
     "ram_care_users/" + uid, structuredClone(profile),
   ]));
+  if (sessionReadiness !== null) {
+    documents.set("ram_care_security_config/sessionDoctorAccessV1", structuredClone(sessionReadiness));
+  }
   const db = {
     doc(path) {
       return {
@@ -89,6 +93,25 @@ test("is idempotent for the same active role but does not silently reactivate a 
   await assert.rejects(handler(inactive)({ ...ADMIN, ...INPUT }), error => error.code === "failed-precondition");
 });
 
+test("session-doctor assignment requires a passed server readiness marker", async () => {
+  const closed = fakeEnvironment();
+  await assert.rejects(
+    handler(closed)({ ...ADMIN, data: { email: "staff@example.com", role: "session_doctor" } }),
+    error => error.code === "failed-precondition",
+  );
+  assert.equal(closed.documents.has("ram_care_users/verified-staff-uid"), false);
+
+  const ready = fakeEnvironment({
+    sessionReadiness: { sessionsReady: true, invalidCount: 0, sessionsCount: 0 },
+  });
+  assert.deepEqual(
+    await handler(ready)({ ...ADMIN, data: { email: "staff@example.com", role: "session_doctor" } }),
+    { assigned: true, alreadyAssigned: false, role: "session_doctor" },
+  );
+  assert.deepEqual(ready.documents.get("ram_care_users/verified-staff-uid"), {
+    role: "session_doctor", active: true,
+  });
+});
 test("rejects unsupported roles, malformed email, self assignment, and storage failure", async () => {
   const env = fakeEnvironment();
   await assert.rejects(handler(env)({ ...ADMIN, data: { email: "bad", role: "reception" } }), error => error.code === "invalid-argument");
