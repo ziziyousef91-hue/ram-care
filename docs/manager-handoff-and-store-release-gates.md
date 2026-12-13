@@ -45,15 +45,15 @@ Before invoking the UI's one-time initialization, verify the Firebase project, t
 
 ## Manager account handoff
 
-1. Use an email account owned and controlled by the clinic, not an employee's personal address.
-2. From the trusted manager panel, create a candidate account. The new account is not an administrator yet.
-3. Give the intended recipient the email-verification and password-reset links securely. Never publish these links in tickets, logs, or chat.
-4. After the recipient verifies the email, grant manager access using the candidate UID.
-5. Have the new clinic manager sign in and verify access to the dashboard, patient linking, and account administration.
-6. From the new manager's session, revoke the temporary developer/seller manager UID. The server first closes the server-owned `ram_care_admin_access/{uid}` marker, so a stale token is denied by Firestore rules, then removes the Auth custom claim and attempts to revoke refresh tokens.
-7. Never revoke the last active manager. Never revoke the current session's own UID. Keep the clinic manager active while removing the previous manager.
+1. The clinic owner creates their own account through a buyer-controlled sign-up flow and verifies their own email. The current UI does not implement that flow yet, so this checklist cannot be completed through the current UI.
+2. After the intended owner has a verified account, the trusted manager nominates the existing account by email. The nomination callable does not create accounts or send/return verification or password-reset links.
+3. Confirm the nomination is pending and that the account has no existing staff/patient profile.
+4. Grant manager access only after the account's verified email matches the nomination. The grant is a separate trusted action; nomination alone does not grant access.
+5. Have the clinic owner sign in and verify manager access before revoking the temporary developer/seller manager account.
+6. Complete the separate transfer of cloud project, billing, hosting, domain, repository, signing keys, and store-publisher ownership as applicable.
+7. Never revoke the last active manager or the current session's own UID. Keep the clinic manager active while removing the previous manager.
 
-The manager UID and setup links are sensitive. Treat the setup links as bearer credentials until used or expired.
+The manager UID is sensitive operational information. Never generate or pass verification/password-reset links through the seller's session or place credentials in tickets, logs, or chat.
 
 ## Session-doctor model
 
