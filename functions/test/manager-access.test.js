@@ -22,7 +22,7 @@ test("Cloud Functions inject the runtime Firebase project into all manager-acces
     /const runtimeProjectId = process\.env\.GCLOUD_PROJECT[\s\S]*\|\| adminApp\.options\.projectId/,
   );
 
-  assert.match(source, /const approvedManagerProjectId = process\.env\.RAM_CLINICS_MANAGER_PROJECT_ID \|\| ""/);
+  assert.match(source, /const approvedProjectId = process\.env\.RAM_CLINICS_APPROVED_PROJECT_ID \|\| ""/);
 
   for (const handlerName of [
     "createInitializeManagerRegistryHandler",
@@ -31,7 +31,7 @@ test("Cloud Functions inject the runtime Firebase project into all manager-acces
     "createRevokeManagerRoleHandler",
   ]) {
     assert.ok(
-      source.includes(`${handlerName}({ db, auth: getAuth(), HttpsError, projectId: runtimeProjectId, approvedProjectId: approvedManagerProjectId })`),
+      source.includes(`${handlerName}({ db, auth: getAuth(), HttpsError, projectId: runtimeProjectId, approvedProjectId })`),
       `${handlerName} must receive the resolved runtime project ID`,
     );
   }
@@ -205,6 +205,19 @@ function handler(env, factory, options = {}) {
   });
 }
 
+test("every deployed callable is wrapped in the shared approved-project guard", () => {
+  const source = readFileSync(resolve(functionsRoot, "index.js"), "utf8");
+  assert.match(source, /function approvedCallable\(handler\)/);
+  assert.match(source, /assertApprovedFirebaseProject\(HttpsError, runtimeProjectId, approvedProjectId\)/);
+
+  const callableBlocks = [...source.matchAll(/export const [A-Za-z0-9_]+ = onCall\([\s\S]*?\n\);/g)]
+    .map(match => match[0]);
+  assert.equal(callableBlocks.length, 11, "all 11 callable functions must be accounted for");
+  for (const block of callableBlocks) {
+    assert.match(block, /approvedCallable\(/, "each callable must fail closed on an unapproved project");
+  }
+});
+
 test("all manager-access mutations fail closed in the test-only Firebase project", async () => {
   const env = environment();
   const registryBefore = env.db.inspect("ram_care_security_config/managerRegistryV1");
@@ -244,7 +257,7 @@ test("all manager-access mutations fail closed in the test-only Firebase project
 });
 
 test("all manager-access mutations fail closed on a non-test project that has not been explicitly approved", async () => {
-  const projectEnvKeys = ["GCLOUD_PROJECT", "GCP_PROJECT", "GOOGLE_CLOUD_PROJECT", "RAM_CLINICS_MANAGER_PROJECT_ID"];
+  const projectEnvKeys = ["GCLOUD_PROJECT", "GCP_PROJECT", "GOOGLE_CLOUD_PROJECT", "RAM_CLINICS_APPROVED_PROJECT_ID"];
   const originalEnv = new Map(projectEnvKeys.map(key => [key, process.env[key]]));
   for (const key of projectEnvKeys) delete process.env[key];
 
