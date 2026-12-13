@@ -52,6 +52,55 @@ function normalizeEmail(value) {
   return typeof value === "string" ? value.trim().toLowerCase() : "";
 }
 
+export function createInitializeManagerRegistryHandler({ db, auth, HttpsError }) {
+  return async function initializeManagerRegistry(request) {
+    const actorUid = await requireCurrentAdmin(request, { db, auth, HttpsError });
+    const requested = request.data?.managerUids;
+    if (!Array.isArray(requested) || requested.length < 1 || requested.length > 20
+      || requested.some(uid => !validUid(uid))
+      || new Set(requested).size !== requested.length
+      || !requested.includes(actorUid)) {
+      fail(HttpsError, "invalid-argument", "Provide a unique list of 1–20 existing manager UIDs that includes your own account.");
+    }
+
+    const verifiedManagers = [];
+    try {
+      for (const uid of requested) {
+        const user = await auth.getUser(uid);
+        if (user.disabled === true || user.customClaims?.admin !== true) {
+          fail(HttpsError, "failed-precondition", "Every listed account must already be an enabled manager. No new manager claims are granted by initialization.");
+        }
+        verifiedManagers.push(uid);
+      }
+    } catch (error) {
+      if (error?.code === "failed-precondition") throw error;
+      fail(HttpsError, "failed-precondition", "Every listed manager account must exist and be verifiable.");
+    }
+
+    try {
+      await db.runTransaction(async transaction => {
+        const registryRef = db.doc(MANAGER_REGISTRY_PATH);
+        const snapshot = await transaction.get(registryRef);
+        if (snapshot.exists) {
+          fail(HttpsError, "already-exists", "The manager registry already exists; initialization is one-time only.");
+        }
+        transaction.set(registryRef, {
+          initialized: true,
+          activeUids: verifiedManagers,
+          updatedAt: new Date().toISOString(),
+        });
+        for (const uid of verifiedManagers) {
+          transaction.set(db.doc("ram_care_admin_access/" + uid), { active: true });
+        }
+      });
+    } catch (error) {
+      if (error?.code === "already-exists" || error?.code === "failed-precondition") throw error;
+      fail(HttpsError, "unavailable", "The manager registry could not be initialized safely.");
+    }
+    return { success: true, initialized: true, managerCount: verifiedManagers.length };
+  };
+}
+
 export function createManagerCandidateHandler({ db, auth, HttpsError }) {
   return async function createManagerCandidate(request) {
     const actorUid = await requireCurrentAdmin(request, { db, auth, HttpsError });
@@ -194,6 +243,9 @@ export function createRevokeManagerRoleHandler({ db, auth, HttpsError }) {
           transaction.get(markerRef),
         ]);
         const activeUids = registryUids(registrySnapshot.exists ? registrySnapshot.data() : null);
+        if (!activeUids.includes(actorUid)) {
+          fail(HttpsError, "permission-denied", "The acting account is not active in the trusted manager registry.");
+        }
         if (!activeUids.includes(uid)) {
           fail(HttpsError, "failed-precondition", "The selected manager is not active in the trusted registry.");
         }
