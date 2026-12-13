@@ -128,7 +128,7 @@ function fakeRequest({ method = "POST", origin = ORIGIN, ip = "192.0.2.25", body
 
 test("accepts the production Pages origin and branch preview subdomains only", () => {
   assert.equal(isAllowedPublicBookingOrigin(ORIGIN), true);
-  assert.equal(isAllowedPublicBookingOrigin("https://a2276b37.ram-clinics-ui.pages.dev"), true);
+  assert.equal(isAllowedPublicBookingOrigin("https://a2276b37.ram-clinics-ui.pages.dev"), false);
   assert.equal(isAllowedPublicBookingOrigin("https://example.com"), false);
   assert.equal(isAllowedPublicBookingOrigin("http://ram-clinics-ui.pages.dev"), false);
   assert.equal(isAllowedPublicBookingOrigin("https://ram-clinics-ui.pages.dev.attacker.example"), false);
@@ -155,6 +155,10 @@ test("rejects extra fields, missing consent, malformed phones, and past or dista
   assert.equal(validatePublicBookingInput(validInput({ date: "2026-05-09" }), FIXED_NOW).reason, "date_out_of_range");
   assert.equal(validatePublicBookingInput(validInput({ date: "2026-08-20" }), FIXED_NOW).reason, "date_out_of_range");
   assert.equal(validatePublicBookingInput(validInput({ time: "12:00" }), FIXED_NOW).reason, "invalid_time");
+  assert.equal(
+    validatePublicBookingInput(validInput({ date: "2026-05-10", time: "20:30" }), new Date("2026-05-10T18:00:00.000Z")).reason,
+    "time_in_past",
+  );
 });
 
 test("honeypot submissions receive a generic success response but write no booking", async () => {
