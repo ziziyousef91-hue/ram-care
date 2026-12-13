@@ -126,6 +126,17 @@ async function run() {
       /نسخة معاينة غير متصلة بنظام الحسابات/,
       "owner signup should clearly block account creation on preview hosts");
 
+    await ownerSignupPage.locator("#showExistingAccountButton").click();
+    assert.equal(await ownerSignupPage.locator("#ownerSignupForm").isVisible(), false,
+      "existing owners should be able to switch away from account creation");
+    assert.equal(await ownerSignupPage.locator("#ownerExistingForm").isVisible(), true,
+      "existing owners should have a separate verification-resend form");
+    assert.equal(await ownerSignupPage.locator("#ownerExistingSubmit").isDisabled(), true,
+      "preview hosts must not sign into Firebase to resend verification");
+    await ownerSignupPage.locator("#backToOwnerSignupButton").click();
+    assert.equal(await ownerSignupPage.locator("#ownerSignupForm").isVisible(), true,
+      "owners should be able to return to the signup form");
+
 
     const bookingPage = await browser.newPage({ serviceWorkers: "block" });
     let submittedPayload = null;
