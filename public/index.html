@@ -2584,6 +2584,18 @@
         btn.onclick = async () => {
           const b = state.bookings.find(x => x.id === btn.dataset.confirmBk);
           if (!b) return;
+          const conflict = state.bookings.find(other =>
+            other.id !== b.id &&
+            other.date === b.date &&
+            normalizeBookingTime(other.time) === normalizeBookingTime(b.time) &&
+            other.branch === b.branch &&
+            other.status !== "ملغي" &&
+            (other.arrived === true || other.status === "مؤكد" || other.status === "تم الدخول للطبيب")
+          );
+          if (conflict) {
+            alert("لا يمكن تأكيد الموعد: نفس الوقت محجوز بالفعل في هذا الفرع. اختاري وقتًا آخر أو ألغِي الطلب المتعارض.");
+            return;
+          }
           b.status = "مؤكد";
           b.updatedAt = new Date().toISOString();
           await saveRecord("bookings", b);
