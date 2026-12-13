@@ -65,7 +65,7 @@ export const deletePatientAccount = onCall(
 // Session-doctor access is closed until a trusted server audit approves every record.
 export const auditAndApproveSessionDoctors = onCall(
   { region: "us-central1", maxInstances: 3, memory: "256MiB" },
-  createSessionReadinessHandler({ db, HttpsError })
+  createSessionReadinessHandler({ db, auth: authAdmin, HttpsError })
 );
 
 export const createManagerCandidate = onCall(
