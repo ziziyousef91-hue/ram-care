@@ -6,6 +6,8 @@ This is a release checklist, not evidence that a release has already happened. T
 
 The developer's current Firebase Auth account and its existing `admin: true` claim are temporary development access. They are **not** the clinic's permanent owner account, and their UID must not be hard-coded as the clinic manager.
 
+**Prerequisite before owner signup:** create and independently confirm the clinic-owned Firebase project first. Then configure the same project ID consistently in the four client allowlists/configs, the public-booking endpoint URL/allowlist, and the Cloud Functions `RAM_CLINICS_APPROVED_PROJECT_ID`; run the review CI, publish only the reviewed source with `public/` as the Pages root, and verify the deployed route contents. The current public Pages URL still serves the old test-project app and does not serve the new owner-signup or standalone booking pages, so do not attempt initial signup there.
+
 **Preferred path for a brand-new clinic-owned Firebase project with no existing admin claims:** the buyer controls the initial owner account, and a trusted operator uses the guarded first-owner bootstrap utility from this review branch. This avoids copying the seller's test UID or granting the seller a lasting role.
 
 1. Create a new owner account through the buyer-controlled `public/manager-signup.html` flow and verify the email. The owner must control the mailbox; never create the account on their behalf or receive verification/reset links.
