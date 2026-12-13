@@ -77,6 +77,19 @@ test("links only an existing, verified patient account to an existing record", a
   });
 });
 
+test("refuses to link a different account that already has the trusted admin claim", async () => {
+  const adminUser = fakeEnvironment({
+    users: [{
+      uid: "second-admin",
+      email: "patient@example.com",
+      emailVerified: true,
+      customClaims: { admin: true },
+    }],
+  });
+  await assert.rejects(handler(adminUser)({ ...ADMIN, ...INPUT }), (error) => error.code === "failed-precondition");
+  assert.equal(adminUser.documents.has("ram_care_users/second-admin"), false);
+});
+
 test("does not link unverified or missing accounts", async () => {
   const unverified = fakeEnvironment({
     users: [{ uid: "unverified", email: "patient@example.com", emailVerified: false }],
