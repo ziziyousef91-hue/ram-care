@@ -11,7 +11,8 @@
     "test": "node --test test/*.test.js",
     "readiness:audit": "node scripts/approve-staff-readiness.mjs",
     "managers:list": "node scripts/list-admin-claim-users.mjs",
-    "managers:bootstrap": "node scripts/bootstrap-first-manager.mjs"
+    "managers:bootstrap": "node scripts/bootstrap-first-manager.mjs",
+    "test:bootstrap-emulator": "node --test test/initial-manager-bootstrap.emulator.test.mjs"
   },
   "dependencies": {
     "firebase-admin": "^13.0.0",
