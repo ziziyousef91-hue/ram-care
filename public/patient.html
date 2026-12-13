@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0d9488" />
+  <title>بوابة المريض | RAM CLINICS</title>
+  <style>
+    :root { color-scheme: light; --ink:#0f172a; --muted:#64748b; --line:#dbe4ea; --panel:#fff; --page:#f1f5f9; --teal:#0d9488; --deep:#0f766e; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; padding:24px 14px calc(24px + env(safe-area-inset-bottom)); font-family:system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--page); color:var(--ink); line-height:1.65; }
+    main { width:min(100%,720px); margin:0 auto; }
+    header { text-align:center; margin:8px auto 22px; }
+    .brand { display:inline-flex; flex-direction:column; align-items:center; gap:3px; }
+    .brand-mark { width:52px; height:52px; display:grid; place-items:center; border-radius:16px; color:white; background:var(--teal); font-size:27px; font-weight:800; }
+    h1 { margin:10px 0 4px; font-size:1.55rem; }
+    .muted { color:var(--muted); margin:0; }
+    .card { background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:22px; margin:14px 0; box-shadow:0 6px 18px rgba(15,23,42,.04); }
+    label { display:block; margin:13px 0 5px; font-weight:650; }
+    input { display:block; width:100%; min-height:46px; padding:11px 12px; border:1px solid #b8c7d2; border-radius:10px; background:#fff; color:var(--ink); font:inherit; }
+    button { min-height:46px; border:0; border-radius:11px; padding:10px 15px; font:inherit; font-weight:700; cursor:pointer; }
+    button:disabled { opacity:.55; cursor:wait; }
+    .primary { display:block; width:100%; margin-top:16px; color:#fff; background:var(--teal); }
+    .secondary { color:var(--deep); background:#ccfbf1; }
+    .button-row { display:flex; flex-wrap:wrap; gap:10px; margin-top:14px; }
+    .button-row > * { flex:1 1 180px; }
+    .notice { border-radius:12px; background:#f8fafc; border:1px solid var(--line); padding:12px 14px; margin-top:14px; white-space:pre-line; overflow-wrap:anywhere; }
+    .notice.error { color:#991b1b; background:#fef2f2; border-color:#fecaca; }
+    .notice.success { color:#065f46; background:#ecfdf5; border-color:#a7f3d0; }
+    .hidden { display:none !important; }
+    .data-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:10px; }
+    .data-item { padding:12px; background:#f8fafc; border:1px solid var(--line); border-radius:12px; min-width:0; }
+    .data-item strong { display:block; color:var(--muted); font-size:.82rem; font-weight:600; }
+    .data-item span { display:block; margin-top:3px; overflow-wrap:anywhere; }
+    .booking { border:1px solid var(--line); border-radius:12px; padding:13px; margin-top:10px; }
+    .booking h3 { margin:0 0 4px; font-size:1rem; }
+    a { color:var(--deep); font-weight:650; }
+    .footer { text-align:center; color:var(--muted); font-size:.88rem; padding:8px 0 20px; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">R</div>
+        <h1>RAM CLINICS</h1>
+      </div>
+      <p class="muted">بوابة المريض — دخول آمن إلى بياناتك الشخصية</p>
+    </header>
+
+    <section class="card" id="authCard">
+      <h2 id="authHeading">تسجيل دخول المريض</h2>
+      <p class="muted">تسجيل الدخول لا يربط الحساب بملف طبي تلقائيًا. العيادة تتحقق من هويتك وتربط حسابك بالملف الصحيح.</p>
+      <form id="loginForm">
+        <label for="loginEmail">البريد الإلكتروني</label>
+        <input id="loginEmail" type="email" autocomplete="username" required maxlength="254" />
+        <label for="loginPassword">كلمة المرور</label>
+        <input id="loginPassword" type="password" autocomplete="current-password" required minlength="8" />
+        <button class="primary" id="loginButton" type="submit">دخول</button>
+      </form>
+      <form id="registerForm" class="hidden">
+        <label for="registerEmail">البريد الإلكتروني</label>
+        <input id="registerEmail" type="email" autocomplete="email" required maxlength="254" />
+        <label for="registerPassword">أنشئي كلمة مرور (8 أحرف على الأقل)</label>
+        <input id="registerPassword" type="password" autocomplete="new-password" required minlength="8" />
+        <label for="registerPasswordAgain">تأكيد كلمة المرور</label>
+        <input id="registerPasswordAgain" type="password" autocomplete="new-password" required minlength="8" />
+        <button class="primary" id="registerButton" type="submit">إنشاء حساب وإرسال رسالة تأكيد</button>
+      </form>
+      <div class="button-row">
+        <button class="secondary" id="toggleRegister" type="button">إنشاء حساب جديد</button>
+        <a class="secondary" href="./booking.html" style="display:grid;place-items:center;border-radius:11px;text-decoration:none;padding:10px 12px;">حجز موعد بدون حساب</a>
+      </div>
+      <div id="authNotice" class="notice" role="status" aria-live="polite">إذا كان لديك حساب مريض مرتبط بالعيادة، سجّلي الدخول بالبريد وكلمة المرور.</div>
+      <div id="verifyActions" class="button-row hidden">
+        <button class="secondary" id="resendVerification" type="button">إعادة إرسال رسالة التأكيد</button>
+        <button class="secondary" id="refreshVerification" type="button">أكدت البريد — تحققي مرة أخرى</button>
+      </div>
+    </section>
+
+    <section id="portal" class="hidden">
+      <div class="card">
+        <h2 id="patientGreeting">ملفي في RAM CLINICS</h2>
+        <p class="muted">المعلومات المعروضة مرتبطة بملفك المعتمد فقط. لا تظهَر هنا الملاحظات الداخلية أو تفاصيل الحسابات المالية.</p>
+        <div id="patientDetails" class="data-grid" style="margin-top:14px;"></div>
+      </div>
+      <div class="card">
+        <h2>خطة المتابعة</h2>
+        <div id="treatmentDetails" class="notice">لا توجد خطة متابعة مسجلة حاليًا.</div>
+      </div>
+      <div class="card">
+        <h2>مواعيدي</h2>
+        <p class="muted">المواعيد التي ربطها الاستقبال بملفك فقط. طلب الحجز العام يظل غير مؤكد حتى تتواصل العيادة معك.</p>
+        <div id="patientBookings"></div>
+        <p style="margin-bottom:0;"><a href="./booking.html">طلب موعد جديد</a></p>
+      </div>
+      <div class="button-row">
+        <button class="secondary" id="refreshPortal" type="button">تحديث البيانات</button>
+        <button class="secondary" id="logoutButton" type="button">تسجيل الخروج</button>
+      </div>
+      <div id="portalNotice" class="notice" role="status" aria-live="polite"></div>
+    </section>
+
+    <p class="footer">RAM CLINICS — <a href="./privacy.html">سياسة الخصوصية</a> · <a href="./index.html">دخول إدارة العيادة</a></p>
+  </main>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
+      sendEmailVerification, signOut, reload, setPersistence, browserLocalPersistence
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore, doc, getDoc, collection, query, where, getDocs
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDdcF4WAlu3zmUo73guyM3aLq_J7C4ww-0",
+      authDomain: "ram-care-security-test.firebaseapp.com",
+      projectId: "ram-care-security-test",
+      storageBucket: "ram-care-security-test.firebasestorage.app",
+      messagingSenderId: "1004264424521",
+      appId: "1:1004264424521:web:6c959b9494283536c6b98"
+    };
+
+    const allowedHost = location.hostname === "ram-clinics-ui.pages.dev" || location.hostname === "localhost" || location.hostname === "127.0.0.1";
+    const authNotice = document.getElementById("authNotice");
+    const authCard = document.getElementById("authCard");
+    const portal = document.getElementById("portal");
+    const loginForm = document.getElementById("loginForm");
+    const registerForm = document.getElementById("registerForm");
+    const toggleRegister = document.getElementById("toggleRegister");
+    const verifyActions = document.getElementById("verifyActions");
+    const portalNotice = document.getElementById("portalNotice");
+    let mode = "login";
+    let sessionGeneration = 0;
+    let lastUser = null;
+
+    function message(text, kind = "") {
+      authNotice.textContent = text;
+      authNotice.className = "notice" + (kind ? " " + kind : "");
+    }
+    function portalMessage(text, kind = "") {
+      portalNotice.textContent = text;
+      portalNotice.className = "notice" + (kind ? " " + kind : "");
+    }
+    function escapeHtml(value) {
+      return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+    function showMode(nextMode) {
+      mode = nextMode;
+      const register = mode === "register";
+      document.getElementById("authHeading").textContent = register ? "إنشاء حساب مريض" : "تسجيل دخول المريض";
+      loginForm.classList.toggle("hidden", register);
+      registerForm.classList.toggle("hidden", !register);
+      toggleRegister.textContent = register ? "لدي حساب بالفعل" : "إنشاء حساب جديد";
+      message(register
+        ? "بعد إنشاء الحساب، افتحي رسالة تأكيد البريد. لن تظهر بيانات المرضى حتى تتحقق العيادة من الربط بملفك."
+        : "إذا كان لديك حساب مريض مرتبط بالعيادة، سجّلي الدخول بالبريد وكلمة المرور.");
+    }
+
+    if (!allowedHost) {
+      message("نسخة معاينة غير متصلة ببيانات العيادة. استخدمي الرابط الأساسي RAM CLINICS.", "error");
+      document.getElementById("loginButton").disabled = true;
+      document.getElementById("registerButton").disabled = true;
+    } else {
+      const app = initializeApp(firebaseConfig, "ramClinicsPatientPortal");
+      const auth = getAuth(app);
+      const db = getFirestore(app);
+      await setPersistence(auth, browserLocalPersistence);
+
+      async function loadLinkedPatient(user, generation) {
+        if (!user || generation !== sessionGeneration) return;
+        lastUser = user;
+        if (!user.emailVerified) {
+          portal.classList.add("hidden");
+          authCard.classList.remove("hidden");
+          verifyActions.classList.remove("hidden");
+          loginForm.classList.add("hidden");
+          registerForm.classList.add("hidden");
+          toggleRegister.classList.add("hidden");
+          message("تحققي من بريدك الإلكتروني من الرسالة التي أرسلناها. بعد التأكيد اضغطي «أكدت البريد — تحققي مرة أخرى». لن تظهر أي بيانات قبل ذلك.", "success");
+          return;
+        }
+
+        verifyActions.classList.add("hidden");
+        try {
+          const profileSnapshot = await getDoc(doc(db, "ram_care_users", user.uid));
+          if (generation !== sessionGeneration || auth.currentUser?.uid !== user.uid) return;
+          if (!profileSnapshot.exists()) {
+            portal.classList.add("hidden");
+            authCard.classList.remove("hidden");
+            loginForm.classList.remove("hidden");
+            registerForm.classList.add("hidden");
+            toggleRegister.classList.remove("hidden");
+            message("تم تأكيد البريد، لكن العيادة لم تربط الحساب بملف مريض بعد. تواصلي مع الاستقبال؛ لن نعرض بيانات حتى يتم الربط المعتمد.", "error");
+            return;
+          }
+
+          const profile = profileSnapshot.data();
+          const patientId = profile?.patientId;
+          if (profile?.role !== "patient" || profile?.active !== true
+            || typeof patientId !== "string" || !patientId || patientId.includes("/")) {
+            portal.classList.add("hidden");
+            authCard.classList.remove("hidden");
+            loginForm.classList.remove("hidden");
+            registerForm.classList.add("hidden");
+            toggleRegister.classList.remove("hidden");
+            message("هذا الحساب غير مرتبط ببوابة مريض نشطة. راجعي العيادة أو استخدمي رابط إدارة العيادة للحسابات المخصصة للموظفين.", "error");
+            return;
+          }
+
+          const [contactResult, adminResult, treatmentResult, bookingResult] = await Promise.allSettled([
+            getDoc(doc(db, "ram_care_patient_contacts", patientId)),
+            getDoc(doc(db, "ram_care_patient_admin", patientId)),
+            getDoc(doc(db, "ram_care_patient_treatment", patientId)),
+            getDocs(query(collection(db, "ram_care_bookings"), where("patientId", "==", patientId)))
+          ]);
+          if (generation !== sessionGeneration || auth.currentUser?.uid !== user.uid) return;
+
+          const contact = contactResult.status === "fulfilled" && contactResult.value.exists()
+            ? contactResult.value.data() : {};
+          const admin = adminResult.status === "fulfilled" && adminResult.value.exists()
+            ? adminResult.value.data() : {};
+          const treatment = treatmentResult.status === "fulfilled" && treatmentResult.value.exists()
+            ? treatmentResult.value.data() : {};
+          if (contactResult.status !== "fulfilled" || !contact.name) {
+            throw new Error("تعذر تحميل ملف المريض المرتبط. تواصلي مع الاستقبال للتحقق من ربط الحساب.");
+          }
+
+          document.getElementById("patientGreeting").textContent = "أهلًا " + contact.name;
+          const details = [
+            ["الاسم", contact.name], ["رقم التواصل", contact.phone],
+            ["الفرع", admin.branch], ["نوع المتابعة", admin.type],
+            ["الطبيب المعالج", admin.doctor], ["الحالة الحالية", admin.stage]
+          ];
+          document.getElementById("patientDetails").innerHTML = details.map(([label, value]) =>
+            '<div class="data-item"><strong>' + escapeHtml(label) + '</strong><span>' + escapeHtml(value || "غير مسجل") + '</span></div>'
+          ).join("");
+
+          const treatmentPieces = [
+            treatment.treatmentPlan ? "خطة العلاج:\n" + treatment.treatmentPlan : "",
+            treatment.sessionsPlan ? "خطة الجلسات:\n" + treatment.sessionsPlan : ""
+          ].filter(Boolean);
+          document.getElementById("treatmentDetails").textContent =
+            treatmentPieces.length ? treatmentPieces.join("\n\n") : "لا توجد خطة متابعة مسجلة حاليًا.";
+
+          const bookings = bookingResult.status === "fulfilled"
+            ? bookingResult.value.docs.map((snapshot) => ({ ...snapshot.data(), id: snapshot.id }))
+            : [];
+          bookings.sort((a, b) => (String(a.date) + String(a.time)).localeCompare(String(b.date) + String(b.time)));
+          const bookingsContainer = document.getElementById("patientBookings");
+          bookingsContainer.innerHTML = bookings.length ? bookings.map(booking =>
+            '<article class="booking"><h3>' + escapeHtml(booking.visitType || "موعد") + '</h3>'
+            + '<div>' + escapeHtml(booking.date || "") + ' — ' + escapeHtml(booking.time || "") + '</div>'
+            + '<div>' + escapeHtml(booking.branch || "") + '</div>'
+            + '<div><strong>الحالة: </strong>' + escapeHtml(booking.status || "في انتظار المراجعة") + '</div></article>'
+          ).join("") : '<div class="notice">لا توجد مواعيد مرتبطة بحسابك حاليًا. يمكنك طلب موعد جديد أو التواصل مع الاستقبال لربط موعدك بملفك.</div>';
+
+          if (bookingResult.status === "rejected") {
+            bookingsContainer.innerHTML = '<div class="notice">تم تحميل ملفك، لكن تعذر تحميل المواعيد الآن.</div>';
+          }
+          authCard.classList.add("hidden");
+          portal.classList.remove("hidden");
+          portalMessage("تم التحقق من الحساب وتحميل البيانات المرتبطة بملفك فقط.", "success");
+        } catch (error) {
+          if (generation !== sessionGeneration || auth.currentUser?.uid !== user.uid) return;
+          portal.classList.add("hidden");
+          authCard.classList.remove("hidden");
+          loginForm.classList.remove("hidden");
+          message(error?.message || "تعذر تحميل بياناتك الآن. حاولي مرة أخرى.", "error");
+        }
+      }
+
+      loginForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const button = document.getElementById("loginButton");
+        button.disabled = true;
+        message("جارٍ التحقق من الحساب...");
+        try {
+          await signInWithEmailAndPassword(auth, document.getElementById("loginEmail").value.trim(), document.getElementById("loginPassword").value);
+        } catch (error) {
+          message(error.code === "auth/invalid-credential" || error.code === "auth/user-not-found"
+            ? "البريد الإلكتروني أو كلمة المرور غير صحيحة."
+            : "تعذر تسجيل الدخول. راجعي البيانات والاتصال ثم حاولي مرة أخرى.", "error");
+        } finally {
+          button.disabled = false;
+        }
+      });
+
+      registerForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const password = document.getElementById("registerPassword").value;
+        const confirmation = document.getElementById("registerPasswordAgain").value;
+        if (password.length < 8) return message("استخدمي كلمة مرور من 8 أحرف على الأقل.", "error");
+        if (password !== confirmation) return message("كلمتا المرور غير متطابقتين.", "error");
+        const button = document.getElementById("registerButton");
+        button.disabled = true;
+        try {
+          const credential = await createUserWithEmailAndPassword(auth, document.getElementById("registerEmail").value.trim(), password);
+          await sendEmailVerification(credential.user);
+          message("تم إنشاء الحساب وإرسال رسالة تأكيد. افتحي بريدك الإلكتروني أولًا؛ لن يُعرض أي ملف قبل اعتماد الربط من العيادة.", "success");
+        } catch (error) {
+          message(error.code === "auth/email-already-in-use"
+            ? "هذا البريد لديه حساب بالفعل. استخدمي تسجيل الدخول."
+            : error.code === "auth/weak-password"
+              ? "كلمة المرور ضعيفة؛ استخدمي 8 أحرف على الأقل."
+              : "تعذر إنشاء الحساب أو إرسال رسالة التأكيد. حاولي مرة أخرى.", "error");
+        } finally {
+          button.disabled = false;
+        }
+      });
+
+      toggleRegister.addEventListener("click", () => showMode(mode === "login" ? "register" : "login"));
+
+      document.getElementById("resendVerification").addEventListener("click", async () => {
+        try {
+          if (!auth.currentUser) throw new Error("سجّلي الدخول أولًا.");
+          await sendEmailVerification(auth.currentUser);
+          message("تم إرسال رسالة تأكيد جديدة.", "success");
+        } catch {
+          message("تعذر إرسال رسالة التأكيد. سجّلي الدخول مرة أخرى أو حاولي لاحقًا.", "error");
+        }
+      });
+
+      document.getElementById("refreshVerification").addEventListener("click", async () => {
+        try {
+          if (!auth.currentUser) return message("سجّلي الدخول مرة أخرى.", "error");
+          await reload(auth.currentUser);
+          sessionGeneration++;
+          await loadLinkedPatient(auth.currentUser, sessionGeneration);
+        } catch {
+          message("تعذر التحقق من حالة البريد الإلكتروني. حاولي مرة أخرى.", "error");
+        }
+      });
+
+      document.getElementById("refreshPortal").addEventListener("click", async () => {
+        if (!auth.currentUser) return;
+        sessionGeneration++;
+        await loadLinkedPatient(auth.currentUser, sessionGeneration);
+      });
+
+      document.getElementById("logoutButton").addEventListener("click", async () => {
+        sessionGeneration++;
+        await signOut(auth);
+        portal.classList.add("hidden");
+        authCard.classList.remove("hidden");
+        loginForm.reset();
+        registerForm.reset();
+        showMode("login");
+        message("تم تسجيل الخروج.");
+      });
+
+      onAuthStateChanged(auth, async (user) => {
+        sessionGeneration++;
+        const generation = sessionGeneration;
+        if (!user) {
+          lastUser = null;
+          portal.classList.add("hidden");
+          authCard.classList.remove("hidden");
+          loginForm.classList.remove("hidden");
+          verifyActions.classList.add("hidden");
+          toggleRegister.classList.remove("hidden");
+          showMode("login");
+          return;
+        }
+        await loadLinkedPatient(user, generation);
+      });
+    }
+  </script>
+</body>
+</html>
