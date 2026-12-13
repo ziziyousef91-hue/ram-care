@@ -6,8 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 test("the visible app and installed PWA metadata use the RAM CLINICS brand", () => {
-  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  const manifest = JSON.parse(readFileSync(new URL("../manifest.json", import.meta.url), "utf8"));
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  const manifest = JSON.parse(readFileSync(new URL("../public/manifest.json", import.meta.url), "utf8"));
   assert.match(html, /<title>RAM CLINICS \| إدارة العيادات<\/title>/);
   assert.match(html, /<h1>RAM CLINICS<\/h1>/);
   assert.match(html, /تسجيل الدخول إلى RAM CLINICS/);
@@ -87,7 +87,7 @@ test("all public auth pages use one Firebase client project and fail closed on t
 });
 
 test("the embedded RAM CLINICS browser module parses as JavaScript", () => {
-  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   const match = html.match(/<script type="module">([\s\S]*?)<\/script>/);
   assert.ok(match, "index.html must contain its main module script");
 
@@ -105,7 +105,7 @@ test("the embedded RAM CLINICS browser module parses as JavaScript", () => {
 });
 
 test("staff role handling validates profiles and uses the separated data model", () => {
-  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   const module = html.match(/<script type="module">([\s\S]*?)<\/script>/)?.[1] || "";
   assert.match(module, /user\.uid === ADMIN_UID/);
   assert.match(module, /getDoc\(doc\(db, "ram_care_users", user\.uid\)\)/);
@@ -140,7 +140,7 @@ test("proposed clinical Firestore rules bind write audit fields to the authentic
 
 
 test("staff browser sessions subscribe to their profile and clear records when access is revoked", () => {
-  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   assert.match(html, /function startStaffProfileListener\(uid, role, generation\)/);
   assert.match(html, /onSnapshot\(\s*doc\(db, "ram_care_users", uid\)/);
   assert.match(html, /profile\.active !== true \|\| profile\.role !== role/);
@@ -156,7 +156,7 @@ test("staff browser sessions subscribe to their profile and clear records when a
 
 
 test("booking time values stay canonical for queue validation while labels remain Arabic", () => {
-  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   const options = [...html.matchAll(/<option value="((?:[01]\d|2[0-3]):[0-5]\d)">(\d{2}:\d{2} م)<\/option>/g)]
     .map(match => [match[1], match[2]]);
   assert.equal(options.length, 11);
