@@ -1,3 +1,5 @@
+import { assertApprovedFirebaseProject } from "./project-guard.js";
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 
 function fail(HttpsError, code, message) {
@@ -10,30 +12,9 @@ function validUid(value) {
 }
 
 const MANAGER_REGISTRY_PATH = "ram_care_security_config/managerRegistryV1";
-const TEST_ONLY_FIREBASE_PROJECT_ID = "ram-care-security-test";
 
 function assertManagerProjectAllowed(HttpsError, projectId, approvedProjectId) {
-  const runtimeProjectId = projectId
-    || process.env.GCLOUD_PROJECT
-    || process.env.GCP_PROJECT
-    || process.env.GOOGLE_CLOUD_PROJECT
-    || "";
-  if (!runtimeProjectId) {
-    fail(HttpsError, "failed-precondition", "Manager-access changes are disabled because the runtime Firebase project ID could not be resolved.");
-  }
-  if (runtimeProjectId === TEST_ONLY_FIREBASE_PROJECT_ID) {
-    fail(HttpsError, "failed-precondition", "Manager-access changes are disabled in the test-only Firebase project.");
-  }
-
-  const configuredApprovedProjectId = approvedProjectId
-    || process.env.RAM_CLINICS_MANAGER_PROJECT_ID
-    || "";
-  if (!configuredApprovedProjectId) {
-    fail(HttpsError, "failed-precondition", "Manager-access changes are disabled because no clinic-approved Firebase project ID is configured.");
-  }
-  if (runtimeProjectId !== configuredApprovedProjectId) {
-    fail(HttpsError, "failed-precondition", "Manager-access changes are disabled because the runtime Firebase project is not the explicitly approved clinic project.");
-  }
+  assertApprovedFirebaseProject(HttpsError, projectId, approvedProjectId);
 }
 
 function registryUids(data) {
