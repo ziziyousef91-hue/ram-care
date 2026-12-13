@@ -17,6 +17,22 @@ test("the visible app and installed PWA metadata use the RAM CLINICS brand", () 
   assert.equal(manifest.short_name, "RAM CLINICS");
 });
 
+test("the deployed Pages entrypoint aligns manager handoff with the hardened backend", () => {
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  const moduleStart = html.indexOf('<script type="module">');
+  const moduleEnd = html.indexOf("</script>", moduleStart);
+  assert.ok(moduleStart >= 0 && moduleEnd > moduleStart, "Pages entrypoint must contain its module");
+  const module = html.slice(moduleStart, moduleEnd);
+
+  assert.match(html, /ترشيح حساب المدير الموثّق/);
+  assert.doesNotMatch(html, /emailVerificationLink|passwordResetLink|managerVerifyLink|managerPasswordLink|managerCandidateLinks/);
+  assert.ok(module.includes("getIdTokenResult(user, true)"));
+  assert.ok(module.includes('getDocFromServer(doc(db, "ram_care_security_config", "managerRegistryV1"))'));
+  assert.ok(module.includes("managerRegistryReady = true"));
+  assert.ok(module.includes("data.awaitingManagerApproval !== true"));
+  assert.ok(module.includes("Blocked app initialization: test-only Firebase project configured for an approved production host"));
+});
+
 test("the embedded RAM CLINICS browser module parses as JavaScript", () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const match = html.match(/<script type="module">([\s\S]*?)<\/script>/);
