@@ -266,9 +266,9 @@ export function createSetAccountAccessHandler({ db, auth, HttpsError }) {
 }
 
 
-export function createManagerCandidateHandler({ auth, HttpsError }) {
+export function createManagerCandidateHandler({ db, auth, HttpsError }) {
   return async function createManagerCandidate(request) {
-    await requireCurrentAdmin(request, auth, HttpsError);
+    await requireCurrentAdmin(request, db, auth, HttpsError);
     const email = cleanEmail(request.data?.email);
     if (!EMAIL_RE.test(email) || email.length > 254) {
       fail(HttpsError, "invalid-argument", "Enter a valid email address.");
