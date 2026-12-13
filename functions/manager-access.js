@@ -274,6 +274,35 @@ export function createRevokeManagerRoleHandler({ db, auth, HttpsError }) {
     } catch {
       fail(HttpsError, "not-found", "The selected manager account does not exist.");
     }
+    // Idempotent recovery for a prior revoke whose Firestore transaction succeeded
+    // but whose Auth claim update failed (or whose successful response was lost).
+    // Only treat this as a revoked account when both server-owned controls agree.
+    try {
+      const [registrySnapshot, markerSnapshot] = await Promise.all([
+        db.doc(MANAGER_REGISTRY_PATH).get(),
+        db.doc("ram_care_admin_access/" + uid).get(),
+      ]);
+      const activeUids = registryUids(registrySnapshot.exists ? registrySnapshot.data() : null);
+      if (!activeUids.includes(uid) && markerSnapshot.exists && markerSnapshot.data()?.active === false) {
+        if (target.customClaims?.admin === true) {
+          const claims = { ...(target.customClaims || {}) };
+          delete claims.admin;
+          try {
+            await auth.setCustomUserClaims(uid, claims);
+            if (typeof auth.revokeRefreshTokens === "function") {
+              try { await auth.revokeRefreshTokens(uid); } catch {}
+            }
+          } catch {
+            fail(HttpsError, "internal", "Firestore access is blocked, but Auth cleanup is still pending. Retry this revocation.");
+          }
+        }
+        return { success: true, uid, email: target.email || "", role: "unassigned", alreadyRevoked: true };
+      }
+    } catch (error) {
+      if (error?.code === "internal") throw error;
+      if (error?.code === "failed-precondition" || error?.code === "permission-denied") throw error;
+      fail(HttpsError, "unavailable", "The manager registry could not be checked before revocation recovery.");
+    }
     if (target.customClaims?.admin !== true) {
       fail(HttpsError, "failed-precondition", "The selected account is not a manager.");
     }
