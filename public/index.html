@@ -2382,7 +2382,7 @@
           result.className = "notice error";
           return;
         }
-        if (!email || !["reception", "doctor", "nursing", "intern"].includes(role)) {
+        if (!email || !["reception", "doctor", "nursing", "session_doctor", "intern"].includes(role)) {
           result.textContent = "أدخلي بريدًا صحيحًا واختاري دورًا من القائمة.";
           result.className = "notice error";
           return;
@@ -2390,7 +2390,8 @@
         const roleNames = {
           reception: "الاستقبال",
           doctor: "الطبيب",
-          nursing: "التمريض / أخصائي الجلسات",
+          nursing: "التمريض",
+          session_doctor: "دكتور الجلسات — الجلسات المسندة فقط",
           intern: "متدرب — صلاحيات محدودة"
         };
         if (!window.confirm("هل تحققتِ من هوية الموظف وملكية البريد الإلكتروني؟ سيُمنح هذا البريد دور: " + roleNames[role] + ".")) return;
@@ -2405,9 +2406,12 @@
             result.className = "notice error";
             return;
           }
-          result.textContent = response.data?.alreadyAssigned
+          const successMessage = response.data?.alreadyAssigned
             ? "هذا الحساب معتمد بالفعل بالدور نفسه؛ لم تتغير الصلاحيات."
             : "تم اعتماد البريد المؤكد وتعيين دور " + roleNames[role] + ". أصبح الحساب مؤهلًا للدخول ضمن صلاحيات هذا الدور.";
+          result.textContent = successMessage + (role === "session_doctor" && response.data?.uid
+            ? "\nUID دكتور الجلسات لإسناد الجلسات: " + response.data.uid
+            : "");
           result.className = "notice success";
         } catch (error) {
           console.error("Staff role assignment failed:", error);
