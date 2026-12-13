@@ -133,35 +133,56 @@ export function createManagerCandidateHandler({ db, auth, HttpsError }) {
     if (!EMAIL_RE.test(email) || email.length > 254) {
       fail(HttpsError, "invalid-argument", "Enter a valid email address.");
     }
+
+    // The buyer must create and control their own account before the seller can nominate it.
+    // Never create a passwordless account or return verification/reset links to the seller.
     let user;
     try {
-      user = await auth.createUser({ email, emailVerified: false, disabled: false });
+      user = await auth.getUserByEmail(email);
     } catch (error) {
-      if (error?.code === "auth/email-already-exists") {
-        fail(HttpsError, "already-exists", "An account with this email already exists.");
+      if (error?.code === "auth/user-not-found") {
+        fail(HttpsError, "failed-precondition", "The clinic owner must create their own account and verify this email before being nominated.");
       }
-      fail(HttpsError, "internal", "Could not create the separate manager account.");
+      fail(HttpsError, "unavailable", "The clinic owner's account could not be checked.");
     }
+    if (user.disabled === true || user.emailVerified !== true || !user.email
+      || normalizeEmail(user.email) !== email || user.customClaims?.admin === true) {
+      fail(HttpsError, "failed-precondition", "Use an enabled, email-verified account controlled by the clinic owner, not an existing manager account.");
+    }
+
+    let profile;
     try {
-      const emailVerificationLink = await auth.generateEmailVerificationLink(email);
-      const passwordResetLink = await auth.generatePasswordResetLink(email);
-      await db.doc("ram_care_manager_candidates/" + user.uid).set({
-        email: normalizeEmail(user.email || email),
+      const snapshot = await db.collection("ram_care_users").doc(user.uid).get();
+      profile = snapshot.exists ? snapshot.data() || {} : null;
+    } catch {
+      fail(HttpsError, "unavailable", "The account's existing role could not be checked.");
+    }
+    if (profile) {
+      fail(HttpsError, "failed-precondition", "This account already has a staff or patient profile. Use a separate manager-only account.");
+    }
+
+    const candidateRef = db.doc("ram_care_manager_candidates/" + user.uid);
+    try {
+      const existing = await candidateRef.get();
+      if (existing.exists) {
+        fail(HttpsError, "already-exists", "This account already has a manager nomination; review its current status.");
+      }
+      await candidateRef.set({
+        email,
         createdBy: actorUid,
         status: "pending",
       });
-      return {
-        uid: user.uid,
-        email: normalizeEmail(user.email || email),
-        emailVerificationLink,
-        passwordResetLink,
-        activated: false,
-      };
-    } catch {
-      try { await db.doc("ram_care_manager_candidates/" + user.uid).delete(); } catch {}
-      try { await auth.deleteUser(user.uid); } catch {}
-      fail(HttpsError, "internal", "Could not create the secure manager candidate and setup links; the candidate account was removed.");
+    } catch (error) {
+      if (error?.code === "already-exists") throw error;
+      fail(HttpsError, "unavailable", "The manager nomination could not be saved.");
     }
+
+    return {
+      uid: user.uid,
+      email,
+      activated: false,
+      awaitingManagerApproval: true,
+    };
   };
 }
 
