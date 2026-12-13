@@ -14,6 +14,9 @@ const LEGACY_MANAGER_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1";
 const RECEPTION_UID = "synthetic-test-reception";
 const DOCTOR_UID = "synthetic-test-doctor";
 const PATIENT_ID = "synthetic-test-patient";
+const OTHER_PATIENT_ID = "synthetic-other-patient";
+const PATIENT_UID = "synthetic-patient-user";
+const PENDING_PATIENT_UID = "synthetic-pending-patient-user";
 
 let testEnv;
 
@@ -48,6 +51,18 @@ beforeEach(async () => {
       role: "doctor",
       active: true,
     });
+    await setDoc(doc(db, "ram_care_users", PATIENT_UID), {
+      role: "patient",
+      active: true,
+      patientId: PATIENT_ID,
+      email: "patient@example.test",
+    });
+    await setDoc(doc(db, "ram_care_users", PENDING_PATIENT_UID), {
+      role: "patient",
+      active: false,
+      patientId: null,
+      email: "pending@example.test",
+    });
     await setDoc(doc(db, "ram_care_security_config", "staffCollectionsV1"), {
       contactsReady: true,
       bookingsReady: true,
@@ -59,6 +74,35 @@ beforeEach(async () => {
       phone: "01000000000",
       updatedAt: "2026-12-10T00:00:00.000Z",
     });
+    await setDoc(doc(db, "ram_care_patient_contacts", OTHER_PATIENT_ID), {
+      name: "Other Synthetic Patient",
+      phone: "01000000009",
+      updatedAt: "2026-12-10T00:00:00.000Z",
+    });
+    for (const patientId of [PATIENT_ID, OTHER_PATIENT_ID]) {
+      await setDoc(doc(db, "ram_care_patient_admin", patientId), {
+        address: "Synthetic address",
+        age: "30",
+        job: "Test job",
+        branch: "Test branch",
+        type: "Nutrition",
+        doctor: "Test doctor",
+        stage: "Follow-up",
+        updatedAt: "2026-12-10T00:00:00.000Z",
+      });
+      await setDoc(doc(db, "ram_care_patient_treatment", patientId), {
+        treatmentPlan: "Synthetic plan",
+        sessionsPlan: "Synthetic sessions",
+        updatedAt: "2026-12-10T00:00:00.000Z",
+        updatedBy: DOCTOR_UID,
+      });
+      await setDoc(doc(db, "ram_care_patient_finance", patientId), {
+        examFee: 100,
+        medsCost: 25,
+        payments: [{ id: "synthetic-payment", amount: 25, date: "2026-12-10", method: "cash" }],
+        updatedAt: "2026-12-10T00:00:00.000Z",
+      });
+    }
     await setDoc(doc(db, "ram_care_bookings", "synthetic-booking"), {
       name: "Synthetic Patient",
       phone: "01000000000",
@@ -76,10 +120,7 @@ beforeEach(async () => {
       updatedAt: "2026-12-10T00:00:00.000Z",
       updatedBy: DOCTOR_UID,
     });
-    await setDoc(doc(db, "ram_care_patient_finance", PATIENT_ID), {
-      examFee: 100,
-      medsCost: 25,
-    });
+    // Admin-only legacy/financial data remains accessible to the trusted admin.
     await setDoc(doc(db, "ram_care_sessions", "synthetic-session"), {
       testOnly: true,
     });
@@ -159,4 +200,41 @@ test("only a trusted admin custom claim unlocks legacy and financial records", a
     medicalReady: false,
     treatmentReady: false,
   }));
+});
+
+test("a verified patient can read only the records linked to their own UID", async () => {
+  const patient = testEnv.authenticatedContext(PATIENT_UID, {
+    email: "patient@example.test",
+    email_verified: true,
+  }).firestore();
+  await assertSucceeds(getDoc(doc(patient, "ram_care_users", PATIENT_UID)));
+  await assertSucceeds(getDoc(doc(patient, "ram_care_patient_contacts", PATIENT_ID)));
+  await assertSucceeds(getDoc(doc(patient, "ram_care_patient_admin", PATIENT_ID)));
+  await assertSucceeds(getDoc(doc(patient, "ram_care_patient_medical", PATIENT_ID)));
+  await assertSucceeds(getDoc(doc(patient, "ram_care_patient_treatment", PATIENT_ID)));
+  await assertSucceeds(getDoc(doc(patient, "ram_care_patient_finance", PATIENT_ID)));
+
+  await assertFails(getDoc(doc(patient, "ram_care_patient_contacts", OTHER_PATIENT_ID)));
+  await assertFails(getDoc(doc(patient, "ram_care_patient_admin", OTHER_PATIENT_ID)));
+  await assertFails(getDoc(doc(patient, "ram_care_patient_medical", OTHER_PATIENT_ID)));
+  await assertFails(getDoc(doc(patient, "ram_care_patient_treatment", OTHER_PATIENT_ID)));
+  await assertFails(getDoc(doc(patient, "ram_care_patient_finance", OTHER_PATIENT_ID)));
+  await assertFails(getDocs(collection(patient, "ram_care_patient_contacts")));
+  await assertFails(getDoc(doc(patient, "ram_care_bookings", "synthetic-booking")));
+  await assertFails(updateDoc(doc(patient, "ram_care_patient_contacts", PATIENT_ID), {
+    name: "Attempted patient-side edit",
+  }));
+  await assertFails(updateDoc(doc(patient, "ram_care_users", PATIENT_UID), {
+    patientId: OTHER_PATIENT_ID,
+  }));
+});
+
+test("a pending patient account gets no patient-record access", async () => {
+  const pending = testEnv.authenticatedContext(PENDING_PATIENT_UID, {
+    email: "pending@example.test",
+    email_verified: true,
+  }).firestore();
+  await assertSucceeds(getDoc(doc(pending, "ram_care_users", PENDING_PATIENT_UID)));
+  await assertFails(getDoc(doc(pending, "ram_care_patient_contacts", PATIENT_ID)));
+  await assertFails(getDoc(doc(pending, "ram_care_patient_medical", PATIENT_ID)));
 });
