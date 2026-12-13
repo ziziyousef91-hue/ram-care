@@ -12,8 +12,13 @@ import { createListMyAssignedSessionsHandler, createUpdateMyAssignedSessionStatu
 import { createInitializeManagerRegistryHandler, createManagerCandidateHandler, createGrantManagerRoleHandler, createRevokeManagerRoleHandler } from "./manager-access.js";
 import { createPatientBookingsHandler } from "./patient-bookings-handler.js";
 
-initializeApp();
-const db = getFirestore();
+const adminApp = initializeApp();
+const db = getFirestore(adminApp);
+const runtimeProjectId = process.env.GCLOUD_PROJECT
+  || process.env.GCP_PROJECT
+  || process.env.GOOGLE_CLOUD_PROJECT
+  || adminApp.options.projectId
+  || "";
 
 export const auditAndApproveStaffReadiness = onCall(
   createReadinessHandler({
@@ -73,20 +78,20 @@ export const updateMyAssignedSessionStatus = onCall(
 // One-time migration: only existing enabled admin-claim accounts explicitly listed by the current manager are marked active.
 export const initializeManagerRegistry = onCall(
   { region: "us-central1", maxInstances: 1, memory: "256MiB" },
-  createInitializeManagerRegistryHandler({ db, auth: getAuth(), HttpsError })
+  createInitializeManagerRegistryHandler({ db, auth: getAuth(), HttpsError, projectId: runtimeProjectId })
 );
 
 export const createManagerCandidate = onCall(
   { region: "us-central1", maxInstances: 3, memory: "256MiB" },
-  createManagerCandidateHandler({ db, auth: getAuth(), HttpsError })
+  createManagerCandidateHandler({ db, auth: getAuth(), HttpsError, projectId: runtimeProjectId })
 );
 
 export const grantManagerRole = onCall(
   { region: "us-central1", maxInstances: 3, memory: "256MiB" },
-  createGrantManagerRoleHandler({ db, auth: getAuth(), HttpsError })
+  createGrantManagerRoleHandler({ db, auth: getAuth(), HttpsError, projectId: runtimeProjectId })
 );
 
 export const revokeManagerRole = onCall(
   { region: "us-central1", maxInstances: 3, memory: "256MiB" },
-  createRevokeManagerRoleHandler({ db, auth: getAuth(), HttpsError })
+  createRevokeManagerRoleHandler({ db, auth: getAuth(), HttpsError, projectId: runtimeProjectId })
 );
