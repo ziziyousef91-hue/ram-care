@@ -251,7 +251,7 @@ test("session doctors stay blocked while the session readiness marker is closed"
   }));
 });
 
-test("session doctors see only assigned sessions and can update status only", async () => {
+test("session-doctor clients cannot read or write raw session docs, even after readiness passes", async () => {
   await testEnv.withSecurityRulesDisabled(async context => {
     const adminDb = context.firestore();
     await setDoc(doc(adminDb, "ram_care_sessions", "synthetic-session"),
@@ -264,29 +264,23 @@ test("session doctors see only assigned sessions and can update status only", as
   });
 
   const db = testEnv.authenticatedContext(SESSION_DOCTOR_UID).firestore();
-  await assertSucceeds(getDoc(doc(db, "ram_care_sessions", "synthetic-session")));
+  await assertSucceeds(getDoc(doc(db, "ram_care_security_config", "sessionDoctorAccessV1")));
+  await assertFails(getDoc(doc(db, "ram_care_sessions", "synthetic-session")));
   await assertFails(getDoc(doc(db, "ram_care_sessions", "other-session")));
   await assertFails(getDocs(collection(db, "ram_care_sessions")));
-  const ownQuery = await assertSucceeds(getDocs(query(
+  await assertFails(getDocs(query(
     collection(db, "ram_care_sessions"),
     where("doctorUid", "==", SESSION_DOCTOR_UID)
   )));
-  assert.deepEqual(ownQuery.docs.map(item => item.id), ["synthetic-session"]);
-
-  await assertSucceeds(updateDoc(doc(db, "ram_care_sessions", "synthetic-session"), {
-    status: "تمت",
-    updatedAt: "2026-12-10T11:00:00.000Z",
-  }));
-  await assertFails(updateDoc(doc(db, "ram_care_sessions", "synthetic-session"), { price: 1 }));
   await assertFails(updateDoc(doc(db, "ram_care_sessions", "synthetic-session"), {
-    doctorUid: OTHER_SESSION_DOCTOR_UID,
-  }));
-  await assertFails(updateDoc(doc(db, "ram_care_sessions", "other-session"), {
     status: "تمت",
     updatedAt: "2026-12-10T11:00:00.000Z",
   }));
   await assertFails(setDoc(doc(db, "ram_care_sessions", "injected-session"),
     syntheticSession("injected-session", SESSION_DOCTOR_UID)));
+
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
+  await assertSucceeds(getDoc(doc(adminDb, "ram_care_sessions", "synthetic-session")));
 });
 
 test("newly registered but unlinked users can check only their own missing profile", async () => {
