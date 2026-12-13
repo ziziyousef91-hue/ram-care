@@ -15,7 +15,26 @@ const mimeTypes = {
   ".webmanifest": "application/manifest+json; charset=utf-8",
 };
 
-function startPublicServer() {
+function buildLocalBookingFixture() {
+  let html = readFileSync(resolve(publicRoot, "booking.html"), "utf8");
+  const replacements = [
+    [
+      'const ENDPOINT = "https://us-central1-ram-care-security-test.cloudfunctions.net/submitPublicBooking";',
+      'const ENDPOINT = "https://us-central1-demo-booking-e2e.cloudfunctions.net/submitPublicBooking";',
+    ],
+    [
+      'const approvedHost = location.hostname === "ram-clinics-ui.pages.dev";',
+      'const approvedHost = location.hostname === "ram-clinics-ui.pages.dev" || location.hostname === "127.0.0.1";',
+    ],
+  ];
+  for (const [before, after] of replacements) {
+    if (!html.includes(before)) throw new Error("Booking test fixture injection point was not found: " + before);
+    html = html.replace(before, after);
+  }
+  return html;
+}
+
+function startPublicServer(localBookingFixture) {
   const server = createServer((request, response) => {
     let pathname;
     try {
@@ -39,13 +58,13 @@ function startPublicServer() {
       "cache-control": "no-store",
       "x-content-type-options": "nosniff",
     });
-    response.end(readFileSync(filePath));
+    response.end(pathname === "/booking.html" ? localBookingFixture : readFileSync(filePath));
   });
   return server;
 }
 
 async function run() {
-  const server = startPublicServer();
+  const server = startPublicServer(buildLocalBookingFixture());
   let browser;
   try {
     await new Promise((resolve, reject) => {
