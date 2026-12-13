@@ -82,8 +82,8 @@ export function createInitializeManagerRegistryHandler({ db, auth, HttpsError })
     try {
       for (const uid of requested) {
         const user = await auth.getUser(uid);
-        if (user.disabled === true || user.customClaims?.admin !== true) {
-          fail(HttpsError, "failed-precondition", "Every listed account must already be an enabled manager. No new manager claims are granted by initialization.");
+        if (user.disabled === true || user.customClaims?.admin !== true || user.emailVerified !== true) {
+          fail(HttpsError, "failed-precondition", "Every listed account must already be an enabled manager with a verified email. No new manager claims are granted by initialization.");
         }
         verifiedManagers.push(uid);
       }
@@ -222,11 +222,15 @@ export function createGrantManagerRoleHandler({ db, auth, HttpsError }) {
             code: "failed-precondition",
           });
         }
-        transaction.set(registryRef, {
-          initialized: true,
-          activeUids: [...activeUids, uid],
-          updatedAt: new Date().toISOString(),
-        });
+        // Concurrent grants for the same candidate may both pass the earlier Auth check.
+        // Recheck membership inside the transaction so the UID can never be duplicated.
+        if (!activeUids.includes(uid)) {
+          transaction.set(registryRef, {
+            initialized: true,
+            activeUids: [...activeUids, uid],
+            updatedAt: new Date().toISOString(),
+          });
+        }
       });
       await candidateRef.set({ ...candidate, status: "granted" });
     } catch {
