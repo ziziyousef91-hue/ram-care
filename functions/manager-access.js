@@ -167,13 +167,16 @@ export function createManagerCandidateHandler({ db, auth, HttpsError }) {
       if (existing.exists) {
         fail(HttpsError, "already-exists", "This account already has a manager nomination; review its current status.");
       }
-      await candidateRef.set({
+      // create() is atomic: two concurrent nominations cannot overwrite who nominated this UID.
+      await candidateRef.create({
         email,
         createdBy: actorUid,
         status: "pending",
       });
     } catch (error) {
-      if (error?.code === "already-exists") throw error;
+      if (error?.code === "already-exists" || error?.code === 6 || error?.code === "6") {
+        fail(HttpsError, "already-exists", "This account already has a manager nomination; review its current status.");
+      }
       fail(HttpsError, "unavailable", "The manager nomination could not be saved.");
     }
 
