@@ -547,6 +547,11 @@
               <input id="sesDoctor" type="text" value="د. رامز يسري" required />
             </div>
             <div class="field">
+              <label>UID حساب دكتور الجلسات *</label>
+              <input id="sesDoctorUid" type="text" maxlength="128" required placeholder="انسخي UID من إدارة الحسابات" />
+              <small class="meta">يجب اختيار حساب له دور «طبيب الجلسات». لا تفعّلي الحساب قبل اجتياز تدقيق السجلات.</small>
+            </div>
+            <div class="field">
               <label>نسبة الدكتور (%)</label>
               <input id="sesDocPercent" type="number" min="0" max="100" value="50" />
             </div>
@@ -1667,6 +1672,18 @@
           storeUserCacheArray("medical", staffData.medical);
           storeUserCacheArray("treatment", staffData.treatment);
           mergeStaffPatients();
+        } else if (type === "sessions" && currentRole === "session_doctor") {
+          const existing = state.sessions.find(session => session.id === item.id);
+          if (!existing || existing.doctorUid !== activeUserUid
+              || item.doctorUid !== activeUserUid
+              || !["تمت", "لم تتم بعد"].includes(item.status)) {
+            setStatus("يمكنك تحديث حالة جلسة معيّنة لحسابك فقط؛ لا يمكن تعديل السعر أو بياناتها الأخرى.");
+            throw new Error("Session doctor may update status only on an assigned session.");
+          }
+          const updated = { ...existing, status: item.status, updatedAt: item.updatedAt || new Date().toISOString() };
+          enqueueOperation("upsert", "sessions", updated.id, updated);
+          state.sessions = upsertById(state.sessions, updated);
+          storeUserCacheArray("sessions", state.sessions);
         } else if (type === "bookings" && currentRole === "reception") {
           enqueueOperation("upsert", "bookings", item.id, item);
           state.bookings = upsertById(state.bookings, item);
@@ -2698,6 +2715,7 @@
         type: document.getElementById("sesType").value.trim(),
         price,
         doctor: document.getElementById("sesDoctor").value.trim(),
+        doctorUid: document.getElementById("sesDoctorUid").value.trim(),
         docPercent: percent,
         docShare: Math.round((price * percent) / 100),
         date: document.getElementById("sesDate").value || new Date().toISOString().slice(0, 10),
