@@ -1,71 +1,19 @@
-
-const CACHE_NAME = "ram-care-cache-v6";
-
-const FILES_TO_CACHE = [
-  "./",
-  "./index.html",
-  "./icon.svg",
-  "./icon-192.png",
-  "./icon-512.png",
-  "./offline-queue-security.js",
-  "./backup-crypto.js",
-  "./manifest.json",
-  "./privacy.html"
-];
+// This repository-root worker retires the legacy root app.
+// The reviewed Pages app and its current cache live under /public/.
+const RETIRED_ROOT_CACHE_NAMES = /^ram-care-cache-v(?:[1-6])$/;
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(FILES_TO_CACHE))
-      .then(() => self.skipWaiting())
-  );
+  event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches.keys()
-      .then((keys) =>
-        Promise.all(
-          keys
-            .filter((key) => key.startsWith("ram-care-cache-") && key !== CACHE_NAME)
-            .map((key) => caches.delete(key))
-        )
-      )
-      .then(() => self.clients.claim())
-  );
-});
-
-self.addEventListener("fetch", (event) => {
-  const request = event.request;
-  const url = new URL(request.url);
-
-  if (request.method !== "GET" || url.origin !== self.location.origin) {
-    return;
-  }
-
-  event.respondWith(
-    fetch(request)
-      .then((response) => {
-        if (response.ok) {
-          const copy = response.clone();
-          caches.open(CACHE_NAME)
-            .then((cache) => cache.put(request, copy));
-        }
-        return response;
-      })
-      .catch(async () => {
-        const cached = await caches.match(request);
-        if (cached) return cached;
-
-        if (request.mode === "navigate") {
-          const page = await caches.match("./index.html");
-          if (page) return page;
-        }
-
-        return new Response("المحتوى غير متاح دون إنترنت.", {
-          status: 503,
-          headers: { "Content-Type": "text/plain; charset=utf-8" }
-        });
-      })
-  );
+  event.waitUntil((async () => {
+    const cacheNames = await caches.keys();
+    await Promise.all(
+      cacheNames
+        .filter((name) => RETIRED_ROOT_CACHE_NAMES.test(name))
+        .map((name) => caches.delete(name))
+    );
+    await self.registration.unregister();
+  })());
 });
