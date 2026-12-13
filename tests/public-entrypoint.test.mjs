@@ -128,6 +128,19 @@ test("manager setup links are cleared from the page when logging out or starting
   assert.match(html, /clearManagerCandidateLinks\(\);\s*result\.textContent = "جارٍ إنشاء حساب المدير غير المفعّل/);
 });
 
+test("manager registry bootstrap is explicit, one-time, and requires a reviewed UID list", () => {
+  assert.match(html, /id="managerRegistryInitForm"/);
+  assert.match(html, /httpsCallable\(functions, "initializeManagerRegistry"\)/);
+  assert.match(html, /managerRegistryInitForm\.addEventListener\("submit"/);
+  assert.ok(html.includes('rawOtherUids.split(/[\\s,;]+/u).filter(Boolean);'));
+  assert.ok(html.includes('const managerUids = [activeUserUid, ...otherUids];'));
+  assert.ok(html.includes("const confirmed = window.confirm("));
+  assert.ok(html.includes("هذه عملية لمرة واحدة فقط"));
+  assert.ok(html.includes("أي مدير قائم غير مدرج سيفقد صلاحية المدير بعد التهيئة"));
+  assert.match(html, /functions\/already-exists/);
+  assert.match(html, /data\.managerCount !== managerUids\.length/);
+});
+
 test("offline queue acknowledges only the operation that actually completed", () => {
   assert.match(html, /removeProcessedQueueOperation\(pendingOperations, op\)/);
   assert.doesNotMatch(html, /pendingOperations\.shift\(\)/);
