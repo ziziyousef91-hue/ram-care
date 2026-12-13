@@ -1344,6 +1344,9 @@
       isUserAuthenticated = false;
       staffData = { contacts: [], medical: [], treatment: [] };
       for (const records of Object.values(adminPatientParts)) records.clear();
+      // Patient records are composed from separated collections and are not necessarily
+      // represented in cols. Clear them explicitly before rendering the logged-out UI.
+      state = { patients: [], bookings: [], sessions: [], subs: [], inventory: [] };
       stopFirestoreListeners();
       Object.keys(cols).forEach(type => {
         state[type] = [];
