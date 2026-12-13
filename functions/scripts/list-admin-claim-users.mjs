@@ -64,7 +64,7 @@ async function main() {
     enabledAdminClaimCount: report.enabledAdminClaimCount,
     disabledAdminClaimCount: report.disabledAdminClaimCount,
     eligibleManagers: report.eligibleManagers,
-    note: "No account, custom claim, Firestore document, or access marker was changed. Include the current verified manager UID and every other enabled admin-claim UID in the one-time registry list. Do not include disabled accounts.",
+    note: "Read-only inventory only; no account or access changed. Registry bootstrap must include the currently signed-in enabled admin-claim UID and every other enabled admin-claim UID. The emailVerified field is reported for review; this inventory does not verify email or send messages. A new clinic manager candidate must verify the clinic-controlled email before manager access is granted. Do not include disabled accounts.",
   }, null, 2));
 }
 
