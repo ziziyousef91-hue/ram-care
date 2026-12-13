@@ -206,6 +206,7 @@ async function assertStaffNavigation(page, role) {
     doctor: new Set(["tabPatients", "tabBookings", "tabSettings"]),
     nursing: new Set(["tabPatients", "tabBookings", "tabSettings"]),
     intern: new Set(["tabSettings"]),
+    session_doctor: new Set(["tabSessions", "tabSettings"]),
   };
   const allowed = allowedByRole[role];
   assert.ok(allowed, "a known staff role is required for the navigation test");
@@ -627,6 +628,33 @@ async function run() {
     await adminPage.locator('[data-toggle-ses="' + savedSession.id + '"]').click();
     const completedSession = await waitForRecordData("ram_care_sessions", savedSession.id, data => data.status === "تمت");
     assert.equal(completedSession.data.status, "تمت", "session completion must persist to Firestore");
+
+    // A separate session-doctor account receives only its assigned session view
+    // and can change completion status but has no patient-record editing screens.
+    const sessionDoctorContext = await browser.newContext({ serviceWorkers: "block" });
+    roleContexts.push(sessionDoctorContext);
+    const sessionDoctorPage = await sessionDoctorContext.newPage();
+    const sessionDoctorPageErrors = [];
+    sessionDoctorPage.on("pageerror", error => sessionDoctorPageErrors.push(error.message));
+    await sessionDoctorPage.goto("http://127.0.0.1:" + address.port + "/", { waitUntil: "domcontentloaded" });
+    await sessionDoctorPage.locator("#ramLoginEmail").fill(sessionDoctorEmail);
+    await sessionDoctorPage.locator("#ramLoginPassword").fill(sessionDoctorPassword);
+    await sessionDoctorPage.locator("#ramLoginSubmit").click();
+    await sessionDoctorPage.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
+    await assertStaffNavigation(sessionDoctorPage, "session_doctor");
+    await sessionDoctorPage.waitForFunction(
+      patientName => document.querySelector("#sessionsList")?.textContent?.includes(patientName),
+      sessionPatientName,
+      { timeout: 20000 }
+    );
+    assert.equal(await sessionDoctorPage.locator("#patientFormPanel").evaluate(element => getComputedStyle(element).display),
+      "none", "session doctors must not see the patient registration form");
+    assert.equal(await sessionDoctorPage.locator("#sessionFormPanel").evaluate(element => getComputedStyle(element).display),
+      "none", "session doctors must not see the session creation form");
+    await sessionDoctorPage.locator('[data-toggle-ses="' + savedSession.id + '"]').click();
+    const doctorUpdatedSession = await waitForRecordData("ram_care_sessions", savedSession.id, data => data.status === "لم تتم بعد");
+    assert.equal(doctorUpdatedSession.data.doctorUid, sessionDoctorUid);
+    assert.deepEqual(sessionDoctorPageErrors, [], "session-doctor browser journey should not raise uncaught errors");
 
     const subscriptionPatientName = "E2E Workflow Subscription Patient";
     await openManagerTab("tabSubscriptions");
