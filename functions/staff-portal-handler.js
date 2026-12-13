@@ -90,7 +90,7 @@ export function createStaffAccountLinkHandler({ db, auth, HttpsError }) {
       if (existing.active !== true) {
         return fail(HttpsError, "failed-precondition", "This staff profile is disabled. It must be reviewed before reactivation.");
       }
-      return { assigned: true, alreadyAssigned: true, role };
+      return { assigned: true, alreadyAssigned: true, role, uid: user.uid };
     }
 
     try {
@@ -99,6 +99,6 @@ export function createStaffAccountLinkHandler({ db, auth, HttpsError }) {
       return fail(HttpsError, "unavailable", "The staff role could not be saved. No change was confirmed.");
     }
 
-    return { assigned: true, alreadyAssigned: false, role };
+    return { assigned: true, alreadyAssigned: false, role, uid: user.uid };
   };
 }
