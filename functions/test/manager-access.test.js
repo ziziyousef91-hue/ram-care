@@ -164,9 +164,47 @@ function environment({
   const adminRequest = { auth: { uid: "manager-a", token: { admin: true } } };
   return { auth, db, docs, adminRequest, authUsers, setClaimWriteFailure(value) { failClaimWriteNow = value; } };
 }
-function handler(env, factory) {
-  return factory({ db: env.db, auth: env.auth, HttpsError: FakeHttpsError });
+function handler(env, factory, options = {}) {
+  return factory({ db: env.db, auth: env.auth, HttpsError: FakeHttpsError, ...options });
 }
+
+test("all manager-access mutations fail closed in the test-only Firebase project", async () => {
+  const env = environment();
+  const registryBefore = env.db.inspect("ram_care_security_config/managerRegistryV1");
+  const candidateBefore = env.db.inspect("ram_care_manager_candidates/candidate");
+  const markerBefore = env.db.inspect("ram_care_admin_access/manager-b");
+
+  const disabledRuntime = { projectId: "ram-care-security-test" };
+  const blockedCalls = [
+    [
+      handler(env, createInitializeManagerRegistryHandler, disabledRuntime),
+      { ...env.adminRequest, data: { managerUids: ["manager-a", "manager-b"] } },
+    ],
+    [
+      handler(env, createManagerCandidateHandler, disabledRuntime),
+      { ...env.adminRequest, data: { email: "candidate@example.test" } },
+    ],
+    [
+      handler(env, createGrantManagerRoleHandler, disabledRuntime),
+      { ...env.adminRequest, data: { uid: "candidate" } },
+    ],
+    [
+      handler(env, createRevokeManagerRoleHandler, disabledRuntime),
+      { ...env.adminRequest, data: { uid: "manager-b" } },
+    ],
+  ];
+
+  for (const [call, request] of blockedCalls) {
+    await assert.rejects(call(request), error => error.code === "failed-precondition");
+  }
+
+  assert.deepEqual(env.db.inspect("ram_care_security_config/managerRegistryV1"), registryBefore);
+  assert.deepEqual(env.db.inspect("ram_care_manager_candidates/candidate"), candidateBefore);
+  assert.deepEqual(env.db.inspect("ram_care_admin_access/manager-b"), markerBefore);
+  assert.equal(env.db.inspect("ram_care_admin_access/new-owner"), undefined);
+  assert.notEqual(env.authUsers.get("candidate").customClaims.admin, true);
+  assert.equal(env.authUsers.get("manager-b").customClaims.admin, true);
+});
 
 test("manager nomination requires buyer-owned verified account and never returns setup links", async () => {
   const env = environment({ managerCandidates: {} });
