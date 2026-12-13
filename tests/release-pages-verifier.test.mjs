@@ -209,17 +209,33 @@ test("release gate rejects host/project guards moved after Firebase initializati
   assert.ok(result.errors.some(item => item.route === "/booking.html" && /guard.*after the endpoint request/.test(item.message)));
 });
 
-test("release verifier recognizes guard order in the actual reviewed root page source", async () => {
+test("release verifier recognizes page markers and guard order in all reviewed HTML sources", async () => {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-  const rootHtml = readFileSync(resolve(root, "public/index.html"), "utf8");
-  const { fetchImpl } = createFixtureFetch({ overrides: { "/": rootHtml } });
+  const sourceByRoute = {
+    "/": "public/index.html",
+    "/manager-signup.html": "public/manager-signup.html",
+    "/patient.html": "public/patient.html",
+    "/staff-request.html": "public/staff-request.html",
+    "/booking.html": "public/booking.html",
+  };
+  const overrides = Object.fromEntries(
+    Object.entries(sourceByRoute).map(([route, path]) => [
+      route,
+      readFileSync(resolve(root, path), "utf8"),
+    ]),
+  );
+  const { fetchImpl } = createFixtureFetch({ overrides });
   const result = await verifyDeployedPages({
     baseUrl: BASE_URL,
     expectedProjectId: PROJECT_ID,
     fetchImpl,
   });
 
-  const guardFailures = result.errors.filter(item => item.route === "/"
-    && /guard|initialization/i.test(item.message));
-  assert.deepEqual(guardFailures, []);
+  // Project-ID/allowlist errors are expected here because this test deliberately
+  // does not approve a production Firebase project. Structural route and guard
+  // errors are not expected when validating the checked-in source itself.
+  const structuralErrors = result.errors.filter(item =>
+    /Missing expected (?:page|booking) marker|guard.*(?:missing|after|order)|Firebase initialization is not visibly preceded/i
+      .test(item.message));
+  assert.deepEqual(structuralErrors, []);
 });
