@@ -1,3 +1,5 @@
+import { getFirebaseProjectApprovalFailure } from "./project-guard.js";
+
 import { createHash } from "node:crypto";
 
 const ALLOWED_BRANCHES = new Set([
@@ -126,7 +128,6 @@ export function validatePublicBookingInput(input, now = new Date()) {
 }
 
 const DEFAULT_PUBLIC_BOOKING_ORIGIN = "https://ram-clinics-ui.pages.dev";
-const TEST_ONLY_FIREBASE_PROJECT_ID = "ram-care-security-test";
 
 function isValidPublicBookingOrigin(origin) {
   if (typeof origin !== "string" || !origin) return false;
@@ -215,18 +216,7 @@ export function createPublicBookingHandler({
   }
 
   return async function submitPublicBooking(request, response) {
-    const runtimeProjectId = projectId
-      || process.env.GCLOUD_PROJECT
-      || process.env.GCP_PROJECT
-      || process.env.GOOGLE_CLOUD_PROJECT
-      || "";
-    const explicitlyApprovedProjectId = approvedProjectId
-      || process.env.RAM_CLINICS_BOOKING_PROJECT_ID
-      || "";
-    if (!runtimeProjectId
-      || runtimeProjectId === TEST_ONLY_FIREBASE_PROJECT_ID
-      || !explicitlyApprovedProjectId
-      || runtimeProjectId !== explicitlyApprovedProjectId) {
+    if (getFirebaseProjectApprovalFailure(projectId, approvedProjectId)) {
       setHeader(response, "Cache-Control", "no-store");
       setHeader(response, "X-Content-Type-Options", "nosniff");
       return sendJson(response, 503, {
