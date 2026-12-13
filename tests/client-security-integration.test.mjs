@@ -62,7 +62,7 @@ test("all public auth pages use one Firebase client project and fail closed on t
     readFileSync(new URL("../public/staff-request.html", import.meta.url), "utf8"),
   ];
   const configs = pages.map((html) => {
-    const match = html.match(/const firebaseConfig = \{([\\s\\S]*?)\n\s*\};/);
+    const match = html.match(/const firebaseConfig = \{([\s\S]*?)\n\s*\};/);
     assert.ok(match, "every auth page must define an explicit Firebase client config");
     return match[1].replace(/\s+/g, " ").trim();
   });
