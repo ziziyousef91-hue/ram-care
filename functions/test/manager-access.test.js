@@ -61,6 +61,7 @@ function environment({
     docs.set("ram_care_manager_candidates/" + uid, structuredClone(candidate));
   }
   let nextUid = 0;
+  let failClaimWriteNow = failClaimWrite;
   let transactionQueue = Promise.resolve();
   const db = {
     doc(path) {
@@ -140,7 +141,7 @@ function environment({
     },
     async deleteUser(uid) { authUsers.delete(uid); },
     async setCustomUserClaims(uid, claims) {
-      if (failClaimWrite) throw new Error("claim write failed");
+      if (failClaimWriteNow) throw new Error("claim write failed");
       const user = authUsers.get(uid);
       if (!user) throw new Error("not found");
       authUsers.set(uid, { ...user, customClaims: structuredClone(claims) });
@@ -152,7 +153,7 @@ function environment({
     },
   };
   const adminRequest = { auth: { uid: "manager-a", token: { admin: true } } };
-  return { auth, db, docs, adminRequest, authUsers };
+  return { auth, db, docs, adminRequest, authUsers, setClaimWriteFailure(value) { failClaimWriteNow = value; } };
 }
 function handler(env, factory) {
   return factory({ db: env.db, auth: env.auth, HttpsError: FakeHttpsError });
@@ -237,6 +238,19 @@ test("grant writes active server marker and then grants custom manager claim", a
   });
 });
 
+test("concurrent grants for the same candidate never duplicate the registry UID", async () => {
+  const env = environment();
+  const grant = handler(env, createGrantManagerRoleHandler);
+  const results = await Promise.all([
+    grant({ ...env.adminRequest, data: { uid: "candidate" } }),
+    grant({ ...env.adminRequest, data: { uid: "candidate" } }),
+  ]);
+  assert.equal(results.length, 2);
+  const activeUids = env.db.inspect("ram_care_security_config/managerRegistryV1").activeUids;
+  assert.equal(activeUids.filter(uid => uid === "candidate").length, 1);
+  assert.equal(env.authUsers.get("candidate").customClaims.admin, true);
+});
+
 test("grant fails closed if the auth claim write fails", async () => {
   const env = environment({ failClaimWrite: true });
   await assert.rejects(
@@ -300,6 +314,27 @@ test("clinic buyer takes over manager access and revokes the temporary seller ac
   assert.deepEqual(env.db.inspect("ram_care_admin_access/temporary-seller"), { active: false });
   assert.equal(env.authUsers.get("temporary-seller").customClaims.admin, undefined);
   assert.equal(env.authUsers.get("clinic-owner").customClaims.admin, true);
+});
+
+test("revocation retry clears a stale admin claim after Firestore access was already closed", async () => {
+  const env = environment();
+  const registryPath = "ram_care_security_config/managerRegistryV1";
+  const registry = env.db.inspect(registryPath);
+  env.docs.set(registryPath, { ...registry, activeUids: ["manager-a"] });
+  env.docs.set("ram_care_admin_access/manager-b", { active: false });
+  env.setClaimWriteFailure(true);
+  const revoke = handler(env, createRevokeManagerRoleHandler);
+  await assert.rejects(
+    revoke({ ...env.adminRequest, data: { uid: "manager-b" } }),
+    error => error.code === "internal",
+  );
+  assert.equal(env.authUsers.get("manager-b").customClaims.admin, true);
+
+  env.setClaimWriteFailure(false);
+  const retry = await revoke({ ...env.adminRequest, data: { uid: "manager-b" } });
+  assert.equal(retry.success, true);
+  assert.equal(retry.alreadyRevoked, true);
+  assert.equal(env.authUsers.get("manager-b").customClaims.admin, undefined);
 });
 
 test("revocation closes the marker and removes the claim only if another active manager remains", async () => {
@@ -380,6 +415,22 @@ test("one-time registry initialization accepts only existing enabled managers", 
   assert.equal(typeof registry.updatedAt, "string");
   assert.deepEqual(env.db.inspect("ram_care_admin_access/manager-a"), { active: true });
   assert.deepEqual(env.db.inspect("ram_care_admin_access/manager-b"), { active: true });
+});
+
+test("registry initialization rejects an unverified manager email", async () => {
+  const env = environment({
+    registryInitialized: false,
+    users: [
+      { uid: "manager-a", email: "manager-a@example.test", emailVerified: false, disabled: false, customClaims: { admin: true } },
+      { uid: "manager-b", email: "manager-b@example.test", emailVerified: true, disabled: false, customClaims: { admin: true } },
+    ],
+  });
+  const initialize = handler(env, createInitializeManagerRegistryHandler);
+  await assert.rejects(
+    initialize({ ...env.adminRequest, data: { managerUids: ["manager-a", "manager-b"] } }),
+    error => error.code === "failed-precondition",
+  );
+  assert.equal(env.db.inspect("ram_care_security_config/managerRegistryV1"), undefined);
 });
 
 test("registry initialization cannot add an unprivileged account or run twice", async () => {
