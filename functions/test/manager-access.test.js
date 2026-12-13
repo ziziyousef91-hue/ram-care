@@ -1,11 +1,39 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   createInitializeManagerRegistryHandler,
   createManagerCandidateHandler,
   createGrantManagerRoleHandler,
   createRevokeManagerRoleHandler,
 } from "../manager-access.js";
+
+const functionsRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+test("Cloud Functions inject the runtime Firebase project into all manager-access guards", () => {
+  const source = readFileSync(resolve(functionsRoot, "index.js"), "utf8");
+
+  assert.match(source, /const adminApp = initializeApp\(\);/);
+  assert.match(source, /const db = getFirestore\(adminApp\);/);
+  assert.match(
+    source,
+    /const runtimeProjectId = process\.env\.GCLOUD_PROJECT[\s\S]*\|\| adminApp\.options\.projectId/,
+  );
+
+  for (const handlerName of [
+    "createInitializeManagerRegistryHandler",
+    "createManagerCandidateHandler",
+    "createGrantManagerRoleHandler",
+    "createRevokeManagerRoleHandler",
+  ]) {
+    assert.ok(
+      source.includes(`${handlerName}({ db, auth: getAuth(), HttpsError, projectId: runtimeProjectId })`),
+      `${handlerName} must receive the resolved runtime project ID`,
+    );
+  }
+});
 
 class FakeHttpsError extends Error {
   constructor(code, message) { super(message); this.code = code; }
