@@ -26,9 +26,16 @@ export const auditAndApproveStaffReadiness = onCall(
 
 // Public form submissions pass through this strict server-side validator.
 // Firestore client rules remain closed to unauthenticated writes.
+// Add preview origins only in the isolated test project's environment.
+// Example: RAM_CLINICS_PUBLIC_BOOKING_EXTRA_ORIGINS=https://feature-ram-clinics-role-ses.ram-clinics-ui.pages.dev
+const publicBookingExtraOrigins = (process.env.RAM_CLINICS_PUBLIC_BOOKING_EXTRA_ORIGINS || "")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
 export const submitPublicBooking = onRequest(
   { region: "us-central1", maxInstances: 5, memory: "256MiB" },
-  createPublicBookingHandler({ db })
+  createPublicBookingHandler({ db, allowedOrigins: publicBookingExtraOrigins })
 );
 
 // A verified email and trusted admin approval are required before an account can access one patient record.

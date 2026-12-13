@@ -126,12 +126,23 @@ function fakeRequest({ method = "POST", origin = ORIGIN, ip = "192.0.2.25", body
   };
 }
 
-test("accepts the production Pages origin and branch preview subdomains only", () => {
+test("accepts production origin by default and rejects unconfigured preview origins", () => {
   assert.equal(isAllowedPublicBookingOrigin(ORIGIN), true);
   assert.equal(isAllowedPublicBookingOrigin("https://a2276b37.ram-clinics-ui.pages.dev"), false);
   assert.equal(isAllowedPublicBookingOrigin("https://example.com"), false);
   assert.equal(isAllowedPublicBookingOrigin("http://ram-clinics-ui.pages.dev"), false);
   assert.equal(isAllowedPublicBookingOrigin("https://ram-clinics-ui.pages.dev.attacker.example"), false);
+});
+
+test("accepts an exact preview origin only when explicitly configured for the test deployment", () => {
+  const previewOrigin = "https://feature-ram-clinics-role-ses.ram-clinics-ui.pages.dev";
+  assert.equal(isAllowedPublicBookingOrigin(previewOrigin), false);
+  assert.equal(isAllowedPublicBookingOrigin(previewOrigin, [previewOrigin]), true);
+  assert.equal(
+    isAllowedPublicBookingOrigin("https://attacker.ram-clinics-ui.pages.dev", [previewOrigin]),
+    false,
+  );
+  assert.equal(isAllowedPublicBookingOrigin("http://feature-ram-clinics-role-ses.ram-clinics-ui.pages.dev", [previewOrigin]), false);
 });
 
 test("validates and narrows the public request to contact and appointment fields", () => {
@@ -215,6 +226,23 @@ test("public submit writes only a safe booking request and returns no document i
   assert.equal(limitKeys[0].includes("192.0.2.25"), false, "rate-limit documents must not expose raw IP addresses");
   assert.equal(response.headers["access-control-allow-origin"], ORIGIN);
   assert.equal(response.headers["cache-control"], "no-store");
+});
+
+test("public booking handler accepts only its explicitly configured preview origin", async () => {
+  const fake = fakeDb();
+  const previewOrigin = "https://feature-ram-clinics-role-ses.ram-clinics-ui.pages.dev";
+  const handler = createPublicBookingHandler({
+    db: fake.db,
+    now: () => FIXED_NOW,
+    allowedOrigins: [previewOrigin],
+  });
+  const response = fakeResponse();
+
+  await handler(fakeRequest({ origin: previewOrigin }), response);
+
+  assert.equal(response.statusCode, 201);
+  assert.equal(response.body.success, true);
+  assert.equal(fake.bookings.length, 1);
 });
 
 test("rejects unapproved origins and unsupported methods without writes", async () => {
