@@ -1,0 +1,211 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { bootstrapFirstClinicManager } from "../scripts/bootstrap-first-manager.mjs";
+
+const PROJECT = "clinic-owned-prod-123";
+const OWNER_EMAIL = "owner@clinic.example";
+
+function clone(value) {
+  return value === undefined ? undefined : structuredClone(value);
+}
+
+function fixture({
+  users,
+  docs = {},
+  failClaimWrite = false,
+} = {}) {
+  const authUsers = new Map((users || [{
+    uid: "clinic-owner-uid",
+    email: OWNER_EMAIL,
+    emailVerified: true,
+    disabled: false,
+    customClaims: { locale: "ar" },
+  }]).map(user => [user.uid, clone(user)]));
+  const documents = new Map(Object.entries(docs).map(([path, value]) => [path, clone(value)]));
+  const auth = {
+    async listUsers() {
+      return { users: [...authUsers.values()].map(clone), pageToken: undefined };
+    },
+    async getUserByEmail(email) {
+      const user = [...authUsers.values()].find(item => item.email.toLowerCase() === email.toLowerCase());
+      if (!user) throw Object.assign(new Error("user not found"), { code: "auth/user-not-found" });
+      return clone(user);
+    },
+    async getUser(uid) {
+      if (!authUsers.has(uid)) throw new Error("user not found");
+      return clone(authUsers.get(uid));
+    },
+    async setCustomUserClaims(uid, claims) {
+      if (failClaimWrite) throw new Error("simulated auth claim failure");
+      const user = authUsers.get(uid);
+      authUsers.set(uid, { ...user, customClaims: clone(claims) });
+    },
+  };
+  const ref = path => ({
+    path,
+    async get() {
+      const value = documents.get(path);
+      return { exists: value !== undefined, data: () => clone(value) };
+    },
+  });
+  const db = {
+    doc: ref,
+    async runTransaction(callback) {
+      const writes = [];
+      const transaction = {
+        async get(documentRef) {
+          const value = documents.get(documentRef.path);
+          return { exists: value !== undefined, data: () => clone(value) };
+        },
+        set(documentRef, value) {
+          writes.push({ op: "set", path: documentRef.path, value: clone(value) });
+        },
+        delete(documentRef) {
+          writes.push({ op: "delete", path: documentRef.path });
+        },
+      };
+      const result = await callback(transaction);
+      for (const write of writes) {
+        if (write.op === "delete") documents.delete(write.path);
+        else documents.set(write.path, write.value);
+      }
+      return result;
+    },
+  };
+  return { auth, db, authUsers, documents };
+}
+
+function args(env, overrides = {}) {
+  return {
+    db: env.db,
+    auth: env.auth,
+    projectId: PROJECT,
+    approvedProjectId: PROJECT,
+    ownerEmail: OWNER_EMAIL,
+    ...overrides,
+  };
+}
+
+test("default mode is a read-only preflight for a verified dedicated owner", async () => {
+  const env = fixture();
+  const result = await bootstrapFirstClinicManager(args(env));
+  assert.equal(result.dryRun, true);
+  assert.equal(result.ready, true);
+  assert.equal(result.writesPerformed, false);
+  assert.equal(env.authUsers.get("clinic-owner-uid").customClaims.admin, undefined);
+  assert.equal(env.documents.size, 0);
+});
+
+test("apply requires exact project and owner-email confirmations", async () => {
+  const env = fixture();
+  await assert.rejects(
+    bootstrapFirstClinicManager(args(env, {
+      apply: true,
+      confirmedProjectId: "wrong-project",
+      confirmedOwnerEmail: OWNER_EMAIL,
+    })),
+    /--confirm-project to exactly match/,
+  );
+  assert.equal(env.documents.size, 0);
+  assert.equal(env.authUsers.get("clinic-owner-uid").customClaims.admin, undefined);
+});
+
+test("test-only Firebase project is always rejected even when explicitly named as approved", async () => {
+  const env = fixture();
+  await assert.rejects(
+    bootstrapFirstClinicManager(args(env, {
+      projectId: "ram-care-security-test",
+      approvedProjectId: "ram-care-security-test",
+    })),
+    /test-only Firebase project can never be used/,
+  );
+  assert.equal(env.documents.size, 0);
+});
+
+test("missing or mismatched project approval fails closed", async () => {
+  const env = fixture();
+  await assert.rejects(
+    bootstrapFirstClinicManager(args(env, { approvedProjectId: "" })),
+    /no clinic-approved Firebase project ID is configured/,
+  );
+  await assert.rejects(
+    bootstrapFirstClinicManager(args(env, { approvedProjectId: "different-project" })),
+    /not the explicitly approved clinic project/,
+  );
+  assert.equal(env.documents.size, 0);
+});
+
+test("owner must be enabled and email-verified", async () => {
+  for (const owner of [
+    { uid: "clinic-owner-uid", email: OWNER_EMAIL, emailVerified: false, disabled: false, customClaims: {} },
+    { uid: "clinic-owner-uid", email: OWNER_EMAIL, emailVerified: true, disabled: true, customClaims: {} },
+  ]) {
+    const env = fixture({ users: [owner] });
+    await assert.rejects(bootstrapFirstClinicManager(args(env)), /enabled, email-verified/);
+    assert.equal(env.documents.size, 0);
+  }
+});
+
+test("pre-existing admin claims, registry, markers, profiles, or nominations stop bootstrap", async () => {
+  const admin = {
+    uid: "old-admin", email: "old@clinic.example", emailVerified: true, disabled: false, customClaims: { admin: true },
+  };
+  const envWithAdmin = fixture({ users: [admin] });
+  await assert.rejects(bootstrapFirstClinicManager(args(envWithAdmin)), /already have admin: true/);
+
+  const blockedDocs = [
+    { "ram_care_security_config/managerRegistryV1": { initialized: true, activeUids: ["clinic-owner-uid"] } },
+    { "ram_care_users/clinic-owner-uid": { role: "doctor", active: true } },
+    { "ram_care_admin_access/clinic-owner-uid": { active: false } },
+    { "ram_care_manager_candidates/clinic-owner-uid": { status: "pending" } },
+  ];
+  for (const docs of blockedDocs) {
+    const env = fixture({ docs });
+    await assert.rejects(bootstrapFirstClinicManager(args(env)));
+    assert.equal(env.authUsers.get("clinic-owner-uid").customClaims.admin, undefined);
+  }
+});
+
+test("confirmed apply grants one manager, preserves other custom claims, and initializes the registry", async () => {
+  const env = fixture();
+  const result = await bootstrapFirstClinicManager(args(env, {
+    apply: true,
+    confirmedProjectId: PROJECT,
+    confirmedOwnerEmail: OWNER_EMAIL,
+  }));
+  assert.equal(result.success, true);
+  assert.equal(result.registryInitialized, true);
+  assert.equal(result.activeManagerCount, 1);
+  assert.deepEqual(env.documents.get("ram_care_security_config/managerRegistryV1").activeUids, ["clinic-owner-uid"]);
+  assert.deepEqual(env.documents.get("ram_care_admin_access/clinic-owner-uid"), { active: true });
+  assert.deepEqual(env.authUsers.get("clinic-owner-uid").customClaims, { locale: "ar", admin: true });
+});
+
+test("if the Auth claim write fails, the unclaimed initial registry and marker are rolled back", async () => {
+  const env = fixture({ failClaimWrite: true });
+  await assert.rejects(
+    bootstrapFirstClinicManager(args(env, {
+      apply: true,
+      confirmedProjectId: PROJECT,
+      confirmedOwnerEmail: OWNER_EMAIL,
+    })),
+    /Auth admin claim was not confirmed/,
+  );
+  assert.equal(env.documents.has("ram_care_security_config/managerRegistryV1"), false);
+  assert.equal(env.documents.has("ram_care_admin_access/clinic-owner-uid"), false);
+  assert.equal(env.authUsers.get("clinic-owner-uid").customClaims.admin, undefined);
+});
+
+test("writes are not attempted for a profile-bound owner account", async () => {
+  const env = fixture({ docs: { "ram_care_users/clinic-owner-uid": { role: "patient", active: true, patientId: "p1" } } });
+  await assert.rejects(
+    bootstrapFirstClinicManager(args(env, {
+      apply: true,
+      confirmedProjectId: PROJECT,
+      confirmedOwnerEmail: OWNER_EMAIL,
+    })),
+    /staff or patient profile/,
+  );
+  assert.equal(env.documents.has("ram_care_security_config/managerRegistryV1"), false);
+  assert.equal(env.authUsers.get("clinic-owner-uid").customClaims.admin, undefined);
+});
