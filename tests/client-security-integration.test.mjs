@@ -37,6 +37,7 @@ test("owner signup is self-service, requires email verification, and never grant
   const owner = readFileSync(new URL("../public/manager-signup.html", import.meta.url), "utf8");
   const patient = readFileSync(new URL("../public/patient.html", import.meta.url), "utf8");
   const staff = readFileSync(new URL("../public/staff-request.html", import.meta.url), "utf8");
+  const booking = readFileSync(new URL("../public/booking.html", import.meta.url), "utf8");
 
   assert.match(owner, /createUserWithEmailAndPassword/);
   assert.match(owner, /sendEmailVerification/);
@@ -49,6 +50,8 @@ test("owner signup is self-service, requires email verification, and never grant
     "verification email must be sent before signing out the newly created account");
   assert.ok(patient.includes('firebaseConfig.projectId === "ram-care-security-test"'));
   assert.ok(staff.includes('firebaseConfig.projectId === "ram-care-security-test"'));
+  assert.ok(booking.includes('const endpointIsTestOnly = ENDPOINT.includes("ram-care-security-test")'));
+  assert.ok(booking.includes("if (!approvedHost || endpointIsTestOnly)"));
 });
 
 test("the embedded RAM CLINICS browser module parses as JavaScript", () => {
