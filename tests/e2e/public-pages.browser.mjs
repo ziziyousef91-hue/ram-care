@@ -82,8 +82,30 @@ async function run() {
     assert.match(await page.locator("#tabSettings").textContent(), /إعدادات|الإعدادات|اعدادات|Settings/i,
       "settings navigation should have a recognizable label");
 
+    assert.equal(await page.locator('a[href="./patient.html"]').count(), 1,
+      "the staff login screen should expose a separate patient portal entry");
     assert.equal(await page.locator('a[href="./booking.html"]').count(), 1,
       "the staff login screen should link to the separate public booking page");
+
+    const patientPortalResponse = await page.request.get("http://127.0.0.1:" + address.port + "/patient.html");
+    assert.equal(patientPortalResponse.status(), 200, "the patient portal should be served from the Pages public directory");
+    const patientPortalHtml = await patientPortalResponse.text();
+    assert.match(patientPortalHtml, /sendEmailVerification/, "new patient accounts must verify their email");
+    assert.match(patientPortalHtml, /ensurePatientProfile/, "the portal must request a server-controlled patient profile");
+    assert.match(patientPortalHtml, /ram_care_patient_contacts/, "the portal should request its linked patient record by ID");
+    assert.match(patientPortalHtml, /deletePatientAccount/, "the patient portal should provide account deletion");
+    assert.match(patientPortalHtml, /ram_care_users/, "the portal should validate the account role before showing records");
+
+    const accountAccessResponse = await page.request.get("http://127.0.0.1:" + address.port + "/account-access.html");
+    assert.equal(accountAccessResponse.status(), 200, "the manager-only account page should be served");
+    const accountAccessHtml = await accountAccessResponse.text();
+    assert.match(accountAccessHtml, /getIdTokenResult\(user, true\)/, "account administration should verify a fresh manager claim");
+    assert.match(accountAccessHtml, /auditAndApproveSessionDoctors/, "session-doctor activation must be gated by the server audit");
+    assert.match(accountAccessHtml, /passwordResetLink/, "new staff accounts must receive a password reset link without password sharing");
+
+    const privacyResponse = await page.request.get("http://127.0.0.1:" + address.port + "/privacy.html");
+    assert.equal(privacyResponse.status(), 200, "the privacy policy must be available as a web page");
+    assert.match(await privacyResponse.text(), /تاريخ المراجعة/, "the privacy policy should show a review date");
 
     const bookingPage = await browser.newPage({ serviceWorkers: "block" });
     let submittedPayload = null;
