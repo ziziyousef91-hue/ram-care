@@ -43,12 +43,19 @@ function environment({
   for (const [uid, profile] of Object.entries(profiles)) docs.set("ram_care_users/" + uid, structuredClone(profile));
   for (const [uid, marker] of Object.entries(markers)) docs.set("ram_care_admin_access/" + uid, structuredClone(marker));
   if (registryInitialized) {
+    const activeUids = [...authUsers.values()]
+      .filter(user => user.disabled !== true && user.customClaims?.admin === true)
+      .map(user => user.uid);
     docs.set("ram_care_security_config/managerRegistryV1", {
       initialized: true,
-      activeUids: [...authUsers.values()]
-        .filter(user => user.disabled !== true && user.customClaims?.admin === true)
-        .map(user => user.uid),
+      activeUids,
     });
+    // Registry members must also have server-owned active markers. Respect
+    // explicitly supplied markers so revoked-marker tests remain meaningful.
+    for (const uid of activeUids) {
+      const markerPath = "ram_care_admin_access/" + uid;
+      if (!docs.has(markerPath)) docs.set(markerPath, { active: true });
+    }
   }
   for (const [uid, candidate] of Object.entries(managerCandidates)) {
     docs.set("ram_care_manager_candidates/" + uid, structuredClone(candidate));
