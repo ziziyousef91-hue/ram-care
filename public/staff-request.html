@@ -67,6 +67,8 @@
       messagingSenderId: "1004264424521",
       appId: "1:1004264424521:web:6c959b9494283536c6b98"
     };
+    // Keep empty until a clinic-owned production Firebase project is approved.
+    const approvedFirebaseProjectId = "";
     const isApprovedNativeShell = typeof window.Capacitor?.isNativePlatform === "function"
       && window.Capacitor.isNativePlatform()
       && location.hostname === "localhost";
@@ -86,6 +88,9 @@
       submit.disabled = true;
     } else if (firebaseConfig.projectId === "ram-care-security-test") {
       showMessage("إعداد هذه النسخة يشير إلى مشروع Firebase اختباري. لن يتم إنشاء حسابات حتى يتم تحديد مشروع العيادة المعتمد.", "error");
+      submit.disabled = true;
+    } else if (!approvedFirebaseProjectId || firebaseConfig.projectId !== approvedFirebaseProjectId) {
+      showMessage("لم يتم اعتماد مشروع Firebase المستخدم لهذه النسخة. لن يتم إنشاء حسابات حتى يتم تحديد مشروع العيادة المعتمد ومطابقة الإعدادات.", "error");
       submit.disabled = true;
     } else {
       const app = initializeApp(firebaseConfig, "ramClinicsStaffRequestPortal");
