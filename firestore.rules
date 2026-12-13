@@ -386,6 +386,11 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
+    // Pending manager handoff approvals are created and consumed only by trusted server callables.
+    match /ram_care_manager_candidates/{uid} {
+      allow read, write: if false;
+    }
+
     // Safety default: unmodeled collections remain admin-only. Exclude every
     // collection with dedicated schema rules so this additive fallback cannot bypass them.
     match /{collectionName}/{document=**} {
@@ -398,7 +403,8 @@ service cloud.firestore {
         && collectionName != "ram_care_patient_treatment"
         && collectionName != "ram_care_patient_reception_notes"
         && collectionName != "ram_care_sessions"
-        && collectionName != "ram_care_admin_access";
+        && collectionName != "ram_care_admin_access"
+        && collectionName != "ram_care_manager_candidates";
     }
   }
 }
