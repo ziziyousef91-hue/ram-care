@@ -270,6 +270,7 @@
           <option value="reception">الريسبشن (حجز ومتابعة وملاحظات)</option>
           <option value="nursing">التمريض (صرف العلاج والجلسات)</option>
           <option value="intern">طبيب امتياز (استعراض فقط)</option>
+          <option value="session_doctor">طبيب الجلسات (الجلسات المعيّنة فقط)</option>
           <option value="patient">بوابة المريض (حجز وكارت المتابعة)</option>
         </select>
         <button id="themeBtn" class="secondary" type="button">الوضع النهاري</button>
@@ -921,7 +922,7 @@
     import { encryptBackup, decryptBackup, isEncryptedBackup } from "./backup-crypto.js";
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import {
-      getFirestore, collection, doc, getDoc, getDocFromServer, getDocsFromServer, setDoc, deleteDoc, onSnapshot, writeBatch, waitForPendingWrites
+      getFirestore, collection, doc, getDoc, getDocFromServer, getDocsFromServer, setDoc, deleteDoc, onSnapshot, writeBatch, waitForPendingWrites, query, where
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
     import {
       getAuth, getIdTokenResult, onAuthStateChanged, signInWithEmailAndPassword, signOut,
@@ -1226,6 +1227,7 @@
       activeUserUid = uid;
       queueRestoreBlocked = false;
       state = { patients: [], bookings: [], sessions: [], subs: [], inventory: [] };
+      if (role === "session_doctor") state.sessions = readUserCacheArray("sessions", uid);
       staffData = {
         contacts: ["reception", "doctor", "nursing"].includes(role) ? readUserCacheArray("contacts", uid) : [],
         medical: role === "doctor" ? readUserCacheArray("medical", uid) : [],
@@ -1237,7 +1239,8 @@
         ...(["reception", "doctor", "nursing"].includes(role) ? ["contacts"] : []),
         ...(role === "doctor" ? ["medical"] : []),
         ...(["doctor", "nursing"].includes(role) ? ["treatment"] : []),
-        ...(["reception", "doctor", "nursing"].includes(role) ? ["bookings"] : [])
+        ...(["reception", "doctor", "nursing"].includes(role) ? ["bookings"] : []),
+        ...(role === "session_doctor" ? ["sessions"] : [])
       ]);
       for (const type of ["contacts", "medical", "treatment", "bookings", "patients", "sessions", "subs", "inventory"]) {
         if (readable.has(type)) continue;
@@ -1269,7 +1272,8 @@
       }
       if (!queueRestoreBlocked) {
         for (const op of pendingOperations) {
-          const target = op.type === "bookings" ? state.bookings : staffData[op.type];
+          const target = op.type === "bookings" ? state.bookings
+            : op.type === "sessions" ? state.sessions : staffData[op.type];
           if (!Array.isArray(target)) {
             queueRestoreBlocked = true;
             setStatus("قائمة الأوفلاين تشير إلى مجموعة غير مسموحة؛ تم إيقاف المزامنة.");
@@ -1278,10 +1282,12 @@
           if (op.op === "delete") {
             const next = target.filter(item => item && item.id !== op.id);
             if (op.type === "bookings") state.bookings = next;
+            else if (op.type === "sessions") state.sessions = next;
             else staffData[op.type] = next;
           } else if (op.op === "upsert" && op.item) {
             const next = upsertById(target, op.item);
             if (op.type === "bookings") state.bookings = next;
+            else if (op.type === "sessions") state.sessions = next;
             else staffData[op.type] = next;
           }
         }
@@ -1312,6 +1318,7 @@
           || (type === "bookings" && (op === "upsert" || op === "delete"));
       }
       if (role === "doctor") return (type === "medical" || type === "treatment") && op === "upsert";
+      if (role === "session_doctor") return type === "sessions" && op === "upsert";
       return false;
     }
 
@@ -1320,7 +1327,7 @@
       const keys = Object.keys(profile).sort();
       return keys.length === 2 && keys[0] === "active" && keys[1] === "role"
         && typeof profile.active === "boolean"
-        && ["reception", "doctor", "nursing", "intern"].includes(profile.role);
+        && ["reception", "doctor", "nursing", "intern", "session_doctor"].includes(profile.role);
     }
 
     function validStaffReadiness(data) {
@@ -1433,7 +1440,8 @@
       reception: Object.freeze(["tabPatients", "tabBookings", "tabSettings"]),
       doctor: Object.freeze(["tabPatients", "tabBookings", "tabSettings"]),
       nursing: Object.freeze(["tabPatients", "tabBookings", "tabSettings"]),
-      intern: Object.freeze(["tabSettings"])
+      intern: Object.freeze(["tabSettings"]),
+      session_doctor: Object.freeze(["tabSessions", "tabSettings"])
     });
 
     function roleCanAccessTab(role, targetId) {
@@ -1839,7 +1847,8 @@
       listenersStarted = false;
     }
     function reconcileStaffSnapshot(type, cloudItems, isFromCache) {
-      const localItems = type === "bookings" ? state.bookings : staffData[type];
+      const localItems = type === "bookings" ? state.bookings
+        : type === "sessions" ? state.sessions : staffData[type];
       const cloudById = new Map(cloudItems.map(item => [item.id, item]));
       if (isFromCache) {
         for (const localItem of localItems || []) {
@@ -1858,6 +1867,7 @@
       }
       const records = Array.from(cloudById.values()).sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
       if (type === "bookings") state.bookings = records;
+      else if (type === "sessions") state.sessions = records;
       else staffData[type] = records;
       storeUserCacheArray(type, records);
       mergeStaffPatients();
