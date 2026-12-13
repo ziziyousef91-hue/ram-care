@@ -278,6 +278,28 @@ test("grant writes active server marker and then grants custom manager claim", a
   });
 });
 
+test("manager grant accepts and preserves additional candidate audit metadata", async () => {
+  const env = environment();
+  env.docs.set("ram_care_manager_candidates/candidate", {
+    email: "candidate@example.test",
+    createdBy: "manager-a",
+    status: "pending",
+    createdAt: "2026-12-13T00:00:00.000Z",
+  });
+
+  const result = await handler(env, createGrantManagerRoleHandler)({
+    ...env.adminRequest, data: { uid: "candidate" },
+  });
+
+  assert.equal(result.success, true);
+  assert.deepEqual(env.db.inspect("ram_care_manager_candidates/candidate"), {
+    email: "candidate@example.test",
+    createdBy: "manager-a",
+    status: "granted",
+    createdAt: "2026-12-13T00:00:00.000Z",
+  });
+});
+
 test("concurrent grants for the same candidate never duplicate the registry UID", async () => {
   const env = environment();
   const grant = handler(env, createGrantManagerRoleHandler);
