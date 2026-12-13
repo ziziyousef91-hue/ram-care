@@ -94,6 +94,16 @@ The manager UID is sensitive operational information. Never generate or pass ver
 - Keep production patient data untouched until the reviewed source and published rules are reconciled and a rollback path is documented.
 - Decide whether the buyer receives a separate clinic-owned cloud installation or uses a vendor-hosted service. Confirm IAM, billing, hosting, domain, repository, signing keys, and store-publisher ownership separately from in-app manager access.
 
+## Post-deployment Pages source verification
+
+After the clinic-owned Firebase project has been independently confirmed and its ID has been configured consistently in all four client entrypoints, the public-booking endpoint/allowlist, and the Functions environment, run the live Pages release gate:
+
+`npm run release:verify-pages -- --base-url "https://ram-clinics-ui.pages.dev/" --expected-project-id "<clinic-owned-project-id>"`
+
+The checker performs read-only, no-cache GET requests against the live root, manager signup, patient, staff-request, and public-booking pages. It fails on a stale same-HTML fallback, a non-200 route, unexpected redirects/content types, missing page-specific markers, empty/mismatched client allowlists, a test-only Firebase client configuration, or a booking endpoint/allowlist mismatch. Run it only with the independently confirmed clinic-owned project ID; it deliberately refuses `ram-care-security-test`.
+
+This check verifies served HTML/configuration only. It does **not** establish that deployed Cloud Functions use the matching `RAM_CLINICS_APPROVED_PROJECT_ID`, that Firestore rules are published, or that owner signup and manager handoff succeeded. Verify those separately before buyer handoff. The current known live Pages deployment fails this gate and must not be used with real clinic records.
+
 ## Google Play and Apple App Store
 
 - Build and test a native Android package suitable for Play (including a signed Android App Bundle).
