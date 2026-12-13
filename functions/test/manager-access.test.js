@@ -247,6 +247,61 @@ test("grant fails closed if the auth claim write fails", async () => {
   assert.notEqual(env.authUsers.get("candidate").customClaims.admin, true);
 });
 
+test("clinic buyer takes over manager access and revokes the temporary seller account", async () => {
+  const env = environment({
+    users: [
+      {
+        uid: "temporary-seller",
+        email: "developer@example.test",
+        emailVerified: false,
+        disabled: false,
+        customClaims: { admin: true },
+      },
+      {
+        uid: "clinic-owner",
+        email: "owner@clinic.example",
+        emailVerified: true,
+        disabled: false,
+        customClaims: {},
+      },
+    ],
+    managerCandidates: {
+      "clinic-owner": {
+        email: "owner@clinic.example",
+        createdBy: "temporary-seller",
+        status: "pending",
+      },
+    },
+  });
+  const sellerRequest = { auth: { uid: "temporary-seller", token: { admin: true } } };
+
+  await handler(env, createGrantManagerRoleHandler)({
+    ...sellerRequest,
+    data: { uid: "clinic-owner" },
+  });
+
+  // The clinic owner signs in with the newly granted manager claim, then removes the seller.
+  const clinicOwnerRequest = { auth: { uid: "clinic-owner", token: { admin: true } } };
+  const result = await handler(env, createRevokeManagerRoleHandler)({
+    ...clinicOwnerRequest,
+    data: { uid: "temporary-seller" },
+  });
+
+  assert.deepEqual(result, {
+    success: true,
+    uid: "temporary-seller",
+    email: "developer@example.test",
+    role: "unassigned",
+  });
+  assert.deepEqual(
+    env.db.inspect("ram_care_security_config/managerRegistryV1").activeUids,
+    ["clinic-owner"],
+  );
+  assert.deepEqual(env.db.inspect("ram_care_admin_access/temporary-seller"), { active: false });
+  assert.equal(env.authUsers.get("temporary-seller").customClaims.admin, undefined);
+  assert.equal(env.authUsers.get("clinic-owner").customClaims.admin, true);
+});
+
 test("revocation closes the marker and removes the claim only if another active manager remains", async () => {
   const env = environment();
   const result = await handler(env, createRevokeManagerRoleHandler)({
