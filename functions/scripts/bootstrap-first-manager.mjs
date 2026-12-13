@@ -58,14 +58,23 @@ async function assertFirestoreEmpty(db) {
     refuse("Firestore collection inventory returned an unexpected result; no changes were made.");
   }
   for (const collection of collections) {
-    let snapshot;
-    try {
-      snapshot = await collection.limit(1).get();
-    } catch {
-      refuse("could not verify that every Firestore collection is empty; no changes were made.");
+    // CollectionReference.listDocuments() also returns references for missing
+    // parent documents that have subcollections. A limit(1).get() query misses
+    // those orphaned nested subcollections and can falsely call the database empty.
+    if (typeof collection?.listDocuments !== "function") {
+      refuse("could not enumerate document references, including missing parents with subcollections; no changes were made.");
     }
-    if (snapshot.size > 0 || snapshot.empty === false) {
-      refuse("Firestore already contains documents. First-owner bootstrap is for a fresh, empty clinic project only; use a new project or a separately reviewed migration.");
+    let documentRefs;
+    try {
+      documentRefs = await collection.listDocuments();
+    } catch {
+      refuse("could not verify direct and nested Firestore content; no changes were made.");
+    }
+    if (!Array.isArray(documentRefs)) {
+      refuse("Firestore document enumeration returned an unexpected result; no changes were made.");
+    }
+    if (documentRefs.length > 0) {
+      refuse("Firestore already contains documents or nested subcollections, including possibly missing parent documents. First-owner bootstrap is for a fresh, empty clinic project only; use a new project or a separately reviewed migration.");
     }
   }
 }
