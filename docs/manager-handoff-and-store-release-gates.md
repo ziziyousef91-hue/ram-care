@@ -6,11 +6,22 @@ This is a release checklist, not evidence that a release has already happened. T
 
 The developer's current Firebase Auth account and its existing `admin: true` claim are temporary development access. They are **not** the clinic's permanent owner account, and their UID must not be hard-coded as the clinic manager.
 
-For a clinic sale/handoff, the required sequence is:
+**Preferred path for a brand-new clinic-owned Firebase project with no existing admin claims:** the buyer controls the initial owner account, and a trusted operator uses the guarded first-owner bootstrap utility from this review branch. This avoids copying the seller's test UID or granting the seller a lasting role.
+
+1. Create a new owner account through the buyer-controlled `public/manager-signup.html` flow and verify the email. The owner must control the mailbox; never create the account on their behalf or receive verification/reset links.
+2. From `functions/`, run `npm ci` and set `RAM_CLINICS_APPROVED_PROJECT_ID` to the independently confirmed clinic-owned Firebase project ID. Use application-default credentials authorized for that same project. If a configured `GCLOUD_PROJECT`, `GCP_PROJECT`, or `GOOGLE_CLOUD_PROJECT` points elsewhere, stop and correct the environment rather than bypassing the guard.
+3. Run the dry-run first: `npm run managers:bootstrap -- --project "<clinic-project-id>" --owner-email "<verified-owner-email>"`. Dry-run does not change Auth or Firestore.
+4. Review the output and verify the project ID and owner identity independently. Only on a confirmed, empty clinic-owned project, run `npm run managers:bootstrap -- --project "<clinic-project-id>" --owner-email "<verified-owner-email>" --apply --confirm-project "<clinic-project-id>" --confirm-owner-email "<verified-owner-email>"`. This writes the initial trusted manager registry and active server marker for that verified owner and assigns their `admin: true` claim. The script preserves other custom claims, refuses the test-only project, refuses any pre-existing admin claims/registry/profile/marker/candidate, and fails closed on uncertain post-write state.
+5. Have the owner sign in again or refresh the Auth token, verify manager access and essential workflows, and keep the project owner’s own privileged cloud access under the clinic’s control.
+
+This utility is added only on the review branch and has not been run against a real project. Do not run it now: the clinic-owned production project has not yet been created/confirmed. First validate the workflow in an isolated emulator with synthetic accounts and review the resulting CI run.
+
+**Alternate path only when a project already has an existing trusted manager:** use the controlled migration/handoff flow below. Do not use first-owner bootstrap if any Auth account has an `admin: true` claim; the utility intentionally refuses that state rather than silently omitting or demoting an existing manager.
+
 1. Keep the existing trusted admin only long enough to perform the controlled handoff.
-2. The clinic owner must create their own account through a buyer-controlled sign-up/identity flow and verify their own email. The seller must never create the buyer's account or receive verification/reset links.
-3. The current manager nominates the already-existing, enabled, email-verified account using the secure server callable. This nomination does not grant manager access.
-4. Grant manager access only after Firebase Authentication reports the candidate's `emailVerified: true`, the nomination matches that verified email, and the account has no staff/patient profile.
+2. The clinic owner must create their own account through a buyer-controlled sign-up/identity flow and verify their own email.
+3. The current manager nominates the already-existing, enabled, email-verified account using the secure server callable. Nomination does not grant manager access.
+4. Grant access only after Firebase Authentication reports `emailVerified: true`, the nomination matches that verified email, and the account has no staff/patient profile.
 5. Have the clinic manager sign in with their own account and verify the manager dashboard and required account-management workflows.
 6. From the clinic manager's own session, revoke the temporary developer/seller manager UID. This removes the in-app manager claim and closes the server-owned access marker; do not revoke the old account until the clinic manager has successfully signed in and tested the handoff.
 
