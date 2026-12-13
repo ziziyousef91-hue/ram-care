@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0d9488">
+  <meta name="description" content="طلب حجز موعد لدى RAM CLINICS">
+  <title>RAM CLINICS | حجز موعد</title>
+  <style>
+    :root { color-scheme: dark; --bg:#0f172a; --card:#1e293b; --field:#0b1324; --text:#f8fafc; --muted:#cbd5e1; --line:rgba(148,163,184,.25); --primary:#0d9488; --primary2:#0f766e; --danger:#fca5a5; }
+    [data-theme="light"] { color-scheme: light; --bg:#f1f5f9; --card:#fff; --field:#f8fafc; --text:#0f172a; --muted:#475569; --line:rgba(15,23,42,.16); }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; padding:22px 14px; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif; line-height:1.7; }
+    main { max-width:720px; margin:0 auto; }
+    .brand { text-align:center; margin:6px 0 20px; }
+    .brand h1 { margin:0; color:#2dd4bf; font-size:clamp(1.45rem,5vw,2rem); letter-spacing:.04em; }
+    .brand p { color:var(--muted); margin:5px 0; }
+    .card { padding:clamp(18px,4vw,30px); background:var(--card); border:1px solid var(--line); border-radius:20px; box-shadow:0 16px 42px #0002; }
+    h2 { margin:0 0 8px; font-size:1.25rem; }
+    .intro,.help,.privacy { color:var(--muted); font-size:.93rem; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)); gap:14px; margin-top:20px; }
+    .field { display:flex; flex-direction:column; gap:6px; }
+    label { font-weight:650; font-size:.93rem; }
+    input,select { width:100%; min-height:46px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--field); color:var(--text); font:inherit; }
+    input:focus,select:focus { outline:2px solid #2dd4bf; outline-offset:2px; }
+    .consent { display:flex; gap:10px; align-items:flex-start; margin-top:20px; font-weight:400; }
+    .consent input { width:20px; min-height:20px; margin-top:4px; flex:0 0 auto; accent-color:var(--primary); }
+    button { width:100%; margin-top:20px; border:0; border-radius:12px; min-height:48px; padding:12px 16px; background:var(--primary); color:white; font:inherit; font-weight:750; cursor:pointer; }
+    button:hover { background:var(--primary2); }
+    button:disabled { opacity:.65; cursor:wait; }
+    .notice { margin-top:16px; padding:12px 14px; border-radius:12px; background:var(--field); border:1px solid var(--line); color:var(--muted); font-size:.9rem; }
+    .notice.success { border-color:#34d399; color:#a7f3d0; }
+    .notice.error { border-color:#f87171; color:var(--danger); }
+    .footer { text-align:center; color:var(--muted); font-size:.82rem; margin:16px 0 4px; }
+    a { color:#5eead4; }
+    .website-field { position:absolute!important; width:1px!important; height:1px!important; padding:0!important; margin:-1px!important; overflow:hidden!important; clip:rect(0,0,0,0)!important; white-space:nowrap!important; border:0!important; }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="brand">
+      <h1>RAM CLINICS</h1>
+      <p>طلب حجز موعد أونلاين</p>
+    </header>
+
+    <section class="card" aria-labelledby="bookingTitle">
+      <h2 id="bookingTitle">احجزي موعدك</h2>
+      <p class="intro">املئي البيانات الأساسية وسيتواصل معك الاستقبال لتأكيد الموعد. إرسال النموذج هو طلب حجز وليس تأكيدًا نهائيًا.</p>
+
+      <form id="publicBookingForm" novalidate>
+        <div class="grid">
+          <div class="field">
+            <label for="bookingName">الاسم *</label>
+            <input id="bookingName" name="name" type="text" maxlength="120" autocomplete="name" required>
+          </div>
+          <div class="field">
+            <label for="bookingPhone">رقم الهاتف أو واتساب *</label>
+            <input id="bookingPhone" name="phone" type="tel" inputmode="tel" maxlength="30" autocomplete="tel" placeholder="01xxxxxxxxx" required>
+          </div>
+          <div class="field">
+            <label for="bookingBranch">الفرع المطلوب *</label>
+            <select id="bookingBranch" name="branch" required>
+              <option value="الفرع الرئيسي">الفرع الرئيسي</option>
+              <option value="فرع التغذية العلاجية">فرع التغذية العلاجية</option>
+              <option value="فرع العلاج الطبيعي">فرع العلاج الطبيعي</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="bookingVisitType">نوع الزيارة *</label>
+            <select id="bookingVisitType" name="visitType" required>
+              <option value="كشف جديد">كشف جديد</option>
+              <option value="متابعة">متابعة</option>
+              <option value="جلسة علاج طبيعي">جلسة علاج طبيعي</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="bookingDate">التاريخ المفضّل *</label>
+            <input id="bookingDate" name="date" type="date" required>
+          </div>
+          <div class="field">
+            <label for="bookingTime">الوقت المفضّل *</label>
+            <select id="bookingTime" name="time" required>
+              <option value="">اختاري الوقت</option>
+              <option value="16:00">04:00 م</option>
+              <option value="16:30">04:30 م</option>
+              <option value="17:00">05:00 م</option>
+              <option value="17:30">05:30 م</option>
+              <option value="18:00">06:00 م</option>
+              <option value="18:30">06:30 م</option>
+              <option value="19:00">07:00 م</option>
+              <option value="19:30">07:30 م</option>
+              <option value="20:00">08:00 م</option>
+              <option value="20:30">08:30 م</option>
+              <option value="21:00">09:00 م</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="website-field" aria-hidden="true">
+          <label for="website">اتركي هذا الحقل فارغًا</label>
+          <input id="website" name="website" type="text" tabindex="-1" autocomplete="off">
+        </div>
+
+        <label class="consent" for="bookingConsent">
+          <input id="bookingConsent" name="consent" type="checkbox" required>
+          <span>أوافق على استخدام اسمي ورقم هاتفي للتواصل معي بخصوص طلب الحجز فقط. *</span>
+        </label>
+        <p class="privacy">راجعي <a href="./privacy.html">سياسة الخصوصية</a> قبل إرسال الطلب.</p>
+
+        <button id="bookingSubmit" type="submit">إرسال طلب الحجز</button>
+        <div id="bookingResult" class="notice" role="status" aria-live="polite">لن تُطلب منك كلمة مرور أو بيانات دخول.</div>
+      </form>
+    </section>
+
+    <p class="footer">RAM CLINICS — بوابة حجز عامة منفصلة عن لوحة إدارة العيادة.</p>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+      const ENDPOINT = "https://us-central1-ram-care-security-test.cloudfunctions.net/submitPublicBooking";
+      const form = document.getElementById("publicBookingForm");
+      const submitButton = document.getElementById("bookingSubmit");
+      const result = document.getElementById("bookingResult");
+      const dateInput = document.getElementById("bookingDate");
+
+      function cairoToday() {
+        const parts = new Intl.DateTimeFormat("en-GB", {
+          timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit"
+        }).formatToParts(new Date());
+        const values = {};
+        parts.forEach(function (part) { values[part.type] = part.value; });
+        return values.year + "-" + values.month + "-" + values.day;
+      }
+
+      function addDays(isoDate, days) {
+        const date = new Date(isoDate + "T00:00:00.000Z");
+        date.setUTCDate(date.getUTCDate() + days);
+        return date.toISOString().slice(0, 10);
+      }
+
+      function setDateLimits() {
+        const today = cairoToday();
+        dateInput.min = today;
+        dateInput.max = addDays(today, 90);
+        if (!dateInput.value || dateInput.value < today || dateInput.value > dateInput.max) {
+          dateInput.value = today;
+        }
+      }
+
+      function showMessage(message, kind) {
+        result.textContent = message;
+        result.className = "notice" + (kind ? " " + kind : "");
+      }
+
+      setDateLimits();
+
+      form.addEventListener("submit", async function (event) {
+        event.preventDefault();
+        if (!form.reportValidity()) return;
+
+        const payload = {
+          name: form.elements.name.value,
+          phone: form.elements.phone.value,
+          branch: form.elements.branch.value,
+          visitType: form.elements.visitType.value,
+          date: form.elements.date.value,
+          time: form.elements.time.value,
+          consent: form.elements.consent.checked,
+          website: form.elements.website.value
+        };
+
+        submitButton.disabled = true;
+        submitButton.textContent = "جارٍ إرسال الطلب…";
+        showMessage("جارٍ إرسال طلب الحجز بشكل آمن…", "");
+
+        try {
+          const response = await fetch(ENDPOINT, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+            mode: "cors",
+            credentials: "omit",
+            cache: "no-store"
+          });
+          let responseBody = {};
+          try { responseBody = await response.json(); } catch (_) {}
+          if (!response.ok || responseBody.success !== true) {
+            throw new Error(responseBody.message || "تعذر إرسال الطلب. حاولي مرة أخرى.");
+          }
+
+          showMessage(responseBody.message || "تم استلام طلبك. سيتواصل معك الاستقبال لتأكيد الموعد.", "success");
+          form.reset();
+          setDateLimits();
+        } catch (error) {
+          showMessage(
+            error && error.message && !String(error.message).includes("Failed to fetch")
+              ? error.message
+              : "لم نتمكن من الاتصال بخدمة الحجز الآن. جرّبي مرة أخرى بعد قليل.",
+            "error"
+          );
+        } finally {
+          submitButton.disabled = false;
+          submitButton.textContent = "إرسال طلب الحجز";
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
