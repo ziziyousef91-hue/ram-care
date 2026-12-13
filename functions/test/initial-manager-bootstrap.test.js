@@ -13,6 +13,7 @@ function fixture({
   users,
   docs = {},
   failClaimWrite = false,
+  mutateClaimThenFail = false,
 } = {}) {
   const authUsers = new Map((users || [{
     uid: "clinic-owner-uid",
@@ -36,8 +37,12 @@ function fixture({
       return clone(authUsers.get(uid));
     },
     async setCustomUserClaims(uid, claims) {
-      if (failClaimWrite) throw new Error("simulated auth claim failure");
       const user = authUsers.get(uid);
+      if (mutateClaimThenFail) {
+        authUsers.set(uid, { ...user, emailVerified: false, customClaims: clone(claims) });
+        throw new Error("simulated lost response after claim commit and owner verification change");
+      }
+      if (failClaimWrite) throw new Error("simulated auth claim failure");
       authUsers.set(uid, { ...user, customClaims: clone(claims) });
     },
   };
@@ -218,6 +223,23 @@ test("refuses first-owner bootstrap when any Firestore collection already contai
   );
   assert.equal(env.authUsers.get("clinic-owner-uid").customClaims.admin, undefined);
   assert.equal(env.documents.has("ram_care_admin_access/clinic-owner-uid"), false);
+});
+
+test("uncertain claim write with changed owner verification keeps a closed registry instead of deleting it", async () => {
+  const env = fixture({ mutateClaimThenFail: true });
+  await assert.rejects(
+    bootstrapFirstClinicManager(args(env, {
+      apply: true,
+      confirmedProjectId: PROJECT,
+      confirmedOwnerEmail: OWNER_EMAIL,
+    })),
+    /owner verification changed/,
+  );
+  const registry = env.documents.get("ram_care_security_config/managerRegistryV1");
+  assert.equal(registry.initialized, true);
+  assert.deepEqual(registry.activeUids, []);
+  assert.deepEqual(env.documents.get("ram_care_admin_access/clinic-owner-uid"), { active: false });
+  assert.equal(env.authUsers.get("clinic-owner-uid").customClaims.admin, true);
 });
 
 test("writes are not attempted for a profile-bound owner account", async () => {
