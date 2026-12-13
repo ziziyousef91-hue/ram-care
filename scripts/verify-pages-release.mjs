@@ -11,7 +11,9 @@ const ROUTES = [
     required: ['id="ramLoginForm"', "approvedProductionFirebaseProjectId"],
     projectAllowlist: "approvedProductionFirebaseProjectId",
     initializeSnippet: "const app = initializeApp(firebaseConfig);",
-    hostGuard: "approvedProductionHosts.has(location.hostname)",
+    hostGuard: "if (!approvedProductionHosts.has(location.hostname) && !isApprovedNativeShell) {",
+    testProjectGuard: 'if ((approvedProductionHosts.has(location.hostname) || isApprovedNativeShell)\\n      && firebaseConfig.projectId === "ram-care-security-test") {',
+    projectGuard: "if (!approvedProductionFirebaseProjectId || firebaseConfig.projectId !== approvedProductionFirebaseProjectId) {",
   },
   {
     path: "/manager-signup.html",
@@ -19,7 +21,9 @@ const ROUTES = [
     required: ['id="ownerSignupForm"', "approvedFirebaseProjectId"],
     projectAllowlist: "approvedFirebaseProjectId",
     initializeSnippet: 'const app = initializeApp(firebaseConfig, "ramClinicsOwnerSignupPortal");',
-    hostGuard: "allowedHost",
+    hostGuard: "if (!allowedHost) {",
+    testProjectGuard: 'else if (firebaseConfig.projectId === "ram-care-security-test") {',
+    projectGuard: "else if (!approvedFirebaseProjectId || firebaseConfig.projectId !== approvedFirebaseProjectId) {",
   },
   {
     path: "/patient.html",
@@ -27,7 +31,9 @@ const ROUTES = [
     required: ['id="loginButton"', "approvedFirebaseProjectId"],
     projectAllowlist: "approvedFirebaseProjectId",
     initializeSnippet: 'const app = initializeApp(firebaseConfig, "ramClinicsPatientPortal");',
-    hostGuard: "allowedHost",
+    hostGuard: "if (!allowedHost) {",
+    testProjectGuard: 'else if (firebaseConfig.projectId === "ram-care-security-test") {',
+    projectGuard: "else if (!approvedFirebaseProjectId || firebaseConfig.projectId !== approvedFirebaseProjectId) {",
   },
   {
     path: "/staff-request.html",
@@ -35,7 +41,9 @@ const ROUTES = [
     required: ['id="staffRegisterButton"', "approvedFirebaseProjectId"],
     projectAllowlist: "approvedFirebaseProjectId",
     initializeSnippet: 'const app = initializeApp(firebaseConfig, "ramClinicsStaffRequestPortal");',
-    hostGuard: "allowedHost",
+    hostGuard: "if (!allowedHost) {",
+    testProjectGuard: 'else if (firebaseConfig.projectId === "ram-care-security-test") {',
+    projectGuard: "else if (!approvedFirebaseProjectId || firebaseConfig.projectId !== approvedFirebaseProjectId) {",
   },
 ];
 
@@ -79,17 +87,24 @@ function validateClientPage({ route, html, expectedProjectId, errors }) {
     addError(errors, route.path, "The explicit client project allowlist does not match the approved project ID.");
   }
 
-  const guardIndex = html.indexOf("firebaseConfig.projectId !== " + route.projectAllowlist);
-  const testProjectGuardIndex = html.indexOf('firebaseConfig.projectId === "ram-care-security-test"');
+  const hostGuardIndex = html.indexOf(route.hostGuard);
+  const testProjectGuardIndex = html.indexOf(route.testProjectGuard);
+  const projectGuardIndex = html.indexOf(route.projectGuard);
   const initializeIndex = html.indexOf(route.initializeSnippet);
-  if (guardIndex < 0 || initializeIndex < 0 || guardIndex > initializeIndex) {
+  if (initializeIndex < 0 || projectGuardIndex < 0 || projectGuardIndex > initializeIndex) {
     addError(errors, route.path, "Firebase initialization is not visibly preceded by the explicit project allowlist guard.");
   }
   if (testProjectGuardIndex < 0 || testProjectGuardIndex > initializeIndex) {
     addError(errors, route.path, "The test-only project guard is missing or runs after Firebase initialization.");
   }
-  if (!html.includes(route.hostGuard)) {
-    addError(errors, route.path, "The approved-host guard is missing.");
+  if (hostGuardIndex < 0 || hostGuardIndex > initializeIndex) {
+    addError(errors, route.path, "The approved-host guard is missing or runs after Firebase initialization.");
+  }
+  if (hostGuardIndex >= 0 && testProjectGuardIndex >= 0 && projectGuardIndex >= 0 && initializeIndex >= 0
+    && !(hostGuardIndex < testProjectGuardIndex
+      && testProjectGuardIndex < projectGuardIndex
+      && projectGuardIndex < initializeIndex)) {
+    addError(errors, route.path, "Host, test-project, and project-allowlist guards must run in order before Firebase initialization.");
   }
 }
 
@@ -181,8 +196,10 @@ export async function verifyDeployedPages({
         } else if (approvedBookingProjectId !== expectedProjectId) {
           addError(errors, route.path, "The public booking project allowlist does not match the approved project ID.");
         }
-        if (!html.includes("if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject)")) {
-          addError(errors, route.path, "The public booking host/project fail-closed guard is missing.");
+        const bookingGuardIndex = html.indexOf("if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject) {");
+        const endpointRequestIndex = html.indexOf("fetch(ENDPOINT");
+        if (bookingGuardIndex < 0 || endpointRequestIndex < 0 || bookingGuardIndex > endpointRequestIndex) {
+          addError(errors, route.path, "The public booking host/project fail-closed guard is missing or runs after the endpoint request.");
         }
       } else {
         validateClientPage({ route, html, expectedProjectId, errors });

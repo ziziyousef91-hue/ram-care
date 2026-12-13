@@ -10,13 +10,19 @@ function authPage(route, { configuredProjectId = PROJECT_ID, allowlistProjectId 
   let title = "RAM CLINICS | إدارة العيادات";
   let body = "";
   let allowlistName = "approvedFirebaseProjectId";
-  let hostGuard = 'const allowedHost = location.hostname === "ram-clinics-ui.pages.dev";';
+  let hostSetup = 'const allowedHost = location.hostname === "ram-clinics-ui.pages.dev";';
+  let hostGuard = "if (!allowedHost) {";
+  let testProjectGuard = 'else if (firebaseConfig.projectId === "ram-care-security-test") {';
+  let projectGuard = 'else if (!approvedFirebaseProjectId || firebaseConfig.projectId !== approvedFirebaseProjectId) {';
   let initialize = 'const app = initializeApp(firebaseConfig, "ramClinicsOwnerSignupPortal");';
 
   if (route === "/") {
     body = '<form id="ramLoginForm"></form>';
     allowlistName = "approvedProductionFirebaseProjectId";
-    hostGuard = 'const approvedProductionHosts = new Set(["ram-clinics-ui.pages.dev"]);\nif (!approvedProductionHosts.has(location.hostname)) throw new Error("blocked");';
+    hostSetup = 'const approvedProductionHosts = new Set(["ram-clinics-ui.pages.dev"]);\nconst isApprovedNativeShell = false;';
+    hostGuard = "if (!approvedProductionHosts.has(location.hostname) && !isApprovedNativeShell) {";
+    testProjectGuard = 'if ((approvedProductionHosts.has(location.hostname) || isApprovedNativeShell)\\n      && firebaseConfig.projectId === "ram-care-security-test") {';
+    projectGuard = "if (!approvedProductionFirebaseProjectId || firebaseConfig.projectId !== approvedProductionFirebaseProjectId) {";
     initialize = "const app = initializeApp(firebaseConfig);";
   } else if (route === "/manager-signup.html") {
     body = '<form id="ownerSignupForm"></form>';
@@ -33,9 +39,10 @@ function authPage(route, { configuredProjectId = PROJECT_ID, allowlistProjectId 
   return `<!doctype html><html><head><title>${title}</title></head><body>${body}<script>
 ${config}
 const ${allowlistName} = "${allowlistProjectId}";
-${hostGuard}
-if (firebaseConfig.projectId === "ram-care-security-test") throw new Error("test-only project");
-if (!${allowlistName} || firebaseConfig.projectId !== ${allowlistName}) throw new Error("unapproved project");
+${hostSetup}
+${hostGuard} throw new Error("blocked"); }
+${testProjectGuard} throw new Error("test-only project"); }
+${projectGuard} throw new Error("unapproved project"); }
 ${initialize}
 </script></body></html>`;
 }
@@ -50,9 +57,9 @@ const approvedHost = location.hostname === "ram-clinics-ui.pages.dev";
 const endpointIsTestOnly = ENDPOINT.includes("ram-care-security-test");
 const endpointMatchesApprovedProject = Boolean(APPROVED_PUBLIC_BOOKING_PROJECT_ID) && endpointProjectId === APPROVED_PUBLIC_BOOKING_PROJECT_ID;
 if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject) { return; }
+async function submit() { await fetch(ENDPOINT); }
 </script></body></html>`;
 }
-
 function createFixtureFetch({ overrides = {}, statusByPath = {} } = {}) {
   const calls = [];
   const fetchImpl = async (url, options) => {
@@ -162,4 +169,39 @@ test("release gate rejects non-HTTPS and non-production host URLs before network
   assert.equal(httpResult.ok, false);
   assert.equal(previewResult.ok, false);
   assert.equal(fetchCalls, 0);
+});
+
+test("release gate rejects host/project guards moved after Firebase initialization or the booking request", async () => {
+  const patientPage = authPage("/patient.html");
+  const patientLateHostGuard = patientPage
+    .replace('if (!allowedHost) { throw new Error("blocked"); }', "")
+    .replace('const app = initializeApp(firebaseConfig, "ramClinicsPatientPortal");',
+      'const app = initializeApp(firebaseConfig, "ramClinicsPatientPortal");\nif (!allowedHost) { throw new Error("blocked"); }');
+
+  const staffPage = authPage("/staff-request.html");
+  const staffLateProjectGuard = staffPage
+    .replace('else if (firebaseConfig.projectId === "ram-care-security-test") { throw new Error("test-only project"); }', "")
+    .replace('const app = initializeApp(firebaseConfig, "ramClinicsStaffRequestPortal");',
+      'const app = initializeApp(firebaseConfig, "ramClinicsStaffRequestPortal");\nelse if (firebaseConfig.projectId === "ram-care-security-test") { throw new Error("test-only project"); }');
+
+  const goodBooking = bookingPage();
+  const bookingGuard = "if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject) { return; }";
+  const lateBookingGuard = goodBooking
+    .replace(bookingGuard, "")
+    .replace("async function submit() { await fetch(ENDPOINT); }",
+      "async function submit() { await fetch(ENDPOINT); }\n" + bookingGuard);
+
+  const { fetchImpl } = createFixtureFetch({
+    overrides: {
+      "/patient.html": patientLateHostGuard,
+      "/staff-request.html": staffLateProjectGuard,
+      "/booking.html": lateBookingGuard,
+    },
+  });
+  const result = await verifyDeployedPages({ baseUrl: BASE_URL, expectedProjectId: PROJECT_ID, fetchImpl });
+
+  assert.equal(result.ok, false);
+  assert.ok(result.errors.some(item => item.route === "/patient.html" && /host guard.*after Firebase initialization/.test(item.message)));
+  assert.ok(result.errors.some(item => item.route === "/staff-request.html" && /test-only project guard.*after Firebase initialization/.test(item.message)));
+  assert.ok(result.errors.some(item => item.route === "/booking.html" && /guard.*after the endpoint request/.test(item.message)));
 });
