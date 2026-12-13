@@ -86,6 +86,8 @@ async function run() {
       "the staff login screen should link to the separate public booking page");
     assert.equal(await page.locator('a[href="./patient.html"]').count(), 1,
       "the staff login screen should link to the patient account portal");
+    assert.equal(await page.locator('a[href="./staff-request.html"]').count(), 1,
+      "the login screen should link to staff account request, not self-assign roles");
 
     const bookingPage = await browser.newPage({ serviceWorkers: "block" });
     let submittedPayload = null;
@@ -154,6 +156,15 @@ async function run() {
       "the patient portal should provide a no-login booking link");
     assert.equal(await patientPage.locator('a[href="./index.html"]').count(), 1,
       "the patient portal should link back to staff/clinic login");
+
+    const staffRequestPage = await browser.newPage({ serviceWorkers: "block" });
+    await staffRequestPage.goto("http://127.0.0.1:" + address.port + "/staff-request.html", { waitUntil: "domcontentloaded" });
+    assert.match(await staffRequestPage.title(), /طلب حساب موظف.*RAM CLINICS/i,
+      "staff account request page should identify its purpose");
+    assert.equal(await staffRequestPage.locator("#staffRegisterButton").isDisabled(), true,
+      "unapproved preview hosts must not create staff authentication accounts");
+    assert.match(await staffRequestPage.locator("#staffRequestNotice").innerText(), /نسخة معاينة غير متصلة بنظام الحسابات/,
+      "staff registration should be blocked on local/preview hosts");
 
     assert.ok(pageErrors.every(message => message.includes("Blocked Firebase production initialization on unapproved hostname: 127.0.0.1")),
       "the only staff-app browser module error should be the expected production-Firebase host guard");
