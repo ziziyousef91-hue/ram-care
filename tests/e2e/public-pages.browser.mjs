@@ -23,6 +23,10 @@ function buildLocalBookingFixture() {
       'const ENDPOINT = "https://us-central1-demo-booking-e2e.cloudfunctions.net/submitPublicBooking";',
     ],
     [
+      'const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "";',
+      'const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "demo-booking-e2e";',
+    ],
+    [
       'const approvedHost = location.hostname === "ram-clinics-ui.pages.dev";',
       'const approvedHost = location.hostname === "ram-clinics-ui.pages.dev" || location.hostname === "127.0.0.1";',
     ],
