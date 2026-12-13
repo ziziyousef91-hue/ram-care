@@ -94,6 +94,7 @@ test("entrypoint links patient and staff portals while role access requires mana
   const privacy = readFileSync(resolve(root, "public/privacy.html"), "utf8");
   assert.match(privacy, /إنشاء حساب دخول عام لا يمنح أي دور أو وصول إلى سجلات العيادة تلقائيًا/);
   assert.match(privacy, /تربط العيادة الحساب بملف المريض بعد التحقق من الهوية/);
+  assert.match(html, /href="\\.\\/manager-signup\\.html"/, "login page should link to buyer-owned manager signup");
 });
 
 
@@ -117,17 +118,14 @@ test("staff navigation exposes only approved role-specific sections", () => {
   assert.ok(html.includes('document.getElementById("subFormPanel").style.display = isAdmin ? "block" : "none";'));
   assert.ok(html.includes('document.getElementById("invFormPanel").style.display = isAdmin ? "block" : "none";'));
 });
-test("manager setup links are cleared from the page when logging out or starting another candidate flow", () => {
-  assert.match(html, /function clearManagerCandidateLinks\(\)/);
-  assert.match(html, /function clearLocalStateWhileLoggedOut\(\)\s*\{\s*clearManagerCandidateLinks\(\);/);
-  const clearHelperStart = html.indexOf("function clearManagerCandidateLinks()");
-  const clearHelperEnd = html.indexOf("\n    function clearLocalStateWhileLoggedOut()", clearHelperStart);
-  const clearHelper = html.slice(clearHelperStart, clearHelperEnd);
-  assert.match(clearHelper, /removeAttribute\("href"\)/);
-  assert.match(clearHelper, /managerCandidateLinks/);
-  assert.match(html, /clearManagerCandidateLinks\(\);\s*result\.textContent = "جارٍ إنشاء حساب المدير غير المفعّل/);
+test("manager setup links are never generated or displayed in the handoff UI", () => {
+  assert.match(html, /function clearManagerCandidateDetails\(\)/);
+  assert.match(html, /function clearLocalStateWhileLoggedOut\(\)\s*\{\s*clearManagerCandidateDetails\(\);/);
+  assert.match(html, /id="managerCandidateDetails"/);
+  assert.doesNotMatch(html, /managerVerifyLink|managerPasswordLink|managerCandidateLinks|emailVerificationLink|passwordResetLink/);
+  assert.match(html, /clearManagerCandidateDetails\(\);\s*result\.textContent = "جارٍ التحقق من حساب المالك وتسجيل الترشيح/);
+  assert.match(html, /data\.awaitingManagerApproval !== true/);
 });
-
 test("manager registry bootstrap is explicit, one-time, and requires a reviewed UID list", () => {
   assert.match(html, /id="managerRegistryInitForm"/);
   assert.match(html, /httpsCallable\(functions, "initializeManagerRegistry"\)/);
