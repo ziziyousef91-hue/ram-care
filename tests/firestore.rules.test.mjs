@@ -353,6 +353,16 @@ test("client-provided admin-like fields and the legacy manager UID do not grant 
   }
 });
 
+test("manager candidate approval records remain server-only", async () => {
+  const db = testEnv.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
+  await assertFails(getDoc(doc(db, "ram_care_manager_candidates", "synthetic-candidate")));
+  await assertFails(setDoc(doc(db, "ram_care_manager_candidates", "synthetic-candidate"), {
+    email: "candidate@example.test",
+    createdBy: ADMIN_UID,
+    status: "pending",
+  }));
+});
+
 test("revoked manager marker overrides a stale admin token and remains server-owned", async () => {
   await testEnv.withSecurityRulesDisabled(async context => {
     await setDoc(doc(context.firestore(), "ram_care_admin_access", ADMIN_UID), {
