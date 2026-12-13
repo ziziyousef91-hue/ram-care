@@ -363,6 +363,7 @@
         try {
           if (!auth.currentUser) return message("سجّلي الدخول مرة أخرى.", "error");
           await reload(auth.currentUser);
+          await auth.currentUser.getIdToken(true);
           sessionGeneration++;
           await loadLinkedPatient(auth.currentUser, sessionGeneration);
         } catch {
