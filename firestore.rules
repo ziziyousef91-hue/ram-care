@@ -201,8 +201,9 @@ service cloud.firestore {
     // Admin owns employee profiles. Staff may read only their own profile;
     // client-side fields/claims never grant a role.
     match /ram_care_users/{userId} {
-      allow get: if isAdmin()
-        || (signedIn() && request.auth.uid == userId && safeUserProfile(resource.data));
+      // A user may inspect their own profile state (including a missing profile)
+      // to show an accurate unlinked-account message. This grants no collection access.
+      allow get: if isAdmin() || (signedIn() && request.auth.uid == userId);
       allow list: if isAdmin();
       allow create, update: if isAdmin() && safeUserProfile(request.resource.data);
       allow delete: if isAdmin();
