@@ -127,7 +127,10 @@
       appId: "1:1004264424521:web:6c959b9494283536c6b98"
     };
 
-    const allowedHost = location.hostname === "ram-clinics-ui.pages.dev";
+    const isApprovedNativeShell = typeof window.Capacitor?.isNativePlatform === "function"
+      && window.Capacitor.isNativePlatform()
+      && location.hostname === "localhost";
+    const allowedHost = location.hostname === "ram-clinics-ui.pages.dev" || isApprovedNativeShell;
     const authNotice = document.getElementById("authNotice");
     const authCard = document.getElementById("authCard");
     const portal = document.getElementById("portal");
