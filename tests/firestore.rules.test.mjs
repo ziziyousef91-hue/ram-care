@@ -241,6 +241,29 @@ test("only a trusted admin custom claim unlocks legacy and financial records", a
 });
 
 
+
+test("a signed-in user may read only their own profile path before first-time bootstrap", async () => {
+  const newPatient = testEnv.authenticatedContext("synthetic-first-time-patient", {
+    email: "first-time@example.test",
+    email_verified: true,
+  }).firestore();
+  await assertSucceeds(getDoc(doc(newPatient, "ram_care_users", "synthetic-first-time-patient")));
+  await assertFails(getDoc(doc(newPatient, "ram_care_users", PATIENT_UID)));
+});
+
+test("server-owned admin marker revokes old admin token immediately and is never client-readable", async () => {
+  const admin = testEnv.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
+  await assertSucceeds(getDoc(doc(admin, "ram_care_patient_finance", PATIENT_ID)));
+
+  await testEnv.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), "ram_care_admin_access", ADMIN_UID), { active: false });
+  });
+
+  await assertFails(getDoc(doc(admin, "ram_care_patient_finance", PATIENT_ID)));
+  await assertFails(getDoc(doc(admin, "ram_care_admin_access", ADMIN_UID)));
+  await assertFails(setDoc(doc(admin, "ram_care_admin_access", ADMIN_UID), { active: true }));
+});
+
 test("session doctors can list and update status only for sessions assigned to their UID", async () => {
   const db = testEnv.authenticatedContext(SESSION_DOCTOR_UID).firestore();
   const ownSession = doc(db, "ram_care_sessions", "synthetic-session");
