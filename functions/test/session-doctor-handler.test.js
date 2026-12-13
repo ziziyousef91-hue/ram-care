@@ -50,6 +50,16 @@ function environment({ readiness = { sessionsReady: true, invalidCount: 0, sessi
   }
   const db = {
     doc: ref,
+    async runTransaction(callback) {
+      const writes = [];
+      const transaction = {
+        get: documentRef => documentRef.get(),
+        update: (documentRef, patch) => writes.push([documentRef, structuredClone(patch)]),
+      };
+      const result = await callback(transaction);
+      for (const [documentRef, patch] of writes) await documentRef.update(patch);
+      return result;
+    },
     collection(name) {
       return {
         doc(id) { return ref(name + "/" + id); },
