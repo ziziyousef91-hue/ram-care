@@ -32,3 +32,30 @@ test("root and public app manifests use the same RAM CLINICS identity", () => {
   assert.equal(rootManifest.short_name, publicManifest.short_name);
   assert.equal(rootManifest.short_name, "RAM CLINICS");
 });
+
+test("public clinic app blocks unapproved hosts and the test Firebase project before initialization", () => {
+  const html = readFileSync(resolve(root, "public/index.html"), "utf8");
+  const hostGuard = html.indexOf('if (!approvedProductionHosts.has(location.hostname) && !isApprovedNativeShell)');
+  const testProjectGuard = html.indexOf('&& firebaseConfig.projectId === "ram-care-security-test"');
+  const initialize = html.indexOf("const app = initializeApp(firebaseConfig);");
+
+  assert.ok(hostGuard >= 0, "the public app retains an explicit approved-host guard");
+  assert.ok(testProjectGuard > hostGuard, "the test-project guard runs after the host guard");
+  assert.ok(initialize > testProjectGuard, "Firebase cannot initialize before the test-project guard");
+  assert.match(html.slice(hostGuard, testProjectGuard), /throw new Error\("Blocked Firebase production initialization/);
+  assert.match(html.slice(testProjectGuard, initialize), /throw new Error\("Blocked app initialization: test-only Firebase project/);
+});
+
+test("owner signup blocks the test Firebase project before initializing Auth", () => {
+  const html = readFileSync(resolve(root, "public/manager-signup.html"), "utf8");
+  const hostGuard = html.indexOf("if (!allowedHost)");
+  const testProjectGuard = html.indexOf('firebaseConfig.projectId === "ram-care-security-test"');
+  const initialize = html.indexOf('const app = initializeApp(firebaseConfig, "ramClinicsOwnerSignupPortal");');
+
+  assert.ok(hostGuard >= 0, "owner signup retains an approved-host guard");
+  assert.ok(testProjectGuard > hostGuard, "the signup test-project guard follows the host guard");
+  assert.ok(initialize > testProjectGuard, "Auth cannot initialize before the test-project guard");
+  assert.match(html.slice(hostGuard, testProjectGuard), /نسخة معاينة غير متصلة/);
+  assert.match(html.slice(testProjectGuard, initialize), /إعداد هذه النسخة ما زال يشير إلى مشروع Firebase اختباري/);
+});
+
