@@ -14,6 +14,9 @@ function environment({
   users = null,
   profiles = {},
   markers = {},
+  managerCandidates = {
+    candidate: { email: "candidate@example.test", createdBy: "manager-a", status: "pending" },
+  },
   failClaimWrite = false,
   failLink = false,
 } = {}) {
@@ -37,6 +40,9 @@ function environment({
   const docs = new Map();
   for (const [uid, profile] of Object.entries(profiles)) docs.set("ram_care_users/" + uid, structuredClone(profile));
   for (const [uid, marker] of Object.entries(markers)) docs.set("ram_care_admin_access/" + uid, structuredClone(marker));
+  for (const [uid, candidate] of Object.entries(managerCandidates)) {
+    docs.set("ram_care_manager_candidates/" + uid, structuredClone(candidate));
+  }
   let nextUid = 0;
   const db = {
     doc(path) {
@@ -127,6 +133,11 @@ test("manager candidate creation requires a trusted active manager and returns s
   assert.match(result.passwordResetLink, /^https:\/\/example\.test\/reset/);
   assert.equal(env.authUsers.get(result.uid).emailVerified, false);
   assert.equal(env.authUsers.get(result.uid).customClaims.admin, undefined);
+  assert.deepEqual(env.db.inspect("ram_care_manager_candidates/" + result.uid), {
+    email: "new.manager@example.test",
+    createdBy: "manager-a",
+    status: "pending",
+  });
 });
 
 test("candidate creation rolls back the new account when secure setup links cannot be generated", async () => {
@@ -162,6 +173,16 @@ test("manager grant requires a different verified account without a conflicting 
   );
 });
 
+test("grant refuses a verified account without a server-created manager candidate approval", async () => {
+  const env = environment({ managerCandidates: {} });
+  await assert.rejects(
+    handler(env, createGrantManagerRoleHandler)({ ...env.adminRequest, data: { uid: "candidate" } }),
+    error => error.code === "failed-precondition",
+  );
+  assert.notEqual(env.authUsers.get("candidate").customClaims.admin, true);
+  assert.equal(env.db.inspect("ram_care_admin_access/candidate"), undefined);
+});
+
 test("grant writes active server marker and then grants custom manager claim", async () => {
   const env = environment();
   const result = await handler(env, createGrantManagerRoleHandler)({
@@ -172,6 +193,9 @@ test("grant writes active server marker and then grants custom manager claim", a
   });
   assert.deepEqual(env.db.inspect("ram_care_admin_access/candidate"), { active: true });
   assert.equal(env.authUsers.get("candidate").customClaims.admin, true);
+  assert.deepEqual(env.db.inspect("ram_care_manager_candidates/candidate"), {
+    email: "candidate@example.test", createdBy: "manager-a", status: "granted",
+  });
 });
 
 test("grant fails closed if the auth claim write fails", async () => {
