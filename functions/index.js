@@ -6,6 +6,7 @@ import { auditPatientReadiness } from "./readiness-audit.js";
 import { createReadinessHandler } from "./readiness-handler.js";
 import { createPublicBookingHandler } from "./public-booking.js";
 import { createPatientPortalLinkHandler } from "./patient-portal-handler.js";
+import { createStaffAccountLinkHandler } from "./staff-portal-handler.js";
 
 initializeApp();
 const db = getFirestore();
@@ -28,4 +29,9 @@ export const submitPublicBooking = onRequest(
 // A verified email and trusted admin approval are required before an account can access one patient record.
 export const linkPatientAccountToRecord = onCall(
   createPatientPortalLinkHandler({ db, auth: getAuth(), HttpsError })
+);
+
+// Staff roles are assigned only by the trusted administrator to verified existing accounts.
+export const linkStaffAccountToRole = onCall(
+  createStaffAccountLinkHandler({ db, auth: getAuth(), HttpsError })
 );
