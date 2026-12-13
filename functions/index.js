@@ -7,6 +7,7 @@ import { createReadinessHandler } from "./readiness-handler.js";
 import { createPublicBookingHandler } from "./public-booking.js";
 import { createPatientPortalLinkHandler } from "./patient-portal-handler.js";
 import { createStaffAccountLinkHandler } from "./staff-portal-handler.js";
+import { createSessionReadinessHandler } from "./session-readiness.js";
 import { createPatientBookingsHandler } from "./patient-bookings-handler.js";
 
 initializeApp();
@@ -41,4 +42,10 @@ export const linkStaffAccountToRole = onCall(
 export const listMyPatientBookings = onCall(
   { region: "us-central1", maxInstances: 5 },
   createPatientBookingsHandler({ db, HttpsError })
+);
+
+// Session-doctor access stays closed until this trusted server-side audit passes.
+export const auditAndApproveSessionDoctors = onCall(
+  { region: "us-central1", maxInstances: 3, memory: "256MiB" },
+  createSessionReadinessHandler({ db, auth: getAuth(), HttpsError })
 );
