@@ -123,7 +123,7 @@
       appId: "1:1004264424521:web:6c959b9494283536c6b98"
     };
 
-    const allowedHost = location.hostname === "ram-clinics-ui.pages.dev" || location.hostname === "localhost" || location.hostname === "127.0.0.1";
+    const allowedHost = location.hostname === "ram-clinics-ui.pages.dev";
     const authNotice = document.getElementById("authNotice");
     const authCard = document.getElementById("authCard");
     const portal = document.getElementById("portal");
@@ -164,6 +164,7 @@
       message("نسخة معاينة غير متصلة ببيانات العيادة. استخدمي الرابط الأساسي RAM CLINICS.", "error");
       document.getElementById("loginButton").disabled = true;
       document.getElementById("registerButton").disabled = true;
+      document.getElementById("refreshLinkStatus").disabled = true;
     } else {
       const app = initializeApp(firebaseConfig, "ramClinicsPatientPortal");
       const auth = getAuth(app);
@@ -173,6 +174,7 @@
       async function loadLinkedPatient(user, generation) {
         if (!user || generation !== sessionGeneration) return;
         lastUser = user;
+        document.getElementById("authLogoutButton").classList.remove("hidden");
         if (!user.emailVerified) {
           portal.classList.add("hidden");
           authCard.classList.remove("hidden");
@@ -194,7 +196,10 @@
             loginForm.classList.remove("hidden");
             registerForm.classList.add("hidden");
             toggleRegister.classList.remove("hidden");
-            message("تم تأكيد البريد، لكن العيادة لم تربط الحساب بملف مريض بعد. تواصلي مع الاستقبال؛ لن نعرض بيانات حتى يتم الربط المعتمد.", "error");
+            toggleRegister.classList.add("hidden");
+            verifyActions.classList.add("hidden");
+            document.getElementById("refreshLinkStatus").classList.remove("hidden");
+            message("تم تأكيد البريد، لكن العيادة لم تربط الحساب بملف مريض بعد. تواصلي مع الاستقبال؛ لن نعرض بيانات حتى يتم الربط المعتمد. بعد ما تربط العيادة الحساب، اضغطي إعادة التحقق.", "error");
             return;
           }
 
@@ -207,7 +212,10 @@
             loginForm.classList.remove("hidden");
             registerForm.classList.add("hidden");
             toggleRegister.classList.remove("hidden");
-            message("هذا الحساب غير مرتبط ببوابة مريض نشطة. راجعي العيادة أو استخدمي رابط إدارة العيادة للحسابات المخصصة للموظفين.", "error");
+            toggleRegister.classList.add("hidden");
+            verifyActions.classList.add("hidden");
+            document.getElementById("refreshLinkStatus").classList.add("hidden");
+            message("هذا الحساب لا يملك صلاحية بوابة مريض. راجعي العيادة؛ لم نعرض أي بيانات.", "error");
             return;
           }
 
@@ -324,6 +332,20 @@
         }
       });
 
+      document.getElementById("refreshLinkStatus").addEventListener("click", async () => {
+        try {
+          if (!auth.currentUser) return message("سجّلي الدخول مرة أخرى.", "error");
+          const button = document.getElementById("refreshLinkStatus");
+          button.disabled = true;
+          sessionGeneration++;
+          await loadLinkedPatient(auth.currentUser, sessionGeneration);
+        } catch {
+          message("تعذر التحقق من ربط الحساب الآن. حاولي مرة أخرى.", "error");
+        } finally {
+          document.getElementById("refreshLinkStatus").disabled = false;
+        }
+      });
+
       document.getElementById("refreshVerification").addEventListener("click", async () => {
         try {
           if (!auth.currentUser) return message("سجّلي الدخول مرة أخرى.", "error");
@@ -339,6 +361,17 @@
         if (!auth.currentUser) return;
         sessionGeneration++;
         await loadLinkedPatient(auth.currentUser, sessionGeneration);
+      });
+
+      document.getElementById("authLogoutButton").addEventListener("click", async () => {
+        sessionGeneration++;
+        await signOut(auth);
+        portal.classList.add("hidden");
+        authCard.classList.remove("hidden");
+        loginForm.reset();
+        registerForm.reset();
+        showMode("login");
+        message("تم تسجيل الخروج.");
       });
 
       document.getElementById("logoutButton").addEventListener("click", async () => {
@@ -362,6 +395,8 @@
           loginForm.classList.remove("hidden");
           verifyActions.classList.add("hidden");
           toggleRegister.classList.remove("hidden");
+          document.getElementById("refreshLinkStatus").classList.add("hidden");
+          document.getElementById("authLogoutButton").classList.add("hidden");
           showMode("login");
           return;
         }
