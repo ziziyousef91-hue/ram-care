@@ -121,6 +121,20 @@ async function fetchFirestoreDocument(token, documentPath) {
   return { status: response.status, document: await response.json() };
 }
 
+export async function resolveActivePatient(subject, token) {
+  if (typeof subject !== "string" || !subject || typeof token !== "string" || !token) return null;
+  const profile = await fetchFirestoreDocument(token, "ram_care_users/" + encodeURIComponent(subject));
+  if (profile.status !== 200) return null;
+  const fields = profile.document?.fields || {};
+  const role = fields.role?.stringValue;
+  const active = fields.active?.booleanValue;
+  const patientId = fields.patientId?.stringValue;
+  if (role !== "patient" || active !== true || typeof patientId !== "string"
+      || patientId.length < 1 || patientId.length > 512 || patientId.includes("/")
+      || patientId === "." || patientId === "..") return null;
+  return { role, active: true, patientId };
+}
+
 export async function resolveActiveRole(env, subject, token, identity) {
   if (!env.DB || typeof subject !== "string" || !subject) throw new Error("Role registry unavailable");
   const row = await env.DB.prepare(
@@ -304,9 +318,10 @@ export async function handleD1ApiRequest(request, env) {
     return activateFirstManager(request, env || {});
   }
   const isPublicBooking = path === "/api/bookings";
+  const isPatientBooking = path === "/api/patient/bookings";
   const isStaffBooking = path === "/api/staff/bookings"
     || /^\/api\/staff\/bookings\/[A-Za-z0-9_-]{1,100}\/status$/.test(path);
-  if (!isPublicBooking && !isStaffBooking) return json(404, { error: "not_found" });
+  if (!isPublicBooking && !isPatientBooking && !isStaffBooking) return json(404, { error: "not_found" });
 
   const origin = validHttpsOrigin(env?.RAM_CLINICS_PUBLIC_ORIGIN);
   const urlOrigin = new URL(request.url).origin;
@@ -321,9 +336,13 @@ export async function handleD1ApiRequest(request, env) {
   const staffControlsReady = env?.RAM_CLINICS_D1_STAFF_API_ENABLED === "true"
     && env?.RAM_CLINICS_RECEPTION_D1_READY === "true"
     && originAllowed;
+  const patientControlsReady = env?.RAM_CLINICS_D1_PATIENT_API_ENABLED === "true"
+    && env?.RAM_CLINICS_RECEPTION_D1_READY === "true"
+    && originAllowed;
   // With feature gates off, fail before even querying D1 metadata.
   if (isPublicBooking && !publicControlsReady) return unavailable();
   if (isStaffBooking && !staffControlsReady) return unavailable();
+  if (isPatientBooking && !patientControlsReady) return unavailable();
 
   const hasSchema = await schemaReady(env?.DB);
   if (!hasSchema) return unavailable();
@@ -331,6 +350,7 @@ export async function handleD1ApiRequest(request, env) {
   const db = createD1BookingStore(env.DB);
   const api = createBookingApi({
     bookingEnabled: publicControlsReady,
+    patientBookingsEnabled: patientControlsReady,
     expectedOrigin: env.RAM_CLINICS_PUBLIC_ORIGIN || "",
     clinicTimeZone: "Africa/Cairo",
     db,
@@ -338,6 +358,7 @@ export async function handleD1ApiRequest(request, env) {
     verifyAbuseChallenge: (req) => verifyTurnstile(req, env),
     verifyFirebaseIdToken: (token) => verifyFirebaseIdToken(token, FIREBASE_PROJECT_ID),
     resolveActiveRole: (subject, token, identity) => resolveActiveRole(env, subject, token, identity),
+    resolveActivePatient: (subject, token) => resolveActivePatient(subject, token),
   });
   return api(request);
 }
