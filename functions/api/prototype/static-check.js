@@ -13,7 +13,7 @@ function json(body, status = 200, extraHeaders = {}) {
 function includesTag(source, tag, id, requiredAttributes) {
   // tag and id are fixed internal constants, not request input.
   const pattern = new RegExp(
-    "<" + tag + "\\b(?=[^>]*\\bid=[\\"']" + id + "[\\"'])"
+    "<" + tag + "\\b(?=[^>]*\\bid=\"" + id + "\")"
       + requiredAttributes.map((attribute) => "(?=[^>]*" + attribute + ")").join("")
       + "[^>]*>",
     "i",
@@ -60,19 +60,19 @@ export async function onRequest(context) {
   }
 
   const checks = {
-    assetIsHtml: assetResponse.ok && /^text\/html(?:\\s*;|$)/i.test(contentType),
-    pageTitle: /<title>RAM CLINICS\\s*\\|\\s*إدارة العيادات<\\/title>/i.test(html),
+    assetIsHtml: assetResponse.ok && /^text\/html(?:\s*;|$)/i.test(contentType),
+    pageTitle: /<title>RAM CLINICS\s*\|\s*إدارة العيادات<\/title>/i.test(html),
     loginDisabledByDefault: includesTag(html, "button", "ramLoginSubmit", [
-      "\\btype=[\\"']submit[\\"']",
+      "\\btype=\"submit\"",
       "\\bdisabled(?:\\s|=|>)",
     ]),
     dashboardLockedByDefault: includesTag(html, "div", "ramAppShell", [
       "\\binert(?:\\s|=|>)",
-      "\\baria-hidden=[\\"']true[\\"']",
+      "\\baria-hidden=\"true\"",
     ]),
     drawerLockedByDefault: includesTag(html, "aside", "sideDrawer", [
       "\\binert(?:\\s|=|>)",
-      "\\baria-hidden=[\\"']true[\\"']",
+      "\\baria-hidden=\"true\"",
     ]),
   };
 
