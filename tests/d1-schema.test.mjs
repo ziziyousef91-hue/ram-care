@@ -164,6 +164,45 @@ test("status change without verified staff subject is rejected and creates no au
 });
 
 
+test("arrival and patient-link changes require a verified actor and are audited without patient details", () => {
+  const db = setup();
+  try {
+    insertBooking(db);
+    assert.throws(() => db.prepare(`
+      UPDATE booking_requests SET arrived = 1, updated_at = '2030-01-01T10:01:00.000Z'
+      WHERE request_id = 'SYNTH-REQ-001'
+    `).run(), /staff_field_change_requires_staff_subject/i);
+
+    db.prepare(`
+      UPDATE booking_requests
+      SET arrived = 1, status_updated_by = 'staff-test-subject',
+          updated_at = '2030-01-01T10:01:00.000Z'
+      WHERE request_id = 'SYNTH-REQ-001'
+    `).run();
+    db.prepare(`
+      UPDATE booking_requests
+      SET linked_patient_id = 'synthetic-patient-1', status_updated_by = 'staff-test-subject',
+          updated_at = '2030-01-01T10:02:00.000Z'
+      WHERE request_id = 'SYNTH-REQ-001'
+    `).run();
+
+    assert.deepEqual({ ...db.prepare(`
+      SELECT arrived, linked_patient_id FROM booking_requests WHERE request_id = 'SYNTH-REQ-001'
+    `).get() }, { arrived: 1, linked_patient_id: "synthetic-patient-1" });
+    assert.deepEqual(db.prepare(`
+      SELECT action, actor_subject FROM booking_staff_actions
+      ORDER BY changed_at, action
+    `).all().map(row => ({ ...row })), [
+      { action: "arrival", actor_subject: "staff-test-subject" },
+      { action: "patient_link", actor_subject: "staff-test-subject" }
+    ]);
+    assert.equal(db.prepare("PRAGMA table_info(booking_staff_actions)").all().some(row => row.name === "patient_name"), false);
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM booking_staff_actions").get().count, 2);
+  } finally {
+    db.close();
+  }
+});
+
 test("migration enforces one active manager per clinic database", () => {
   const db = setup();
   try {
