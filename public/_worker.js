@@ -1,10 +1,12 @@
 import { handleD1ApiRequest, publicBookingConfig } from "./_worker-modules/runtime.mjs";
 
 /**
- * RAM CLINICS — isolated Cloudflare Pages Advanced Mode prototype.
+ * RAM CLINICS — Cloudflare Pages Advanced Mode Worker.
  *
- * Safe non-production diagnostics only. No Firebase, clinic data, secrets,
- * roles, booking writes, or account-management integration.
+ * The D1 booking runtime is a reviewed, default-off candidate. Booking and staff
+ * routes fail closed unless the schema, binding, secrets, and explicit feature
+ * gates are ready. Production stays gated until reception and the clinic-owned
+ * manager handoff use the same trusted D1 role and booking store.
  */
 const PROTOTYPE_PREFIX = "/api/prototype/";
 
