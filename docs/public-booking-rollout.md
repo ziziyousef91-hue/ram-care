@@ -10,7 +10,7 @@
 
 ## Deployment gate — not yet approved
 
-**Do not deploy `submitPublicBooking` to `ram-care-security-test`.** The current server handler intentionally returns HTTP 503 and writes nothing when the runtime project is the test project, the approved project ID is missing, or the IDs do not match.
+**Do not deploy `submitPublicBooking` to `ram-care-security-test`.** The Functions entrypoint hard-codes `ram-clinics-f55dd` as the approved target; it fails closed when the deployed runtime project is the test project or does not match the approved target. If `RAM_CLINICS_APPROVED_PROJECT_ID` is supplied, it must exactly match the hard-coded approved ID. No live function is currently deployed.
 
 Until the clinic-owned production Firebase project is independently confirmed, verify the booking flow only with the local unit tests and emulator using synthetic data:
 
@@ -19,10 +19,10 @@ npm --prefix functions install
 npm --prefix functions test
 ```
 
-After a clinic-owned project is approved, first confirm its exact project ID and billing/Cloud Functions readiness with the clinic owner. Configure `RAM_CLINICS_APPROVED_PROJECT_ID` to that exact ID in the deployed Functions environment, set the client booking allowlist to match the same project and deployed endpoint, then run the release verification below against the newly deployed, approved build. Do not copy the developer's test project ID or loosen Firestore rules to make the public form work. If billing/setup is rejected, stop and resolve it rather than permitting anonymous Firestore writes.
+After a clinic-owned project is approved, first confirm its exact project ID and billing/Cloud Functions readiness with the clinic owner. Confirm the deployed Functions runtime project matches that exact ID; if `RAM_CLINICS_APPROVED_PROJECT_ID` is configured, it must match too. Set the client booking allowlist only after the handler and endpoint have been deployed and independently verified, then run the release verification below against the newly deployed, approved build. Do not copy the developer's test project ID or loosen Firestore rules to make the public form work. If billing/setup is rejected, stop and resolve it rather than permitting anonymous Firestore writes.
 
 ## Verify after approved production deployment
-Run these checks only after the client allowlist and server `RAM_CLINICS_APPROVED_PROJECT_ID` match the independently approved clinic-owned project, and the deployed source has been inspected:
+Run these checks only after the client allowlist and deployed Functions runtime are confirmed to target the independently approved clinic-owned project, any configured `RAM_CLINICS_APPROVED_PROJECT_ID` matches, and the deployed source has been inspected:
 
 1. Use the approved clinic URL in a private/incognito browser without signing in; do not use the current production URL while it still serves the old test-project build.
 2. Submit one clearly synthetic request using a test phone number.
