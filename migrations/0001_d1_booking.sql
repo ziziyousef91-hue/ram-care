@@ -48,6 +48,14 @@ CREATE TABLE IF NOT EXISTS booking_requests (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   status_updated_by TEXT,
+  arrived INTEGER NOT NULL DEFAULT 0 CHECK (arrived IN (0,1)),
+  linked_patient_id TEXT CHECK (
+    linked_patient_id IS NULL OR (
+      length(trim(linked_patient_id)) BETWEEN 1 AND 512
+      AND instr(linked_patient_id, '/') = 0
+      AND linked_patient_id NOT IN ('.','..')
+    )
+  ),
   CHECK (length(trim(consent_at)) > 0),
   CHECK (length(trim(created_at)) > 0),
   CHECK (length(trim(updated_at)) > 0)
