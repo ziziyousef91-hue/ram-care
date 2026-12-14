@@ -69,6 +69,9 @@ export async function onRequest(context) {
     // Booking checks fail closed if its published asset cannot be read.
   }
 
+  const bookingFailSafeIndex = bookingHtml.indexOf(
+    'form.addEventListener("submit", function (event) {',
+  );
   const bookingGuardIndex = bookingHtml.indexOf(
     "if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject)",
   );
@@ -98,6 +101,9 @@ export async function onRequest(context) {
       "\\bdisabled(?:\\s|=|>)",
     ]),
     bookingProjectApprovalBlank: /const APPROVED_PUBLIC_BOOKING_PROJECT_ID = ""/.test(bookingHtml),
+    bookingFailSafeSubmitInterceptorPresent: bookingFailSafeIndex >= 0
+      && bookingHtml.indexOf("event.preventDefault();", bookingFailSafeIndex) > bookingFailSafeIndex
+      && bookingGuardIndex > bookingFailSafeIndex,
     bookingProjectAndHostGuardPresent: bookingGuardIndex >= 0,
     bookingEnableOccursOnlyAfterSafeHandlerSetup: bookingHandlerIndex > bookingGuardIndex
       && bookingEnableAfterSetupIndex > bookingHandlerIndex,
