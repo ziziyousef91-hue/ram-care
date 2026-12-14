@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 
-const schema = readFileSync(new URL("../prototype/cloudflare-d1/schema.sql", import.meta.url), "utf8");
+const schema = readFileSync(new URL("../migrations/0001_d1_booking.sql", import.meta.url), "utf8");
 
 function setup() {
   const db = new DatabaseSync(":memory:");
@@ -158,6 +158,40 @@ test("status change without verified staff subject is rejected and creates no au
     `).run(), /status_change_requires_staff_subject/i);
     assert.equal(db.prepare("SELECT status FROM booking_requests").get().status, "pending");
     assert.equal(db.prepare("SELECT COUNT(*) AS count FROM booking_status_audit").get().count, 0);
+  } finally {
+    db.close();
+  }
+});
+
+
+test("migration enforces one active manager per clinic database", () => {
+  const db = setup();
+  try {
+    db.prepare("INSERT INTO clinic_staff_roles (subject_uid, role, active, created_at, updated_at) VALUES (?, 'manager', 1, ?, ?)")
+      .run("synthetic-owner-1", "2030-01-01T00:00:00.000Z", "2030-01-01T00:00:00.000Z");
+    assert.throws(() => db.prepare(
+      "INSERT INTO clinic_staff_roles (subject_uid, role, active, created_at, updated_at) VALUES (?, 'manager', 1, ?, ?)"
+    ).run("synthetic-owner-2", "2030-01-01T00:00:00.000Z", "2030-01-01T00:00:00.000Z"), /unique constraint failed/i);
+    db.prepare("UPDATE clinic_staff_roles SET active = 0 WHERE subject_uid = ?").run("synthetic-owner-1");
+    db.prepare("INSERT INTO clinic_staff_roles (subject_uid, role, active, created_at, updated_at) VALUES (?, 'manager', 1, ?, ?)")
+      .run("synthetic-owner-2", "2030-01-01T00:00:00.000Z", "2030-01-01T00:00:00.000Z");
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM clinic_staff_roles WHERE role = 'manager' AND active = 1").get().count, 1);
+  } finally {
+    db.close();
+  }
+});
+
+test("rate limit records accept only HMAC-shaped keys and a bounded count", () => {
+  const db = setup();
+  try {
+    db.prepare("INSERT INTO public_booking_rate_limits (key_hash, window_start_ms, request_count, updated_at) VALUES (?, ?, ?, ?)")
+      .run("a".repeat(64), 1900000000000, 1, "2030-01-01T00:00:00.000Z");
+    assert.throws(() => db.prepare(
+      "INSERT INTO public_booking_rate_limits (key_hash, window_start_ms, request_count, updated_at) VALUES (?, ?, ?, ?)"
+    ).run("raw-ip-address", 1900000000000, 1, "2030-01-01T00:00:00.000Z"), /constraint failed/i);
+    assert.throws(() => db.prepare(
+      "INSERT INTO public_booking_rate_limits (key_hash, window_start_ms, request_count, updated_at) VALUES (?, ?, ?, ?)"
+    ).run("b".repeat(64), 1900000000000, 6, "2030-01-01T00:00:00.000Z"), /constraint failed/i);
   } finally {
     db.close();
   }
