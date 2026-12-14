@@ -20,11 +20,18 @@ test("the public booking page is a separate no-password form and fails closed on
   const html = await page("booking.html");
 
   assert.match(html, /id="publicBookingForm"/);
-  assert.match(html, /id="bookingSubmit"/);
+  assert.match(html, /id="bookingSubmit" type="submit" disabled/,
+    "public booking must default to disabled before JavaScript has validated the host/project");
   assert.doesNotMatch(html, /id="ramLoginGate"/);
   assert.match(html, /const APPROVED_PUBLIC_BOOKING_PROJECT_ID = ""/);
   assert.match(html, /if \(!approvedHost \|\| endpointIsTestOnly \|\| !endpointMatchesApprovedProject\)/);
   assert.match(html, /credentials: "omit"/);
+
+  const guardIndex = html.indexOf("if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject)");
+  const handlerIndex = html.indexOf('form.addEventListener("submit", async function (event) {');
+  const enableAfterSetupIndex = html.lastIndexOf("submitButton.disabled = false;");
+  assert.ok(guardIndex >= 0 && handlerIndex > guardIndex && enableAfterSetupIndex > handlerIndex,
+    "booking must enable submission only after its guard passes and submit handler is attached");
 });
 
 test("patient portal requires a verified linked patient profile before showing records", async () => {
