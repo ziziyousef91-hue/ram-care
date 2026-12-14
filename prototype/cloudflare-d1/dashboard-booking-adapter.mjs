@@ -15,6 +15,11 @@ const DASHBOARD_TO_STATUS = Object.freeze({
   "ملغي": "cancelled",
 });
 
+const ALLOWED_TIMES = new Set([
+  "16:00", "16:30", "17:00", "17:30", "18:00", "18:30",
+  "19:00", "19:30", "20:00", "20:30", "21:00",
+]);
+
 const REQUIRED_TEXT = ["request_id", "patient_name", "phone", "branch", "visit_type",
   "preferred_date", "preferred_time", "status", "created_at", "updated_at"];
 
@@ -40,6 +45,8 @@ export function d1RowToDashboardBooking(row) {
   }
   const date = requiredText(row, "preferred_date");
   if (!validDate(date)) throw new TypeError("Invalid booking row: invalid date");
+  const time = requiredText(row, "preferred_time");
+  if (!ALLOWED_TIMES.has(time)) throw new TypeError("Invalid booking row: unsupported time");
 
   // Explicitly model what the public-intake schema does not support yet.
   // These defaults are not a replacement for arrival/patient-link endpoints.
@@ -50,7 +57,7 @@ export function d1RowToDashboardBooking(row) {
     branch: requiredText(row, "branch"),
     visitType: requiredText(row, "visit_type"),
     date,
-    time: requiredText(row, "preferred_time"),
+    time,
     status: STATUS_TO_DASHBOARD[status],
     arrived: false,
     updatedAt: requiredText(row, "updated_at"),
