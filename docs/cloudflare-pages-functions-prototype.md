@@ -9,11 +9,21 @@ Status: isolated routing/test prototype only. Not a production backend and not a
 
 Both routes return HTTP 405 for non-GET methods. These routes do not accept credentials and do not use secrets.
 
-## Test
+## Correct preview URL paths
 
-Run `node --test tests/cloudflare-pages-functions.test.mjs`.
+The Cloudflare Pages build output directory is configured as `public`, so that directory is the website root in a deployment. Open the main UI at `/` or `/index.html`; open standalone pages at `/booking.html`, `/patient.html`, `/staff-request.html`, `/manager-signup.html`, and `/privacy.html`. Do **not** prefix deployed URLs with `/public/`; that is a repository path, not a path in the published site.
 
-Cloudflare's preview build must also show that Functions routes are discovered rather than logging “No routes found when building Functions directory”. Preview access remains controlled by Cloudflare Access.
+On preview hostnames, Firebase-dependent signup and booking actions are expected to remain disabled. Do not bypass those host/project approval guards merely to make a preview form submit.
+
+## Tests
+
+Run:
+
+```sh
+node --test tests/cloudflare-pages-functions.test.mjs tests/cloudflare-pages-static-pages.test.mjs
+```
+
+The tests cover the prototype API responses plus static page routing links and fail-closed approval guards. Cloudflare's preview build must also show that Functions routes are discovered rather than logging “No routes found when building Functions directory”. Preview access remains controlled by Cloudflare Access.
 
 ## Not implemented
 
