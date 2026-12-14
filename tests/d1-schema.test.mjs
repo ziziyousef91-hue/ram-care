@@ -54,12 +54,14 @@ test("D1 schema creates tables and accepts a synthetic pending request", () => {
   }
 });
 
-test("D1 schema rejects unsupported branch, visit type, time, and status", () => {
+test("D1 schema rejects unsupported fields and impossible calendar dates", () => {
   const cases = [
     { branch: "غير معروف" },
     { visit_type: "تشخيص طبي" },
     { preferred_time: "03:00" },
     { preferred_date: "2030/01/15" },
+    { preferred_date: "2030-13-15" },
+    { preferred_date: "2030-02-30" },
     { patient_name: " " },
     { phone: "" },
     { status: "approved" },
@@ -70,7 +72,7 @@ test("D1 schema rejects unsupported branch, visit type, time, and status", () =>
       assert.throws(() => insertBooking(db, {
         request_id: `SYNTH-REQ-${index + 2}`,
         ...override,
-      }), /constraint failed/i);
+      }), /constraint failed/i, `Expected constraint rejection for ${JSON.stringify(override)}`);
     } finally {
       db.close();
     }
