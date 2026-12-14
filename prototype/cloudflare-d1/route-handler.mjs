@@ -1,5 +1,12 @@
 import { validateBookingRequest } from "./booking-validation.mjs";
 
+const MAX_PUBLIC_BODY_BYTES = 8 * 1024;
+const MAX_STATUS_BODY_BYTES = 1024;
+const STAFF_BOOKING_FIELDS = [
+  "id", "patientName", "phone", "branch", "visitType",
+  "preferredDate", "preferredTime", "status", "createdAt",
+];
+
 const json = (status, body) => new Response(JSON.stringify(body), {
   status,
   headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
@@ -8,19 +15,60 @@ const unavailable = () => json(503, { error: "service_unavailable" });
 
 function bearerToken(request) {
   const value = request.headers.get("authorization") || "";
-  const match = /^Bearer ([^\s]+)$/.exec(value);
+  const match = /^Bearer ([^\\s]+)$/.exec(value);
   return match?.[1] || null;
 }
 
+// Bound memory use even when Content-Length is missing or inaccurate.
+async function readBoundedText(request, maxBytes) {
+  const declaredLength = request.headers.get("content-length");
+  if (declaredLength !== null) {
+    const parsed = Number(declaredLength);
+    if (!Number.isSafeInteger(parsed) || parsed < 0) return { error: "invalid_length" };
+    if (parsed > maxBytes) return { error: "too_large" };
+  }
+  if (!request.body) return { text: "" };
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > maxBytes) {
+        await reader.cancel();
+        return { error: "too_large" };
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
+    return { text };
+  } catch {
+    return { error: "read_failed" };
+  }
+}
+
+function projectStaffBooking(row) {
+  if (!row || typeof row !== "object" || Array.isArray(row)) return null;
+  const safe = {};
+  for (const field of STAFF_BOOKING_FIELDS) {
+    if (["string", "number"].includes(typeof row[field])) safe[field] = row[field];
+  }
+  return safe;
+}
+
 /**
- * Creates an isolated Pages-compatible handler with server dependencies injected.
- * This module does not create dependencies, bind a database, or enable booking.
+ * Isolated Pages-compatible handler with injected server dependencies.
+ * No dependency, database binding, or booking capability is enabled here.
  *
  * Required deps:
  * bookingEnabled (defaults false), expectedOrigin, clinicTimeZone,
  * verifyFirebaseIdToken(token), resolveActiveRole(subject),
  * consumeRateLimit(key), verifyAbuseChallenge(request),
  * db.createBooking(record), db.listBookings({limit}), db.updateStatusWithAudit(input).
+ * The DB adapter must atomically enforce allowedPreviousStatuses and write the audit row.
  */
 export function createBookingApi(deps = {}) {
   return async function handle(request) {
@@ -28,29 +76,32 @@ export function createBookingApi(deps = {}) {
     const path = url.pathname;
 
     if (path === "/api/bookings") {
-      if (request.method !== "POST") {
-        return json(405, { error: "method_not_allowed" });
-      }
-      // Disabled by default; do not parse or persist patient input while disabled.
+      if (request.method !== "POST") return json(405, { error: "method_not_allowed" });
       if (deps.bookingEnabled !== true) return unavailable();
-
       if (!deps.expectedOrigin || !deps.consumeRateLimit || !deps.verifyAbuseChallenge
           || !deps.db?.createBooking) return unavailable();
 
       const origin = request.headers.get("origin");
-      const rawBody = await request.text();
+      // Check the cheap origin boundary before reading any user-supplied body.
+      if (!origin || origin !== deps.expectedOrigin) {
+        return json(403, { error: "origin_not_allowed" });
+      }
+      const read = await readBoundedText(request, MAX_PUBLIC_BODY_BYTES);
+      if (read.error === "too_large") return json(413, { error: "invalid_request" });
+      if (read.error) return json(400, { error: "invalid_request" });
+
       const validation = validateBookingRequest({
         method: request.method,
         contentType: request.headers.get("content-type"),
         contentLength: request.headers.get("content-length"),
         origin,
         expectedOrigin: deps.expectedOrigin,
-        rawBody,
+        rawBody: read.text,
         clinicTimeZone: deps.clinicTimeZone || "Africa/Cairo",
       });
       if (!validation.ok) return json(validation.status, { error: validation.error });
 
-      // Fail closed if abuse controls throw, are absent, or explicitly deny.
+      // Abuse controls must be implemented server-side and fail closed.
       try {
         const rateKey = request.headers.get("cf-connecting-ip") || "unknown";
         if (await deps.consumeRateLimit(rateKey) !== true) {
@@ -64,18 +115,16 @@ export function createBookingApi(deps = {}) {
       }
 
       const now = new Date().toISOString();
-      const record = {
-        ...validation.value,
-        status: "pending",
-        createdAt: now,
-        consentAt: now,
-      };
+      const record = { ...validation.value, status: "pending", createdAt: now, consentAt: now };
       try {
         await deps.db.createBooking(record);
       } catch {
         return unavailable();
       }
-      return json(202, { accepted: true, message: "تم استلام طلبك مبدئيًا، وستتواصل العيادة لتأكيد الموعد." });
+      return json(202, {
+        accepted: true,
+        message: "تم استلام طلبك مبدئيًا، وستتواصل العيادة لتأكيد الموعد.",
+      });
     }
 
     if (path === "/api/staff/bookings" && request.method === "GET") {
@@ -85,15 +134,13 @@ export function createBookingApi(deps = {}) {
       const token = bearerToken(request);
       if (!token) return json(401, { error: "unauthorized" });
 
-      let identity;
-      let role;
       let bookings;
       try {
-        identity = await deps.verifyFirebaseIdToken(token);
+        const identity = await deps.verifyFirebaseIdToken(token);
         if (!identity || typeof identity.sub !== "string" || !identity.sub) {
           return json(401, { error: "unauthorized" });
         }
-        role = await deps.resolveActiveRole(identity.sub);
+        const role = await deps.resolveActiveRole(identity.sub);
         if (!role || role.active !== true || !["reception", "manager"].includes(role.role)) {
           return json(403, { error: "forbidden" });
         }
@@ -101,10 +148,14 @@ export function createBookingApi(deps = {}) {
       } catch {
         return unavailable();
       }
-      return json(200, { bookings: Array.isArray(bookings) ? bookings : [] });
+      // Do not trust the adapter to avoid leaking internal fields or audit metadata.
+      const safeBookings = Array.isArray(bookings)
+        ? bookings.map(projectStaffBooking).filter(Boolean)
+        : [];
+      return json(200, { bookings: safeBookings });
     }
 
-    const statusMatch = /^\/api\/staff\/bookings\/([A-Za-z0-9_-]{1,100})\/status$/.exec(path);
+    const statusMatch = /^\\/api\\/staff\\/bookings\\/([A-Za-z0-9_-]{1,100})\\/status$/.exec(path);
     if (statusMatch && request.method === "PATCH") {
       if (!deps.verifyFirebaseIdToken || !deps.resolveActiveRole
           || !deps.db?.updateStatusWithAudit) return unavailable();
@@ -126,24 +177,27 @@ export function createBookingApi(deps = {}) {
         return json(403, { error: "forbidden" });
       }
 
+      const read = await readBoundedText(request, MAX_STATUS_BODY_BYTES);
+      if (read.error === "too_large") return json(413, { error: "invalid_request" });
+      if (read.error) return json(400, { error: "invalid_request" });
       let body;
       try {
-        const length = Number(request.headers.get("content-length") || "0");
-        if (length > 1024) return json(413, { error: "invalid_request" });
-        body = await request.json();
+        body = JSON.parse(read.text);
       } catch {
         return json(400, { error: "invalid_request" });
       }
       if (!body || typeof body !== "object" || Array.isArray(body)
-          || Object.keys(body).length !== 1 || !["pending", "confirmed", "cancelled"].includes(body.status)) {
+          || Object.keys(body).length !== 1 || !["confirmed", "cancelled"].includes(body.status)) {
         return json(400, { error: "invalid_request" });
       }
 
+      const allowedPreviousStatuses = body.status === "confirmed" ? ["pending"] : ["pending", "confirmed"];
       try {
-        // The adapter must implement this as one atomic conditional update + audit insert.
+        // Adapter must atomically compare current status, update, and insert audit.
         const result = await deps.db.updateStatusWithAudit({
           bookingId: statusMatch[1],
           newStatus: body.status,
+          allowedPreviousStatuses,
           changedBySubject: identity.sub,
         });
         if (result?.kind === "not_found") return json(404, { error: "not_found" });
@@ -155,7 +209,6 @@ export function createBookingApi(deps = {}) {
       }
     }
 
-    if (path.startsWith("/api/")) return json(404, { error: "not_found" });
     return json(404, { error: "not_found" });
   };
 }
