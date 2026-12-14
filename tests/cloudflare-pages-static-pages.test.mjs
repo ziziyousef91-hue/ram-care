@@ -65,3 +65,17 @@ test("main dashboard login remains fail-closed until a production Firebase proje
   assert.match(html, /firebaseConfig\.projectId !== approvedProductionFirebaseProjectId/);
   assert.match(html, /Blocked app initialization: Firebase project is not explicitly approved/);
 });
+
+test("the staff dashboard is inert and hidden from assistive technology until authorization succeeds", async () => {
+  const html = await page("index.html");
+
+  assert.match(html, /id="ramAppShell" class="container" inert aria-hidden="true"/);
+  assert.match(html, /id="drawerBackdrop" class="drawer-backdrop" inert aria-hidden="true"/);
+  assert.match(html, /id="sideDrawer" class="side-drawer" aria-label="قائمة الأقسام" inert aria-hidden="true"/);
+  assert.match(html, /function setDashboardLocked\(locked\)/);
+  assert.match(html, /node\.inert = Boolean\(locked\)/);
+  assert.equal((html.match(/setDashboardLocked\(false\);/g) || []).length, 2,
+    "both validated admin and validated staff paths should unlock the dashboard");
+  assert.equal((html.match(/setDashboardLocked\(true\);/g) || []).length, 5,
+    "initial load and all four signed-out/revocation paths should lock the dashboard");
+});
