@@ -111,6 +111,7 @@ async function staticCheck(request, env) {
   const failSafeIndex = bookingHtml.indexOf('form.addEventListener("submit", function (event) {');
   const guardIndex = bookingHtml.indexOf("if (!config || config.enabled !== true || !config.siteKey)");
   const handlerIndex = bookingHtml.indexOf('form.addEventListener("submit", async function (event) {');
+  const bookingRequestIndex = bookingHtml.indexOf("const response = await fetch(ENDPOINT");
   const cleanBookingSafe = isHtmlResponse(cleanBookingResponse)
     && cleanBookingHtml.includes("<title>RAM CLINICS | حجز موعد</title>")
     && cleanBookingTag.includes('type="submit"')
@@ -136,7 +137,7 @@ async function staticCheck(request, env) {
     bookingFailSafeSubmitInterceptorPresent: failSafeIndex >= 0
       && bookingHtml.indexOf("event.preventDefault();", failSafeIndex) > failSafeIndex
       && guardIndex > failSafeIndex,
-    bookingGuardBeforeNetworkHandler: guardIndex >= 0 && handlerIndex > guardIndex,
+    bookingGuardBeforeNetworkRequest: guardIndex >= 0 && bookingRequestIndex > guardIndex,
     bookingTurnstileRequired: bookingHtml.includes('window.turnstile.getResponse(widgetId)')
       && bookingHtml.includes('"x-turnstile-token": challengeToken),
     cleanBookingRouteMatchesSafety: cleanBookingSafe,
