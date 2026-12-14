@@ -13,6 +13,8 @@ const ADMIN_UID = "synthetic-test-admin-uid";
 const LEGACY_MANAGER_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1";
 const RECEPTION_UID = "synthetic-test-reception";
 const DOCTOR_UID = "synthetic-test-doctor";
+const SESSION_DOCTOR_UID = "synthetic-test-session-doctor";
+const OTHER_SESSION_DOCTOR_UID = "synthetic-test-other-session-doctor";
 const PATIENT_ID = "synthetic-test-patient";
 const OTHER_PATIENT_ID = "synthetic-test-other-patient";
 const PATIENT_UID = "synthetic-test-patient-user";
@@ -51,6 +53,14 @@ beforeEach(async () => {
       role: "doctor",
       active: true,
     });
+    await setDoc(doc(db, "ram_care_users", SESSION_DOCTOR_UID), {
+      role: "session_doctor",
+      active: true,
+    });
+    await setDoc(doc(db, "ram_care_users", OTHER_SESSION_DOCTOR_UID), {
+      role: "session_doctor",
+      active: true,
+    });
     await setDoc(doc(db, "ram_care_users", PATIENT_UID), {
       role: "patient",
       active: true,
@@ -61,11 +71,23 @@ beforeEach(async () => {
       active: true,
       patientId: OTHER_PATIENT_ID,
     });
+    await setDoc(doc(db, "ram_care_security_config", "managerRegistryV1"), {
+      initialized: true,
+      activeUids: [ADMIN_UID],
+    });
+    await setDoc(doc(db, "ram_care_admin_access", ADMIN_UID), {
+      active: true,
+    });
     await setDoc(doc(db, "ram_care_security_config", "staffCollectionsV1"), {
       contactsReady: true,
       bookingsReady: true,
       medicalReady: true,
       treatmentReady: true,
+    });
+    await setDoc(doc(db, "ram_care_security_config", "sessionDoctorAccessV1"), {
+      sessionsReady: false,
+      invalidCount: 1,
+      sessionsCount: 1,
     });
     await setDoc(doc(db, "ram_care_patient_contacts", PATIENT_ID), {
       name: "Synthetic Patient",
@@ -208,6 +230,66 @@ test("linked patients can read only their own approved profile, treatment plan a
   }));
 });
 
+function syntheticSession(id, doctorUid) {
+  return {
+    id,
+    patientName: "Synthetic Patient",
+    type: "Physiotherapy",
+    price: 200,
+    doctor: "Synthetic Session Doctor",
+    doctorUid,
+    docPercent: 50,
+    docShare: 100,
+    date: "2099-01-01",
+    status: "لم تتم بعد",
+    updatedAt: "2026-12-10T10:00:00.000Z",
+  };
+}
+
+test("session doctors stay blocked while the session readiness marker is closed", async () => {
+  const db = testEnv.authenticatedContext(SESSION_DOCTOR_UID).firestore();
+  await assertFails(getDoc(doc(db, "ram_care_sessions", "synthetic-session")));
+  await assertFails(getDocs(query(
+    collection(db, "ram_care_sessions"),
+    where("doctorUid", "==", SESSION_DOCTOR_UID)
+  )));
+  await assertFails(setDoc(doc(db, "ram_care_security_config", "sessionDoctorAccessV1"), {
+    sessionsReady: true, invalidCount: 0, sessionsCount: 0,
+  }));
+});
+
+test("session-doctor clients cannot read or write raw session docs, even after readiness passes", async () => {
+  await testEnv.withSecurityRulesDisabled(async context => {
+    const adminDb = context.firestore();
+    await setDoc(doc(adminDb, "ram_care_sessions", "synthetic-session"),
+      syntheticSession("synthetic-session", SESSION_DOCTOR_UID));
+    await setDoc(doc(adminDb, "ram_care_sessions", "other-session"),
+      syntheticSession("other-session", OTHER_SESSION_DOCTOR_UID));
+    await setDoc(doc(adminDb, "ram_care_security_config", "sessionDoctorAccessV1"), {
+      sessionsReady: true, invalidCount: 0, sessionsCount: 2,
+    });
+  });
+
+  const db = testEnv.authenticatedContext(SESSION_DOCTOR_UID).firestore();
+  await assertSucceeds(getDoc(doc(db, "ram_care_security_config", "sessionDoctorAccessV1")));
+  await assertFails(getDoc(doc(db, "ram_care_sessions", "synthetic-session")));
+  await assertFails(getDoc(doc(db, "ram_care_sessions", "other-session")));
+  await assertFails(getDocs(collection(db, "ram_care_sessions")));
+  await assertFails(getDocs(query(
+    collection(db, "ram_care_sessions"),
+    where("doctorUid", "==", SESSION_DOCTOR_UID)
+  )));
+  await assertFails(updateDoc(doc(db, "ram_care_sessions", "synthetic-session"), {
+    status: "تمت",
+    updatedAt: "2026-12-10T11:00:00.000Z",
+  }));
+  await assertFails(setDoc(doc(db, "ram_care_sessions", "injected-session"),
+    syntheticSession("injected-session", SESSION_DOCTOR_UID)));
+
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
+  await assertSucceeds(getDoc(doc(adminDb, "ram_care_sessions", "synthetic-session")));
+});
+
 test("newly registered but unlinked users can check only their own missing profile", async () => {
   const unlinkedUid = "synthetic-unlinked-patient";
   const db = testEnv.authenticatedContext(unlinkedUid).firestore();
@@ -276,6 +358,44 @@ test("client-provided admin-like fields and the legacy manager UID do not grant 
     await assertFails(getDoc(doc(db, "ram_care_patient_finance", PATIENT_ID)));
     await assertFails(getDoc(doc(db, "ram_care_sessions", "synthetic-session")));
   }
+});
+
+test("manager candidate approval records remain server-only", async () => {
+  const db = testEnv.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
+  await assertFails(getDoc(doc(db, "ram_care_manager_candidates", "synthetic-candidate")));
+  await assertFails(setDoc(doc(db, "ram_care_manager_candidates", "synthetic-candidate"), {
+    email: "candidate@example.test",
+    createdBy: ADMIN_UID,
+    status: "pending",
+  }));
+});
+
+test("revoked manager marker overrides a stale admin token and remains server-owned", async () => {
+  await testEnv.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), "ram_care_admin_access", ADMIN_UID), {
+      active: false,
+    });
+  });
+  const staleAdmin = testEnv.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
+  await assertFails(getDoc(doc(staleAdmin, "ram_care_patient_finance", PATIENT_ID)));
+  await assertFails(getDoc(doc(staleAdmin, "ram_care_admin_access", ADMIN_UID)));
+  await assertFails(setDoc(doc(staleAdmin, "ram_care_admin_access", ADMIN_UID), { active: true }));
+});
+
+test("active manager marker permits admin access but cannot be changed from a browser client", async () => {
+  await testEnv.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), "ram_care_admin_access", ADMIN_UID), {
+      active: true,
+    });
+    await setDoc(doc(context.firestore(), "ram_care_admin_access", "synthetic-other-manager"), {
+      active: true,
+    });
+  });
+  const db = testEnv.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
+  await assertSucceeds(getDoc(doc(db, "ram_care_patient_finance", PATIENT_ID)));
+  await assertSucceeds(getDoc(doc(db, "ram_care_admin_access", ADMIN_UID)));
+  await assertFails(getDoc(doc(db, "ram_care_admin_access", "synthetic-other-manager")));
+  await assertFails(setDoc(doc(db, "ram_care_admin_access", ADMIN_UID), { active: false }));
 });
 
 test("only a trusted admin custom claim unlocks legacy and financial records", async () => {

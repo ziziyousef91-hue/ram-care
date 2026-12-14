@@ -1,3 +1,5 @@
+import { getFirebaseProjectApprovalFailure } from "./project-guard.js";
+
 import { createHash } from "node:crypto";
 
 const ALLOWED_BRANCHES = new Set([
@@ -125,15 +127,25 @@ export function validatePublicBookingInput(input, now = new Date()) {
   };
 }
 
-export function isAllowedPublicBookingOrigin(origin) {
+const DEFAULT_PUBLIC_BOOKING_ORIGIN = "https://ram-clinics-ui.pages.dev";
+
+function isValidPublicBookingOrigin(origin) {
   if (typeof origin !== "string" || !origin) return false;
   try {
     const parsed = new URL(origin);
-    if (parsed.protocol !== "https:" || parsed.origin !== origin || parsed.port) return false;
-    return parsed.hostname === "ram-clinics-ui.pages.dev";
+    return parsed.protocol === "https:" && parsed.origin === origin && !parsed.port;
   } catch {
     return false;
   }
+}
+
+// Extra origins must be explicitly configured for isolated test deployments.
+// CORS origin checks are browser controls, not a replacement for server-side validation.
+export function isAllowedPublicBookingOrigin(origin, extraOrigins = []) {
+  if (!isValidPublicBookingOrigin(origin)) return false;
+  if (origin === DEFAULT_PUBLIC_BOOKING_ORIGIN) return true;
+  return Array.isArray(extraOrigins)
+    && extraOrigins.some((extra) => extra === origin && isValidPublicBookingOrigin(extra));
 }
 
 function setHeader(response, name, value) {
@@ -192,14 +204,29 @@ function publicError(reason) {
   return messages[reason] || "راجعي البيانات ثم حاولي مرة أخرى.";
 }
 
-export function createPublicBookingHandler({ db, now = () => new Date() }) {
+export function createPublicBookingHandler({
+  db,
+  now = () => new Date(),
+  allowedOrigins = [],
+  projectId,
+  approvedProjectId,
+}) {
   if (!db || typeof db.collection !== "function" || typeof db.runTransaction !== "function") {
     throw new TypeError("A Firestore-compatible db instance is required.");
   }
 
   return async function submitPublicBooking(request, response) {
+    if (getFirebaseProjectApprovalFailure(projectId, approvedProjectId)) {
+      setHeader(response, "Cache-Control", "no-store");
+      setHeader(response, "X-Content-Type-Options", "nosniff");
+      return sendJson(response, 503, {
+        success: false,
+        message: "خدمة الحجز متوقفة حتى يتم اعتماد مشروع Firebase الخاص بالعيادة.",
+      });
+    }
+
     const origin = readHeader(request, "origin");
-    if (!isAllowedPublicBookingOrigin(origin)) {
+    if (!isAllowedPublicBookingOrigin(origin, allowedOrigins)) {
       return sendJson(response, 403, { success: false, message: "هذا الرابط غير معتمد لإرسال الحجوزات." });
     }
 

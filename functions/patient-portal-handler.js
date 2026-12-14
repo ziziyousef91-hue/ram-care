@@ -1,3 +1,5 @@
+import { requireCurrentAdmin } from "./manager-access.js";
+
 function fail(HttpsError, code, message) {
   throw new HttpsError(code, message);
 }
@@ -23,9 +25,7 @@ export function createPatientPortalLinkHandler({ db, auth, HttpsError }) {
   }
 
   return async function linkPatientAccountToRecord(request) {
-    if (!request?.auth?.uid || request.auth.token?.admin !== true) {
-      return fail(HttpsError, "permission-denied", "Only the trusted clinic administrator can link patient accounts.");
-    }
+    await requireCurrentAdmin(request, { db, auth, HttpsError });
 
     const email = normalizeEmail(request.data?.email);
     const patientId = request.data?.patientId;

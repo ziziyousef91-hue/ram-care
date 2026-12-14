@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0d9488" />
+  <title>إنشاء حساب مالك العيادة | RAM CLINICS</title>
+  <style>
+    :root { color-scheme:light; --ink:#0f172a; --muted:#64748b; --line:#dbe4ea; --teal:#0d9488; --page:#f1f5f9; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; padding:24px 14px calc(24px + env(safe-area-inset-bottom)); font-family:system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--page); color:var(--ink); line-height:1.65; }
+    main { width:min(100%,620px); margin:0 auto; }
+    header { text-align:center; margin:8px auto 22px; }
+    header img { width:56px; height:56px; object-fit:contain; display:block; margin:0 auto 10px; }
+    h1 { margin:10px 0 4px; font-size:1.55rem; }
+    .muted { color:var(--muted); margin:0; }
+    .card { background:white; border:1px solid var(--line); border-radius:18px; padding:22px; margin:14px 0; box-shadow:0 6px 18px rgba(15,23,42,.04); }
+    label { display:block; margin:13px 0 5px; font-weight:650; }
+    input { display:block; width:100%; min-height:46px; padding:11px 12px; border:1px solid #b8c7d2; border-radius:10px; font:inherit; background:white; color:var(--ink); }
+    button { min-height:46px; border:0; border-radius:11px; padding:10px 15px; font:inherit; font-weight:700; cursor:pointer; }
+    button:disabled { opacity:.55; cursor:not-allowed; }
+    .primary { width:100%; margin-top:16px; background:var(--teal); color:white; }
+    .secondary { width:100%; margin-top:10px; background:#ccfbf1; color:#0f766e; }
+    .notice { border:1px solid var(--line); border-radius:12px; background:#f8fafc; padding:12px 14px; margin-top:14px; white-space:pre-line; overflow-wrap:anywhere; }
+    .notice.error { color:#991b1b; background:#fef2f2; border-color:#fecaca; }
+    .notice.success { color:#065f46; background:#ecfdf5; border-color:#a7f3d0; }
+    a { color:#0f766e; font-weight:650; }
+    .footer { text-align:center; color:var(--muted); font-size:.88rem; padding:8px 0 20px; }
+    .warning { background:#fffbeb; border-color:#fcd34d; color:#78350f; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <img src="./icon.svg" alt="" />
+      <h1>RAM CLINICS</h1>
+      <p class="muted">إنشاء حساب مالك العيادة وتأكيد البريد</p>
+    </header>
+    <section class="card">
+      <h2>الحساب باسم صاحبه</h2>
+      <p class="muted">استخدمي جهازك الشخصي وبريدًا تتحكمين به. ستُرسل رسالة تأكيد إلى هذا البريد. لا تشاركي كلمة المرور مع المطوّر أو البائع.</p>
+      <p class="notice warning">إنشاء الحساب لا يمنح صلاحية المدير ولا يفتح ملفات العيادة. بعد تأكيد البريد، يجب على المدير الحالي التحقق من الحساب وترشيحه ثم منحه الصلاحية صراحةً. لا تستخدمي هذه الصفحة من معاينة أو مشروع Firebase اختباري.</p>
+      <form id="ownerSignupForm" autocomplete="on">
+        <label for="ownerEmail">بريد مالك العيادة</label>
+        <input id="ownerEmail" type="email" autocomplete="email" required maxlength="254" />
+        <label for="ownerPassword">كلمة المرور (12 حرفًا على الأقل)</label>
+        <input id="ownerPassword" type="password" autocomplete="new-password" required minlength="12" />
+        <label for="ownerPasswordAgain">تأكيد كلمة المرور</label>
+        <input id="ownerPasswordAgain" type="password" autocomplete="new-password" required minlength="12" />
+        <button class="primary" id="ownerSignupSubmit" type="submit" disabled>إنشاء حساب وإرسال رسالة تأكيد</button>
+      </form>
+      <button class="secondary" id="showExistingAccountButton" type="button">لدي حساب بالفعل — متابعة تأكيد البريد</button>
+      <form id="ownerExistingForm" autocomplete="on" hidden>
+        <label for="existingOwnerEmail">بريد حساب مالك العيادة</label>
+        <input id="existingOwnerEmail" type="email" autocomplete="username" required maxlength="254" />
+        <label for="existingOwnerPassword">كلمة المرور</label>
+        <input id="existingOwnerPassword" type="password" autocomplete="current-password" required />
+        <button class="primary" id="ownerExistingSubmit" type="submit" disabled>تسجيل الدخول وإعادة إرسال رسالة التحقق عند الحاجة</button>
+        <button class="secondary" id="backToOwnerSignupButton" type="button">العودة إلى إنشاء حساب جديد</button>
+      </form>
+      <div id="ownerSignupNotice" class="notice" role="status" aria-live="polite">الحساب لا يتفعّل كمدير تلقائيًا؛ يجب تأكيد البريد ثم اعتماد المدير الحالي.</div>
+    </section>
+    <p class="footer"><a href="./index.html">العودة إلى تسجيل الدخول</a> · <a href="./privacy.html">سياسة الخصوصية</a></p>
+  </main>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword,
+      sendEmailVerification, reload, signOut, setPersistence, browserLocalPersistence
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyC0QPL0q0maH7L51DvDKwomW9o4BH6j96s",
+      authDomain: "ram-clinics-f55dd.firebaseapp.com",
+      projectId: "ram-clinics-f55dd",
+      storageBucket: "ram-clinics-f55dd.firebasestorage.app",
+      messagingSenderId: "571061190162",
+      appId: "1:571061190162:web:4852879f37c6601861a2cb"
+    };
+    // Keep empty until a clinic-owned production Firebase project is approved.
+    const approvedFirebaseProjectId = "";
+    const approvedHosts = new Set(["ram-clinics-ui.pages.dev"]);
+    const isApprovedNativeShell = typeof window.Capacitor?.isNativePlatform === "function"
+      && window.Capacitor.isNativePlatform()
+      && location.hostname === "localhost";
+    const allowedHost = approvedHosts.has(location.hostname) || isApprovedNativeShell;
+    const form = document.getElementById("ownerSignupForm");
+    const submit = document.getElementById("ownerSignupSubmit");
+    const existingForm = document.getElementById("ownerExistingForm");
+    const existingSubmit = document.getElementById("ownerExistingSubmit");
+    const showExistingButton = document.getElementById("showExistingAccountButton");
+    const backToSignupButton = document.getElementById("backToOwnerSignupButton");
+    const notice = document.getElementById("ownerSignupNotice");
+
+    function showMessage(text, kind = "") {
+      notice.textContent = text;
+      notice.className = "notice" + (kind ? " " + kind : "");
+    }
+
+    function showAccountMode(mode) {
+      const existing = mode === "existing";
+      form.hidden = existing;
+      showExistingButton.hidden = existing;
+      existingForm.hidden = !existing;
+    }
+
+    showExistingButton.addEventListener("click", () => showAccountMode("existing"));
+    backToSignupButton.addEventListener("click", () => showAccountMode("signup"));
+
+    if (!allowedHost) {
+      showMessage("نسخة معاينة غير متصلة بنظام الحسابات. لن يتم إنشاء حساب أو إرسال رسالة تأكيد من هذه الصفحة.", "error");
+      submit.disabled = true;
+    } else if (firebaseConfig.projectId === "ram-care-security-test") {
+      showMessage("إعداد هذه النسخة ما زال يشير إلى مشروع Firebase اختباري. تم إيقاف إنشاء الحسابات حتى يتم تحديد مشروع العيادة المعتمد.", "error");
+      submit.disabled = true;
+    } else if (!approvedFirebaseProjectId || firebaseConfig.projectId !== approvedFirebaseProjectId) {
+      showMessage("لم يتم اعتماد مشروع Firebase المستخدم لهذه النسخة. تم إيقاف إنشاء الحسابات حتى يتم تحديد مشروع العيادة المعتمد ومطابقة الإعدادات.", "error");
+      submit.disabled = true;
+    } else {
+      const app = initializeApp(firebaseConfig, "ramClinicsOwnerSignupPortal");
+      const auth = getAuth(app);
+      await setPersistence(auth, browserLocalPersistence);
+      submit.disabled = false;
+      existingSubmit.disabled = false;
+
+      existingForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        const email = document.getElementById("existingOwnerEmail").value.trim().toLowerCase();
+        const password = document.getElementById("existingOwnerPassword").value;
+        if (!email || !password) {
+          showMessage("أدخلي البريد وكلمة المرور للحساب الذي تملكينه.", "error");
+          return;
+        }
+
+        existingSubmit.disabled = true;
+        showMessage("جارٍ التحقق من الحساب وحالة تأكيد البريد...");
+        let signedInUser = null;
+        try {
+          const credential = await signInWithEmailAndPassword(auth, email, password);
+          signedInUser = credential.user;
+          await reload(signedInUser);
+          if (signedInUser.emailVerified) {
+            showMessage("بريدك مؤكّد بالفعل. تسجيل الدخول هنا لا يمنح صلاحية المدير؛ تواصلي مع مسؤول العيادة لترشيح حسابك.", "success");
+          } else {
+            await sendEmailVerification(signedInUser, {
+              url: "https://ram-clinics-ui.pages.dev/index.html",
+              handleCodeInApp: false
+            });
+            showMessage("تم إرسال رسالة تأكيد جديدة إلى بريدك. افتحي الرسالة ثم تواصلي مع مسؤول العيادة لترشيح حسابك. لم تُمنح صلاحية المدير.", "success");
+          }
+          existingForm.reset();
+        } catch (error) {
+          console.error("Owner verification resend failed:", error);
+          if (error?.code === "auth/too-many-requests") {
+            showMessage("تم طلب محاولات كثيرة. انتظري قليلًا ثم حاولي مرة أخرى.", "error");
+          } else if (error?.code === "auth/invalid-credential" || error?.code === "auth/wrong-password" || error?.code === "auth/user-not-found") {
+            showMessage("تعذر تسجيل الدخول. راجعي البريد وكلمة المرور وحاولي مرة أخرى.", "error");
+          } else if (signedInUser) {
+            showMessage("تم التحقق من الحساب لكن تعذر إرسال رسالة التأكيد. الحساب لم يحصل على صلاحية؛ حاولي لاحقًا.", "error");
+          } else {
+            showMessage("تعذر التحقق من الحساب. راجعي الاتصال ثم حاولي مرة أخرى.", "error");
+          }
+        } finally {
+          if (signedInUser && auth.currentUser?.uid === signedInUser.uid) {
+            try {
+              await signOut(auth);
+            } catch (error) {
+              console.error("Owner verification resend sign-out failed:", error);
+              showMessage("أُنجز التحقق لكن تعذر إنهاء الجلسة المحلية. سجّلي الخروج وأغلقي الصفحة قبل المتابعة.", "error");
+            }
+          }
+          existingSubmit.disabled = false;
+        }
+      });
+
+      form.addEventListener("submit", async event => {
+        event.preventDefault();
+        const email = document.getElementById("ownerEmail").value.trim().toLowerCase();
+        const password = document.getElementById("ownerPassword").value;
+        const passwordAgain = document.getElementById("ownerPasswordAgain").value;
+        if (password.length < 12) {
+          showMessage("استخدمي كلمة مرور من 12 حرفًا على الأقل.", "error");
+          return;
+        }
+        if (password !== passwordAgain) {
+          showMessage("كلمتا المرور غير متطابقتين.", "error");
+          return;
+        }
+
+        submit.disabled = true;
+        showMessage("جارٍ إنشاء هوية الدخول وإرسال رسالة تأكيد البريد...");
+        let accountCreated = false;
+        try {
+          const credential = await createUserWithEmailAndPassword(auth, email, password);
+          accountCreated = true;
+          await sendEmailVerification(credential.user, {
+            url: "https://ram-clinics-ui.pages.dev/index.html",
+            handleCodeInApp: false
+          });
+          try { await signOut(auth); } catch (error) {
+            console.error("Owner signup sign-out failed:", error);
+          }
+          form.reset();
+          showMessage("تم إنشاء الحساب وإرسال رسالة تأكيد إلى بريدك. لم تُمنح صلاحية المدير. افتحي رسالة التأكيد من بريدك، ثم تواصلي مع مسؤول العيادة لترشيح حسابك بعد التحقق.", "success");
+        } catch (error) {
+          if (auth.currentUser) {
+            try { await signOut(auth); } catch (signOutError) {
+              console.error("Owner signup cleanup sign-out failed:", signOutError);
+            }
+          }
+          if (error?.code === "auth/email-already-in-use") {
+            showMessage("هذا البريد لديه حساب بالفعل. اختاري «لدي حساب بالفعل» لتسجيل الدخول وإعادة إرسال رسالة التأكيد عند الحاجة.", "error");
+          } else if (error?.code === "auth/weak-password") {
+            showMessage("كلمة المرور ضعيفة؛ استخدمي 12 حرفًا على الأقل.", "error");
+          } else if (accountCreated) {
+            showMessage("تم إنشاء الحساب لكن تعذر تأكيد إرسال رسالة البريد. لا تنشئي حسابًا جديدًا؛ تواصلي مع مسؤول العيادة لمراجعة حالة البريد.", "error");
+          } else {
+            showMessage("تعذر إنشاء الحساب. تأكدي من البريد والاتصال ثم حاولي مرة أخرى.", "error");
+          }
+        } finally {
+          submit.disabled = false;
+        }
+      });
+    }
+  </script>
+</body>
+</html>

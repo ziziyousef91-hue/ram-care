@@ -1,3 +1,5 @@
+import { requireCurrentAdmin } from "./manager-access.js";
+
 const DEFAULT_MAX_DOCS_PER_COLLECTION = 5000;
 const MARKER_PATH = "ram_care_security_config/staffCollectionsV1";
 const AUDIT_COLLECTIONS = {
@@ -13,6 +15,7 @@ const AUDIT_COLLECTIONS = {
 
 export function createReadinessHandler({
   db,
+  auth,
   HttpsError,
   auditPatientReadiness,
   maxDocsPerCollection = DEFAULT_MAX_DOCS_PER_COLLECTION,
@@ -39,9 +42,7 @@ export function createReadinessHandler({
   }
 
   return async function auditAndApproveStaffReadiness(request) {
-    if (!request?.auth || request.auth.token?.admin !== true) {
-      throw new HttpsError("permission-denied", "Only an administrator with the trusted Firebase Auth admin claim may run this audit.");
-    }
+    await requireCurrentAdmin(request, { db, auth, HttpsError });
 
     let collections;
     try {

@@ -20,9 +20,13 @@ const password = "E2e-Test-Password-123!";
 function buildEmulatorHtml() {
   let html = readFileSync(new URL("../../public/index.html", import.meta.url), "utf8");
   const replacements = [
-    ['apiKey: "AIzaSyDdcF4WAlu3zmUo73guyM3aLq_J7C4ww-0"', 'apiKey: "demo-key"'],
-    ['authDomain: "ram-care-security-test.firebaseapp.com"', 'authDomain: "' + PROJECT_ID + '.firebaseapp.com"'],
-    ['projectId: "ram-care-security-test"', 'projectId: "' + PROJECT_ID + '"'],
+    [/apiKey: "[^"]+"/, 'apiKey: "demo-key"'],
+    [/authDomain: "[^"]+"/, 'authDomain: "' + PROJECT_ID + '.firebaseapp.com"'],
+    [/projectId: "[^"]+"/, 'projectId: "' + PROJECT_ID + '"'],
+    [
+      'const approvedProductionFirebaseProjectId = "";',
+      'const approvedProductionFirebaseProjectId = "' + PROJECT_ID + '";'
+    ],
     [
       "getFirestore,",
       "getFirestore, connectFirestoreEmulator,"
@@ -45,6 +49,11 @@ function buildEmulatorHtml() {
     ],
   ];
   for (const [before, after] of replacements) {
+    if (before instanceof RegExp) {
+      if (!before.test(html)) throw new Error("Test-only public entrypoint injection point was not found: " + before);
+      html = html.replace(before, after);
+      continue;
+    }
     if (!html.includes(before)) throw new Error("Test-only public entrypoint injection point was not found: " + before);
     html = html.replace(before, after);
   }
@@ -261,6 +270,9 @@ async function run() {
     const internEmail = "intern-journey@example.test";
     const internPassword = "E2e-Intern-Password-123!";
     const internUid = await createAuthUser(internEmail, internPassword);
+    const sessionDoctorEmail = "session-doctor-journey@example.test";
+    const sessionDoctorPassword = "E2e-Session-Doctor-Password-123!";
+    const sessionDoctorUid = await createAuthUser(sessionDoctorEmail, sessionDoctorPassword);
     const backupAdminEmail = "backup-import-admin@example.test";
     const backupAdminPassword = "E2e-Import-Admin-Password-123!";
     const backupAdminUid = await createAuthUser(backupAdminEmail, backupAdminPassword);
@@ -285,6 +297,7 @@ async function run() {
       await setDoc(doc(firestore, "ram_care_users", doctorUid), { role: "doctor", active: true });
       await setDoc(doc(firestore, "ram_care_users", nursingUid), { role: "nursing", active: true });
       await setDoc(doc(firestore, "ram_care_users", internUid), { role: "intern", active: true });
+      await setDoc(doc(firestore, "ram_care_users", sessionDoctorUid), { role: "session_doctor", active: true });
       await setDoc(doc(firestore, "ram_care_patient_contacts", PATIENT_ID), {
         name: "E2E Reception Patient",
         phone: "01000000000",
@@ -595,6 +608,7 @@ async function run() {
     await adminPage.locator("#sesType").fill("E2E Synthetic Session");
     await adminPage.locator("#sesPrice").fill("250");
     await adminPage.locator("#sesDoctor").fill("E2E Test Doctor");
+    await adminPage.locator("#sesDoctorUid").fill(sessionDoctorUid);
     await adminPage.locator("#sesDocPercent").fill("40");
     await adminPage.locator("#sesDate").fill("2099-03-01");
     await adminPage.locator("#sesStatus").selectOption({ label: "لم تتم بعد" });

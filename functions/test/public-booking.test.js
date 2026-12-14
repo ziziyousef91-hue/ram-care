@@ -126,12 +126,32 @@ function fakeRequest({ method = "POST", origin = ORIGIN, ip = "192.0.2.25", body
   };
 }
 
-test("accepts the production Pages origin and branch preview subdomains only", () => {
+const UNIT_TEST_PROJECT_ID = "ram-care-booking-unit-test";
+function createTestBookingHandler(options) {
+  return createPublicBookingHandler({
+    projectId: UNIT_TEST_PROJECT_ID,
+    approvedProjectId: UNIT_TEST_PROJECT_ID,
+    ...options,
+  });
+}
+
+test("accepts production origin by default and rejects unconfigured preview origins", () => {
   assert.equal(isAllowedPublicBookingOrigin(ORIGIN), true);
   assert.equal(isAllowedPublicBookingOrigin("https://a2276b37.ram-clinics-ui.pages.dev"), false);
   assert.equal(isAllowedPublicBookingOrigin("https://example.com"), false);
   assert.equal(isAllowedPublicBookingOrigin("http://ram-clinics-ui.pages.dev"), false);
   assert.equal(isAllowedPublicBookingOrigin("https://ram-clinics-ui.pages.dev.attacker.example"), false);
+});
+
+test("accepts an exact preview origin only when explicitly configured for the test deployment", () => {
+  const previewOrigin = "https://feature-ram-clinics-role-ses.ram-clinics-ui.pages.dev";
+  assert.equal(isAllowedPublicBookingOrigin(previewOrigin), false);
+  assert.equal(isAllowedPublicBookingOrigin(previewOrigin, [previewOrigin]), true);
+  assert.equal(
+    isAllowedPublicBookingOrigin("https://attacker.ram-clinics-ui.pages.dev", [previewOrigin]),
+    false,
+  );
+  assert.equal(isAllowedPublicBookingOrigin("http://feature-ram-clinics-role-ses.ram-clinics-ui.pages.dev", [previewOrigin]), false);
 });
 
 test("validates and narrows the public request to contact and appointment fields", () => {
@@ -161,9 +181,64 @@ test("rejects extra fields, missing consent, malformed phones, and past or dista
   );
 });
 
+test("booking mutation fails closed when no explicitly approved project is configured", async () => {
+  const fake = fakeDb();
+  const handler = createPublicBookingHandler({
+    db: fake.db,
+    now: () => FIXED_NOW,
+    projectId: "ram-care-clinic-unapproved",
+    approvedProjectId: "",
+  });
+  const response = fakeResponse();
+
+  await handler(fakeRequest(), response);
+
+  assert.equal(response.statusCode, 503);
+  assert.equal(response.body.success, false);
+  assert.match(response.body.message, /متوقفة حتى يتم اعتماد مشروع Firebase/);
+  assert.equal(fake.bookings.length, 0);
+  assert.equal(fake.documents.size, 0);
+});
+
+test("booking mutation refuses the test-only Firebase project even if it is configured as approved", async () => {
+  const fake = fakeDb();
+  const handler = createPublicBookingHandler({
+    db: fake.db,
+    now: () => FIXED_NOW,
+    projectId: "ram-care-security-test",
+    approvedProjectId: "ram-care-security-test",
+  });
+  const response = fakeResponse();
+
+  await handler(fakeRequest(), response);
+
+  assert.equal(response.statusCode, 503);
+  assert.equal(response.body.success, false);
+  assert.equal(fake.bookings.length, 0);
+  assert.equal(fake.documents.size, 0);
+});
+
+test("booking mutation refuses a runtime project that differs from the explicit approval", async () => {
+  const fake = fakeDb();
+  const handler = createPublicBookingHandler({
+    db: fake.db,
+    now: () => FIXED_NOW,
+    projectId: "ram-care-clinic-unapproved",
+    approvedProjectId: "clinic-owner-production-project",
+  });
+  const response = fakeResponse();
+
+  await handler(fakeRequest(), response);
+
+  assert.equal(response.statusCode, 503);
+  assert.equal(response.body.success, false);
+  assert.equal(fake.bookings.length, 0);
+  assert.equal(fake.documents.size, 0);
+});
+
 test("honeypot submissions receive a generic success response but write no booking", async () => {
   const fake = fakeDb();
-  const handler = createPublicBookingHandler({ db: fake.db, now: () => FIXED_NOW });
+  const handler = createTestBookingHandler({ db: fake.db, now: () => FIXED_NOW });
   const response = fakeResponse();
   await handler(fakeRequest({ body: { website: "bot-filled-this" } }), response);
   assert.equal(response.statusCode, 201);
@@ -184,7 +259,7 @@ test("rejects a public request when the requested branch/time is already confirm
     arrived: false,
     updatedAt: FIXED_NOW.toISOString(),
   });
-  const handler = createPublicBookingHandler({ db: fake.db, now: () => FIXED_NOW });
+  const handler = createTestBookingHandler({ db: fake.db, now: () => FIXED_NOW });
   const response = fakeResponse();
 
   await handler(fakeRequest(), response);
@@ -196,7 +271,7 @@ test("rejects a public request when the requested branch/time is already confirm
 
 test("public submit writes only a safe booking request and returns no document identifier", async () => {
   const fake = fakeDb();
-  const handler = createPublicBookingHandler({ db: fake.db, now: () => FIXED_NOW });
+  const handler = createTestBookingHandler({ db: fake.db, now: () => FIXED_NOW });
   const response = fakeResponse();
 
   await handler(fakeRequest(), response);
@@ -217,9 +292,26 @@ test("public submit writes only a safe booking request and returns no document i
   assert.equal(response.headers["cache-control"], "no-store");
 });
 
+test("public booking handler accepts only its explicitly configured preview origin", async () => {
+  const fake = fakeDb();
+  const previewOrigin = "https://feature-ram-clinics-role-ses.ram-clinics-ui.pages.dev";
+  const handler = createTestBookingHandler({
+    db: fake.db,
+    now: () => FIXED_NOW,
+    allowedOrigins: [previewOrigin],
+  });
+  const response = fakeResponse();
+
+  await handler(fakeRequest({ origin: previewOrigin }), response);
+
+  assert.equal(response.statusCode, 201);
+  assert.equal(response.body.success, true);
+  assert.equal(fake.bookings.length, 1);
+});
+
 test("rejects unapproved origins and unsupported methods without writes", async () => {
   const fake = fakeDb();
-  const handler = createPublicBookingHandler({ db: fake.db, now: () => FIXED_NOW });
+  const handler = createTestBookingHandler({ db: fake.db, now: () => FIXED_NOW });
 
   const wrongOrigin = fakeResponse();
   await handler(fakeRequest({ origin: "https://attacker.example" }), wrongOrigin);
@@ -234,7 +326,7 @@ test("rejects unapproved origins and unsupported methods without writes", async 
 
 test("rate-limits repeated public submissions from one IP without opening Firestore rules", async () => {
   const fake = fakeDb();
-  const handler = createPublicBookingHandler({ db: fake.db, now: () => FIXED_NOW });
+  const handler = createTestBookingHandler({ db: fake.db, now: () => FIXED_NOW });
   const statuses = [];
 
   for (let index = 0; index < 6; index += 1) {

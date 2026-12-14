@@ -15,7 +15,35 @@ const mimeTypes = {
   ".webmanifest": "application/manifest+json; charset=utf-8",
 };
 
-function startPublicServer() {
+function buildLocalBookingFixture() {
+  let html = readFileSync(resolve(publicRoot, "booking.html"), "utf8");
+  const endpointPattern = /const ENDPOINT = "https:\/\/us-central1-[a-z0-9-]+\.cloudfunctions\.net\/submitPublicBooking";/;
+  if (!endpointPattern.test(html)) {
+    throw new Error("Booking test fixture injection point was not found: a valid Cloud Functions booking endpoint");
+  }
+  html = html.replace(
+    endpointPattern,
+    'const ENDPOINT = "https://us-central1-demo-booking-e2e.cloudfunctions.net/submitPublicBooking";',
+  );
+
+  const replacements = [
+    [
+      'const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "";',
+      'const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "demo-booking-e2e";',
+    ],
+    [
+      'const approvedHost = location.hostname === "ram-clinics-ui.pages.dev";',
+      'const approvedHost = location.hostname === "ram-clinics-ui.pages.dev" || location.hostname === "127.0.0.1";',
+    ],
+  ];
+  for (const [before, after] of replacements) {
+    if (!html.includes(before)) throw new Error("Booking test fixture injection point was not found: " + before);
+    html = html.replace(before, after);
+  }
+  return html;
+}
+
+function startPublicServer(localBookingFixture) {
   const server = createServer((request, response) => {
     let pathname;
     try {
@@ -39,13 +67,13 @@ function startPublicServer() {
       "cache-control": "no-store",
       "x-content-type-options": "nosniff",
     });
-    response.end(readFileSync(filePath));
+    response.end(pathname === "/booking.html" ? localBookingFixture : readFileSync(filePath));
   });
   return server;
 }
 
 async function run() {
-  const server = startPublicServer();
+  const server = startPublicServer(buildLocalBookingFixture());
   let browser;
   try {
     await new Promise((resolve, reject) => {
@@ -88,6 +116,36 @@ async function run() {
       "the staff login screen should link to the patient account portal");
     assert.equal(await page.locator('a[href="./staff-request.html"]').count(), 1,
       "the login screen should link to staff account request, not self-assign roles");
+
+    assert.equal(await page.locator('a[href="./manager-signup.html"]').count(), 1,
+      "the login screen should link to the buyer-owned manager account signup page");
+
+    const ownerSignupPage = await browser.newPage({ serviceWorkers: "block" });
+    await ownerSignupPage.goto("http://127.0.0.1:" + address.port + "/manager-signup.html", { waitUntil: "domcontentloaded" });
+    assert.match(await ownerSignupPage.title(), /RAM CLINICS/,
+      "owner signup should have its own RAM CLINICS title");
+    await ownerSignupPage.waitForFunction(
+      () => document.querySelector("#ownerSignupNotice")?.textContent?.includes("نسخة معاينة غير متصلة بنظام الحسابات"),
+      undefined,
+      { timeout: 15000 }
+    );
+    assert.equal(await ownerSignupPage.locator("#ownerSignupSubmit").isDisabled(), true,
+      "unapproved preview hosts must not create manager accounts");
+    assert.match(await ownerSignupPage.locator("#ownerSignupNotice").innerText(),
+      /نسخة معاينة غير متصلة بنظام الحسابات/,
+      "owner signup should clearly block account creation on preview hosts");
+
+    await ownerSignupPage.locator("#showExistingAccountButton").click();
+    assert.equal(await ownerSignupPage.locator("#ownerSignupForm").isVisible(), false,
+      "existing owners should be able to switch away from account creation");
+    assert.equal(await ownerSignupPage.locator("#ownerExistingForm").isVisible(), true,
+      "existing owners should have a separate verification-resend form");
+    assert.equal(await ownerSignupPage.locator("#ownerExistingSubmit").isDisabled(), true,
+      "preview hosts must not sign into Firebase to resend verification");
+    await ownerSignupPage.locator("#backToOwnerSignupButton").click();
+    assert.equal(await ownerSignupPage.locator("#ownerSignupForm").isVisible(), true,
+      "owners should be able to return to the signup form");
+
 
     const bookingPage = await browser.newPage({ serviceWorkers: "block" });
     let submittedPayload = null;
