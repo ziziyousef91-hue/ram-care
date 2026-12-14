@@ -113,7 +113,7 @@ test("static check inspects the actual Pages assets and returns only security bo
     <div id="drawerBackdrop" class="drawer-backdrop" inert aria-hidden="true"></div>
     <aside id="sideDrawer" class="side-drawer" inert aria-hidden="true"></aside>
   </body></html>`;
-  const bookingHtml = `<!doctype html><html><head><style>button:disabled { opacity:.62; cursor:not-allowed; background:#475569; }</style></head><body>
+  const bookingHtml = `<!doctype html><html><head><title>RAM CLINICS | حجز موعد</title><style>button:disabled { opacity:.62; cursor:not-allowed; background:#475569; }</style></head><body>
     <button id="bookingSubmit" type="submit" disabled>إرسال طلب الحجز</button>
     <script>
       const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "";
@@ -141,7 +141,7 @@ test("static check inspects the actual Pages assets and returns only security bo
   const raw = await response.text();
   const body = JSON.parse(raw);
 
-  assert.deepEqual(requestedPaths, ["/index.html", "/booking.html"]);
+  assert.deepEqual(requestedPaths, ["/index.html", "/booking.html", "/booking"]);
   assert.equal(response.status, 200);
   assert.equal(body.endpoint, "prototype-static-check");
   assert.equal(body.mode, "prototype-only");
@@ -157,6 +157,8 @@ test("static check inspects the actual Pages assets and returns only security bo
     dashboardLockedByDefault: true,
     drawerLockedByDefault: true,
     bookingAssetIsHtml: true,
+    cleanBookingRouteIsHtml: true,
+    cleanBookingRouteMatchesReviewedSafety: true,
     bookingDisabledByDefault: true,
     bookingDisabledStylePresent: true,
     bookingProjectApprovalBlank: true,
@@ -176,7 +178,7 @@ test("static check fails closed when the served booking markup does not have the
     <div id="ramAppShell" class="container" inert aria-hidden="true"></div>
     <aside id="sideDrawer" class="side-drawer" inert aria-hidden="true"></aside>
   </body></html>`;
-  const bookingHtml = `<!doctype html><html><head><style>button:disabled { opacity:.62; cursor:not-allowed; background:#475569; }</style></head><body>
+  const bookingHtml = `<!doctype html><html><head><title>RAM CLINICS | حجز موعد</title><style>button:disabled { opacity:.62; cursor:not-allowed; background:#475569; }</style></head><body>
     <button id="bookingSubmit" type="submit">إرسال طلب الحجز</button>
     <script>
       const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "";
@@ -192,7 +194,7 @@ test("static check fails closed when the served booking markup does not have the
     "/api/prototype/static-check",
     {},
     async (input) => new Response(
-      new URL(input).pathname === "/booking.html" ? bookingHtml : html,
+      ["/booking.html", "/booking"].includes(new URL(input).pathname) ? bookingHtml : html,
       { status: 200, headers: { "content-type": "text/html; charset=utf-8" } },
     ),
   ));
@@ -210,7 +212,7 @@ test("static check fails closed when the served booking page has no visibly disa
     <div id="ramAppShell" class="container" inert aria-hidden="true"></div>
     <aside id="sideDrawer" class="side-drawer" inert aria-hidden="true"></aside>
   </body></html>`;
-  const bookingHtml = `<!doctype html><html><body>
+  const bookingHtml = `<!doctype html><html><head><title>RAM CLINICS | حجز موعد</title></head><body>
     <button id="bookingSubmit" type="submit" disabled>إرسال طلب الحجز</button>
     <script>
       const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "";
@@ -226,7 +228,7 @@ test("static check fails closed when the served booking page has no visibly disa
     "/api/prototype/static-check",
     {},
     async (input) => new Response(
-      new URL(input).pathname === "/booking.html" ? bookingHtml : html,
+      ["/booking.html", "/booking"].includes(new URL(input).pathname) ? bookingHtml : html,
       { status: 200, headers: { "content-type": "text/html; charset=utf-8" } },
     ),
   ));
