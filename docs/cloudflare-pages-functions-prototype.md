@@ -7,6 +7,7 @@ Status: isolated routing/test prototype only. Not a production backend and not a
 - `GET /api/prototype/health` — confirms the Pages Functions route can run. The response explicitly reports `prototype-only`, `productionReady: false`, and `clinicDataAccess: disabled`.
 - `GET /api/prototype/synthetic-appointments` — returns two fixed fictional appointment fixtures. It does not read or write Firebase, Firestore, or real clinic records.
 - `GET /api/prototype/build-info` — returns allowlisted Cloudflare Pages branch, commit SHA, and deployment URL metadata, when available. It never serializes environment variables and explicitly remains prototype-only.
+- `GET /api/prototype/static-check` — uses the Pages runtime's `context.next()` pipeline to inspect the actual published `/index.html` file and returns only boolean checks for the title, default-disabled login button, and locked dashboard/drawer markup. It never returns the HTML itself.
 
 All prototype routes return HTTP 405 for non-GET methods. They do not accept credentials. The build-info route returns only three validated public deployment metadata fields and never returns the full environment object.
 
@@ -24,7 +25,7 @@ Run:
 node --test tests/cloudflare-pages-functions.test.mjs tests/cloudflare-pages-static-pages.test.mjs
 ```
 
-The tests cover prototype API responses, safe build metadata, static page routing links, and fail-closed approval guards. Cloudflare's preview build must also show that Functions routes are discovered rather than logging “No routes found when building Functions directory”. Preview access remains controlled by Cloudflare Access.
+The tests cover prototype API responses, safe build metadata, static asset checks through `context.next()`, static page routing links, and fail-closed approval guards. Cloudflare's preview build must also show that Functions routes are discovered rather than logging “No routes found when building Functions directory”. Preview access remains controlled by Cloudflare Access.
 
 ## Not implemented
 
