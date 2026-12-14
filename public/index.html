@@ -238,10 +238,10 @@
     </div>
   </section>
 
-  <div id="drawerBackdrop" class="drawer-backdrop"></div>
+  <div id="drawerBackdrop" class="drawer-backdrop" inert aria-hidden="true"></div>
 
   <!-- القائمة الجانبية المنسدلة عند الضغط على الـ 3 شرط -->
-  <aside id="sideDrawer" class="side-drawer" aria-label="قائمة الأقسام">
+  <aside id="sideDrawer" class="side-drawer" aria-label="قائمة الأقسام" inert aria-hidden="true">
     <div class="drawer-header">
       <strong>أقسام RAM CLINICS</strong>
       <button type="button" id="closeDrawerBtn" class="secondary sm">✕</button>
@@ -255,7 +255,7 @@
     <button type="button" class="drawer-item" data-tab="tabSettings">7. الإعدادات</button>
   </aside>
 
-  <div class="container">
+  <div id="ramAppShell" class="container" inert aria-hidden="true">
     <header>
       <div class="brand-row">
         <button type="button" id="openDrawerBtn" class="hamburger-btn" aria-label="فتح القائمة">☰</button>
@@ -1250,6 +1250,25 @@
     const loginMessage = document.getElementById("ramLoginMessage");
     const loginSubmit = document.getElementById("ramLoginSubmit");
     const logoutBtn = document.getElementById("ramLogoutBtn");
+
+    // Keep the dashboard fully non-interactive and out of the accessibility tree
+    // until a server-validated account role has passed the auth gate.
+    const protectedDashboardNodes = [
+      document.getElementById("drawerBackdrop"),
+      document.getElementById("sideDrawer"),
+      document.getElementById("ramAppShell")
+    ];
+
+    function setDashboardLocked(locked) {
+      for (const node of protectedDashboardNodes) {
+        if (!node) continue;
+        node.inert = Boolean(locked);
+        if (locked) node.setAttribute("aria-hidden", "true");
+        else node.removeAttribute("aria-hidden");
+      }
+    }
+
+    setDashboardLocked(true);
 
     function setStatus(message) {
       if (syncStatusEl) syncStatusEl.textContent = message;
@@ -2278,6 +2297,7 @@
         managerRegistryReady = false;
         clearLocalStateWhileLoggedOut();
         roleSelect.disabled = false;
+        setDashboardLocked(true);
         loginGate.style.display = "flex";
         logoutBtn.hidden = true;
         loginMessage.textContent = authNotice || "سجّلي الدخول للمتابعة.";
@@ -2354,6 +2374,7 @@
         roleSelect.disabled = true;
         if (needsLocalRestore) restoreLocalDataForAdmin(user.uid);
         applyPermissions();
+        setDashboardLocked(false);
         loginGate.style.display = "none";
         logoutBtn.hidden = false;
         loginMessage.textContent = "تم تسجيل الدخول بنجاح.";
@@ -2394,6 +2415,7 @@
         roleSelect.disabled = true;
         restoreLocalDataForStaff(user.uid, currentRole);
         applyPermissions();
+        setDashboardLocked(false);
         loginGate.style.display = "none";
         logoutBtn.hidden = false;
         loginMessage.textContent = "تم التحقق من صلاحيات الموظف بنجاح.";
