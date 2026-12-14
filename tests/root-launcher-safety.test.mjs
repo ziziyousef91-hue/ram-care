@@ -97,20 +97,24 @@ test("patient and staff portals reject every non-approved Firebase project befor
   }
 });
 
-test("public booking remains disabled until its Cloud Functions project matches an explicit allowlist", () => {
+test("public booking stays disabled until same-origin D1 config and Turnstile are ready", () => {
   const html = readFileSync(resolve(root, "public/booking.html"), "utf8");
-  const endpoint = html.indexOf("const ENDPOINT =");
-  const allowlist = html.indexOf('const APPROVED_PUBLIC_BOOKING_PROJECT_ID = ""');
-  const endpointProjectParse = html.indexOf("const endpointProjectId = ENDPOINT.match");
-  const guard = html.indexOf("if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject)");
+  const configEndpoint = html.indexOf('const CONFIG_ENDPOINT = new URL("/api/booking-config", location.origin).toString();');
+  const endpoint = html.indexOf('const ENDPOINT = new URL("/api/bookings", location.origin).toString();');
   const submitListener = html.indexOf('form.addEventListener("submit", async function (event) {');
+  const guard = html.indexOf("if (!config || config.enabled !== true || !config.siteKey)");
+  const request = html.indexOf("const response = await fetch(ENDPOINT");
 
-  assert.ok(endpoint >= 0, "booking endpoint is explicit and reviewable");
-  assert.ok(allowlist > endpoint, "booking allowlist is present and stays empty until approval");
-  assert.ok(endpointProjectParse > allowlist, "the project ID is extracted from the endpoint hostname");
-  assert.ok(guard > endpointProjectParse, "booking requires an approved host and matching project");
-  assert.ok(submitListener > guard, "the actual booking network submission handler is not attached before the project gate");
-  assert.match(html.slice(guard, submitListener), /return;/);
+  assert.ok(html.includes('id="bookingSubmit" type="submit" disabled'),
+    "the submit button is disabled in static HTML");
+  assert.ok(configEndpoint >= 0, "booking runtime configuration is explicit and same-origin");
+  assert.ok(endpoint > configEndpoint, "booking posts to the same-origin D1 API");
+  assert.ok(submitListener >= 0 && guard > submitListener,
+    "the runtime guard must execute inside the submission handler");
+  assert.ok(request > guard, "the guard precedes the booking network request");
+  assert.ok(html.includes("window.turnstile.getResponse(widgetId)"));
+  assert.ok(html.includes('"x-turnstile-token": challengeToken'));
+  assert.ok(html.includes("credentials: \"omit\""));
 });
 
 test("Cloudflare Pages serves standalone clinic portals directly from the configured public output", () => {
