@@ -18,6 +18,12 @@ on:
       - 'tests/d1-dashboard-booking-adapter.test.mjs'
       - 'tests/d1-runtime.test.mjs'
       - 'tests/cloudflare-pages-advanced-worker.test.mjs'
+      - 'functions/api/prototype/static-check.js'
+      - 'scripts/verify-pages-release.mjs'
+      - 'public/sw.js'
+      - 'tests/cloudflare-pages-functions.test.mjs'
+      - 'tests/cloudflare-pages-static-pages.test.mjs'
+      - 'tests/release-pages-verifier.test.mjs'
       - '.github/workflows/d1-schema-tests.yml'
   pull_request:
     paths:
@@ -33,6 +39,12 @@ on:
       - 'tests/d1-dashboard-booking-adapter.test.mjs'
       - 'tests/d1-runtime.test.mjs'
       - 'tests/cloudflare-pages-advanced-worker.test.mjs'
+      - 'functions/api/prototype/static-check.js'
+      - 'scripts/verify-pages-release.mjs'
+      - 'public/sw.js'
+      - 'tests/cloudflare-pages-functions.test.mjs'
+      - 'tests/cloudflare-pages-static-pages.test.mjs'
+      - 'tests/release-pages-verifier.test.mjs'
       - 'tests/e2e/public-pages.browser.mjs'
       - '.github/workflows/d1-schema-tests.yml'
   workflow_dispatch:
@@ -58,4 +70,4 @@ jobs:
           node-version: '24'
 
       - name: Run D1 schema, validation, handler, runtime, and Worker tests
-        run: node --test tests/d1-schema.test.mjs tests/d1-booking-validation.test.mjs tests/d1-route-handler.test.mjs tests/d1-booking-store.test.mjs tests/d1-dashboard-booking-adapter.test.mjs tests/d1-runtime.test.mjs tests/cloudflare-pages-advanced-worker.test.mjs
+        run: node --test tests/d1-schema.test.mjs tests/d1-booking-validation.test.mjs tests/d1-route-handler.test.mjs tests/d1-booking-store.test.mjs tests/d1-dashboard-booking-adapter.test.mjs tests/d1-runtime.test.mjs tests/cloudflare-pages-advanced-worker.test.mjs tests/cloudflare-pages-functions.test.mjs tests/cloudflare-pages-static-pages.test.mjs tests/release-pages-verifier.test.mjs
