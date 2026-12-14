@@ -106,22 +106,32 @@ test("build info rejects non-GET requests", async () => {
   assert.equal(body.prototypeOnly, true);
 });
 
-test("static check inspects the actual Pages asset through context.next without returning its HTML", async () => {
-  const html = `<!doctype html><html><head><title>RAM CLINICS | إدارة العيادات</title></head><body>
+test("static check inspects the actual Pages assets and returns only security booleans", async () => {
+  const html = \`<!doctype html><html><head><title>RAM CLINICS | إدارة العيادات</title></head><body>
     <button id="ramLoginSubmit" type="submit" disabled>تسجيل الدخول</button>
     <div id="ramAppShell" class="container" inert aria-hidden="true"></div>
     <div id="drawerBackdrop" class="drawer-backdrop" inert aria-hidden="true"></div>
     <aside id="sideDrawer" class="side-drawer" inert aria-hidden="true"></aside>
-  </body></html>`;
-  let requestedPath = "";
+  </body></html>\`;
+  const bookingHtml = \`<!doctype html><html><body>
+    <button id="bookingSubmit" type="submit" disabled>إرسال طلب الحجز</button>
+    <script>
+      const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "";
+      if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject) { submitButton.disabled = true; return; }
+      form.addEventListener("submit", async function (event) { event.preventDefault(); });
+      submitButton.disabled = false;
+    </script>
+  </body></html>\`;
+  const requestedPaths = [];
 
   const response = await staticCheck(context(
     "GET",
     "/api/prototype/static-check",
     {},
     async (input) => {
-      requestedPath = new URL(input).pathname;
-      return new Response(html, {
+      const requestedPath = new URL(input).pathname;
+      requestedPaths.push(requestedPath);
+      return new Response(requestedPath === "/booking.html" ? bookingHtml : html, {
         status: 200,
         headers: { "content-type": "text/html; charset=utf-8" },
       });
@@ -130,13 +140,14 @@ test("static check inspects the actual Pages asset through context.next without 
   const raw = await response.text();
   const body = JSON.parse(raw);
 
-  assert.equal(requestedPath, "/index.html");
+  assert.deepEqual(requestedPaths, ["/index.html", "/booking.html"]);
   assert.equal(response.status, 200);
   assert.equal(body.endpoint, "prototype-static-check");
   assert.equal(body.mode, "prototype-only");
   assert.equal(body.productionReady, false);
   assert.equal(body.clinicDataAccess, "disabled");
   assert.equal(body.asset.status, 200);
+  assert.equal(body.bookingAsset.status, 200);
   assert.equal(body.verified, true);
   assert.deepEqual(body.checks, {
     assetIsHtml: true,
@@ -144,30 +155,48 @@ test("static check inspects the actual Pages asset through context.next without 
     loginDisabledByDefault: true,
     dashboardLockedByDefault: true,
     drawerLockedByDefault: true,
+    bookingAssetIsHtml: true,
+    bookingDisabledByDefault: true,
+    bookingProjectApprovalBlank: true,
+    bookingProjectAndHostGuardPresent: true,
+    bookingEnableOccursOnlyAfterSafeHandlerSetup: true,
   });
   assert.equal(raw.includes("تسجيل الدخول"), false,
     "the endpoint must not return raw HTML content");
+  assert.equal(raw.includes("إرسال طلب الحجز"), false,
+    "the endpoint must not return booking form content");
 });
 
-test("static check fails closed when the served markup does not have the expected login lock", async () => {
-  const html = '<!doctype html><html><head><title>RAM CLINICS | إدارة العيادات</title></head><body>'
-    + '<button id="ramLoginSubmit" type="submit">تسجيل الدخول</button>'
-    + '<div id="ramAppShell" class="container" inert aria-hidden="true"></div>'
-    + '<aside id="sideDrawer" inert aria-hidden="true"></aside></body></html>';
+test("static check fails closed when the served booking markup does not have the expected submit lock", async () => {
+  const html = \`<!doctype html><html><head><title>RAM CLINICS | إدارة العيادات</title></head><body>
+    <button id="ramLoginSubmit" type="submit" disabled>تسجيل الدخول</button>
+    <div id="ramAppShell" class="container" inert aria-hidden="true"></div>
+    <aside id="sideDrawer" class="side-drawer" inert aria-hidden="true"></aside>
+  </body></html>\`;
+  const bookingHtml = \`<!doctype html><html><body>
+    <button id="bookingSubmit" type="submit">إرسال طلب الحجز</button>
+    <script>
+      const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "";
+      if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject) { submitButton.disabled = true; return; }
+      form.addEventListener("submit", async function (event) { event.preventDefault(); });
+      submitButton.disabled = false;
+    </script>
+  </body></html>\`;
 
   const response = await staticCheck(context(
     "GET",
     "/api/prototype/static-check",
     {},
-    async () => new Response(html, {
-      status: 200,
-      headers: { "content-type": "text/html; charset=utf-8" },
-    }),
+    async (input) => new Response(
+      new URL(input).pathname === "/booking.html" ? bookingHtml : html,
+      { status: 200, headers: { "content-type": "text/html; charset=utf-8" } },
+    ),
   ));
   const body = await response.json();
 
   assert.equal(response.status, 200);
-  assert.equal(body.checks.loginDisabledByDefault, false);
+  assert.equal(body.checks.loginDisabledByDefault, true);
+  assert.equal(body.checks.bookingDisabledByDefault, false);
   assert.equal(body.verified, false);
 });
 
