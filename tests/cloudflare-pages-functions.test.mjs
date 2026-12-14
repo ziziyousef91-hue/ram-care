@@ -204,6 +204,38 @@ test("static check fails closed when the served booking markup does not have the
   assert.equal(body.verified, false);
 });
 
+test("static check fails closed when the served booking page has no visibly disabled style", async () => {
+  const html = `<!doctype html><html><head><title>RAM CLINICS | إدارة العيادات</title></head><body>
+    <button id="ramLoginSubmit" type="submit" disabled>تسجيل الدخول</button>
+    <div id="ramAppShell" class="container" inert aria-hidden="true"></div>
+    <aside id="sideDrawer" class="side-drawer" inert aria-hidden="true"></aside>
+  </body></html>`;
+  const bookingHtml = `<!doctype html><html><body>
+    <button id="bookingSubmit" type="submit" disabled>إرسال طلب الحجز</button>
+    <script>
+      const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "";
+      form.addEventListener("submit", function (event) { event.preventDefault(); }, true);
+      if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject) { submitButton.disabled = true; return; }
+      form.addEventListener("submit", async function (event) { event.preventDefault(); });
+      submitButton.disabled = false;
+    </script>
+  </body></html>`;
+
+  const response = await staticCheck(context(
+    "GET",
+    "/api/prototype/static-check",
+    {},
+    async (input) => new Response(
+      new URL(input).pathname === "/booking.html" ? bookingHtml : html,
+      { status: 200, headers: { "content-type": "text/html; charset=utf-8" } },
+    ),
+  ));
+  const body = await response.json();
+
+  assert.equal(body.checks.bookingDisabledByDefault, true);
+  assert.equal(body.checks.bookingDisabledStylePresent, false);
+  assert.equal(body.verified, false);
+});
 test("static check rejects non-GET requests", async () => {
   const response = await staticCheck(context("POST", "/api/prototype/static-check"));
   const body = await response.json();
