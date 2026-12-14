@@ -41,11 +41,14 @@ test("validator accepts a valid synthetic booking request and returns normalized
 test("validator rejects wrong methods, origins, and content types", () => {
   assert.equal(request({}, { method: "GET" }).status, 405);
   assert.equal(request({}, { origin: "https://evil.example" }).status, 403);
+  assert.equal(request({}, { expectedOrigin: "http://ram-clinics-ui.pages.dev" }).error, "booking_not_configured");
+  assert.equal(request({}, { expectedOrigin: "https://ram-clinics-ui.pages.dev/path" }).error, "booking_not_configured");
   assert.equal(request({}, { contentType: "text/plain" }).status, 415);
 });
 
 test("validator rejects oversized and malformed bodies before data is accepted", () => {
   assert.equal(request({}, { contentLength: MAX_BOOKING_BODY_BYTES + 1 }).status, 413);
+  assert.equal(request({}, { contentLength: 1 }).status, 400);
   assert.equal(request({}, { rawBody: "{" }).status, 400);
   assert.equal(request({}, { rawBody: "x".repeat(MAX_BOOKING_BODY_BYTES + 1) }).status, 413);
   assert.equal(request({ unexpectedRole: "manager" }).status, 400);
