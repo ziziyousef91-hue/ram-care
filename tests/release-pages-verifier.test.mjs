@@ -75,7 +75,7 @@ function bookingPage({
   lines.push('}');
   if (includeTurnstile) lines.push('callback: function () { setButtonEnabled(true); }');
   lines.push('</script></body></html>');
-  return lines.join("\\n");
+  return lines.join("\n");
 }
 
 function createFixtureFetch({ overrides = {}, statusByPath = {} } = {}) {
