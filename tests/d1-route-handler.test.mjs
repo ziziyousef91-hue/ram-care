@@ -1,0 +1,136 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createBookingApi } from "../prototype/cloudflare-d1/route-handler.mjs";
+
+const booking = {
+  patientName: "Synthetic patient",
+  phone: "01000000000",
+  branch: "الفرع الرئيسي",
+  visitType: "كشف جديد",
+  preferredDate: "2030-01-15",
+  preferredTime: "17:00",
+  consent: true,
+};
+const post = (body = booking, extra = {}) => new Request("https://ram-clinics-ui.pages.dev/api/bookings", {
+  method: "POST",
+  headers: {
+    origin: "https://ram-clinics-ui.pages.dev",
+    "content-type": "application/json",
+    "content-length": String(new TextEncoder().encode(JSON.stringify(body)).byteLength),
+  },
+  body: JSON.stringify(body),
+  ...extra,
+});
+const staff = (path, method = "GET", body) => new Request(`https://ram-clinics-ui.pages.dev${path}`, {
+  method,
+  headers: {
+    authorization: "Bearer synthetic-token",
+    ...(body === undefined ? {} : { "content-type": "application/json" }),
+  },
+  ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+});
+
+function deps(overrides = {}) {
+  const calls = { creates: [], lists: 0, updates: [] };
+  return {
+    calls,
+    options: {
+      bookingEnabled: true,
+      expectedOrigin: "https://ram-clinics-ui.pages.dev",
+      consumeRateLimit: async () => true,
+      verifyAbuseChallenge: async () => true,
+      verifyFirebaseIdToken: async (token) => token === "synthetic-token" ? { sub: "synthetic-subject" } : null,
+      resolveActiveRole: async () => ({ role: "reception", active: true }),
+      db: {
+        createBooking: async (record) => calls.creates.push(record),
+        listBookings: async () => { calls.lists++; return [{ id: "synthetic-id", status: "pending" }]; },
+        updateStatusWithAudit: async (input) => { calls.updates.push(input); return { kind: "updated" }; },
+      },
+      ...overrides,
+    },
+  };
+}
+
+test("public booking is disabled by default and does not write", async () => {
+  const { calls, options } = deps({ bookingEnabled: undefined });
+  const response = await createBookingApi(options)(post());
+  assert.equal(response.status, 503);
+  assert.equal(calls.creates.length, 0);
+});
+
+test("public booking accepts valid synthetic request only after server controls pass", async () => {
+  const { calls, options } = deps();
+  const response = await createBookingApi(options)(post());
+  assert.equal(response.status, 202);
+  assert.equal(calls.creates.length, 1);
+  assert.equal(calls.creates[0].status, "pending");
+  assert.equal(calls.creates[0].consentAt, calls.creates[0].createdAt);
+  assert.equal((await response.json()).accepted, true);
+});
+
+test("public booking fails closed when rate limiting or challenge verification fails", async () => {
+  for (const overrides of [
+    { consumeRateLimit: async () => false },
+    { verifyAbuseChallenge: async () => false },
+    { consumeRateLimit: async () => { throw new Error("offline"); } },
+    { verifyAbuseChallenge: undefined },
+  ]) {
+    const { calls, options } = deps(overrides);
+    const response = await createBookingApi(options)(post());
+    assert.notEqual(response.status, 202);
+    assert.equal(calls.creates.length, 0);
+  }
+});
+
+test("staff list rejects missing token and inactive or wrong roles", async () => {
+  const { options, calls } = deps();
+  const api = createBookingApi(options);
+  assert.equal((await api(new Request("https://ram-clinics-ui.pages.dev/api/staff/bookings"))).status, 401);
+  options.resolveActiveRole = async () => ({ role: "doctor", active: true });
+  assert.equal((await api(staff("/api/staff/bookings"))).status, 403);
+  options.resolveActiveRole = async () => ({ role: "reception", active: false });
+  assert.equal((await api(staff("/api/staff/bookings"))).status, 403);
+  assert.equal(calls.lists, 0);
+});
+
+test("staff list requires verified identity and returns only adapter-provided records", async () => {
+  const { options, calls } = deps();
+  const api = createBookingApi(options);
+  const response = await api(staff("/api/staff/bookings"));
+  assert.equal(response.status, 200);
+  assert.equal(calls.lists, 1);
+  assert.deepEqual((await response.json()).bookings, [{ id: "synthetic-id", status: "pending" }]);
+});
+
+test("status update ignores no client identity and delegates atomic audit to adapter", async () => {
+  const { options, calls } = deps();
+  const api = createBookingApi(options);
+  const response = await api(staff("/api/staff/bookings/synthetic-id/status", "PATCH", {
+    status: "confirmed",
+    changedBySubject: "forged-subject",
+  }));
+  assert.equal(response.status, 400);
+  assert.equal(calls.updates.length, 0);
+
+  const valid = await api(staff("/api/staff/bookings/synthetic-id/status", "PATCH", { status: "confirmed" }));
+  assert.equal(valid.status, 200);
+  assert.deepEqual(calls.updates, [{
+    bookingId: "synthetic-id",
+    newStatus: "confirmed",
+    changedBySubject: "synthetic-subject",
+  }]);
+});
+
+test("status update maps missing bookings and concurrent conflicts safely", async () => {
+  const { options } = deps();
+  const api = createBookingApi(options);
+  options.db.updateStatusWithAudit = async () => ({ kind: "not_found" });
+  assert.equal((await api(staff("/api/staff/bookings/missing/status", "PATCH", { status: "confirmed" }))).status, 404);
+  options.db.updateStatusWithAudit = async () => ({ kind: "conflict" });
+  assert.equal((await api(staff("/api/staff/bookings/synthetic-id/status", "PATCH", { status: "confirmed" }))).status, 409);
+});
+
+test("unimplemented API paths return not found and never pretend success", async () => {
+  const api = createBookingApi(deps().options);
+  assert.equal((await api(new Request("https://ram-clinics-ui.pages.dev/api/unknown"))).status, 404);
+});
