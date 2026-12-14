@@ -81,6 +81,23 @@ test("validator compares the requested date against the clinic-local calendar da
   assert.equal(request({ preferredDate: "2026-12-15" }, { now: afterCairoMidnight }).ok, true);
 });
 
+test("validator rejects same-day slots that have already started in Cairo time", () => {
+  const beforeFirstSlot = new Date("2026-12-14T13:59:00.000Z"); // 15:59 Cairo
+  const atFirstSlot = new Date("2026-12-14T14:00:00.000Z"); // 16:00 Cairo
+  assert.equal(request(
+    { preferredDate: "2026-12-14", preferredTime: "16:00" },
+    { now: beforeFirstSlot },
+  ).ok, true);
+  assert.equal(request(
+    { preferredDate: "2026-12-14", preferredTime: "16:00" },
+    { now: atFirstSlot },
+  ).ok, false);
+  assert.equal(request(
+    { preferredDate: "2026-12-14", preferredTime: "16:30" },
+    { now: atFirstSlot },
+  ).ok, true);
+});
+
 test("validator fails closed when the configured clinic timezone is invalid", () => {
   assert.equal(request({}, { clinicTimeZone: "Not/A_Timezone" }).error, "booking_not_configured");
 });
