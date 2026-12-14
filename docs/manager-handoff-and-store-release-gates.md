@@ -116,3 +116,12 @@ This check verifies served HTML/configuration only. It does **not** establish th
 ## Status at time of writing
 
 No manager handoff was executed on a real account. No Firebase Functions or rules were deployed from this branch. No signed Android/iOS store packages or store submissions are included here.
+
+
+## Status update — new Firebase project configuration (2026-12-14)
+
+- The clinic's newly created Firebase project is `ram-clinics-f55dd` (web app ID `1:571061190162:web:4852879f37c6601861a2cb`). The domain `ram-clinics-ui.pages.dev` has been confirmed under Authentication → Authorized domains.
+- The client Firebase configuration in `public/index.html`, `public/manager-signup.html`, `public/patient.html`, and `public/staff-request.html` now points to this new project on the review branch. The public-booking endpoint URL also names this project.
+- **Fail-closed controls remain in place:** client approved-project allowlists remain blank, the public-booking allowlist remains blank, and Cloud Functions still require `RAM_CLINICS_APPROVED_PROJECT_ID` to be explicitly set in the matching runtime. Therefore authentication initialization/booking submission remains disabled by the review code until the remaining server-side setup and tests are completed.
+- Firestore rules in the new project are still deny-all. No rules were opened, no manager bootstrap was run, no real clinic records were added, and no deployment was performed by this update.
+- This is a review-branch source change, not production approval. The live Pages site still requires a reviewed deployment and a post-deploy check that it serves the intended source and uses only `ram-clinics-f55dd`.
