@@ -173,6 +173,7 @@ export default {
         return publicBookingConfig(request, env || {});
       }
       const isD1ApiRoute = url.pathname === "/api/bookings"
+        || url.pathname === "/api/patient/bookings"
         || url.pathname === "/api/staff/bookings"
         || /^\/api\/staff\/bookings\/[A-Za-z0-9_-]{1,100}\/status$/.test(url.pathname)
         || url.pathname === "/api/manager/bootstrap";
