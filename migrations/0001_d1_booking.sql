@@ -88,6 +88,19 @@ CREATE TABLE IF NOT EXISTS booking_status_audit (
 CREATE INDEX IF NOT EXISTS idx_booking_status_audit_request_changed
   ON booking_status_audit(request_id, changed_at DESC);
 
+-- Audit workflow actions by actor and timestamp only; never copy patient details.
+CREATE TABLE IF NOT EXISTS booking_staff_actions (
+  action_id TEXT PRIMARY KEY NOT NULL,
+  request_id TEXT NOT NULL,
+  action TEXT NOT NULL CHECK (action IN ('arrival','patient_link')),
+  actor_subject TEXT NOT NULL CHECK (length(trim(actor_subject)) BETWEEN 1 AND 128),
+  changed_at TEXT NOT NULL CHECK (length(trim(changed_at)) > 0),
+  FOREIGN KEY (request_id) REFERENCES booking_requests(request_id) ON DELETE RESTRICT
+);
+
+CREATE INDEX IF NOT EXISTS idx_booking_staff_actions_request_changed
+  ON booking_staff_actions(request_id, changed_at DESC);
+
 
 -- New requests must start pending; direct SQL inserts cannot bypass the
 -- status transition/audit path by inserting an already-confirmed request.
@@ -127,6 +140,34 @@ BEGIN
     NEW.status_updated_by,
     NEW.updated_at
   );
+END;
+
+CREATE TRIGGER IF NOT EXISTS validate_booking_staff_field_update
+BEFORE UPDATE OF arrived, linked_patient_id ON booking_requests
+WHEN OLD.arrived <> NEW.arrived
+  OR COALESCE(OLD.linked_patient_id, '') <> COALESCE(NEW.linked_patient_id, '')
+BEGIN
+  SELECT CASE
+    WHEN NEW.status_updated_by IS NULL OR length(trim(NEW.status_updated_by)) = 0
+      THEN RAISE(ABORT, 'staff_field_change_requires_staff_subject')
+    ELSE NULL
+  END;
+END;
+
+CREATE TRIGGER IF NOT EXISTS audit_booking_arrival_update
+AFTER UPDATE OF arrived ON booking_requests
+WHEN OLD.arrived <> NEW.arrived
+BEGIN
+  INSERT INTO booking_staff_actions (action_id, request_id, action, actor_subject, changed_at)
+  VALUES (lower(hex(randomblob(16))), NEW.request_id, 'arrival', NEW.status_updated_by, NEW.updated_at);
+END;
+
+CREATE TRIGGER IF NOT EXISTS audit_booking_patient_link_update
+AFTER UPDATE OF linked_patient_id ON booking_requests
+WHEN COALESCE(OLD.linked_patient_id, '') <> COALESCE(NEW.linked_patient_id, '')
+BEGIN
+  INSERT INTO booking_staff_actions (action_id, request_id, action, actor_subject, changed_at)
+  VALUES (lower(hex(randomblob(16))), NEW.request_id, 'patient_link', NEW.status_updated_by, NEW.updated_at);
 END;
 
 -- Clinic-specific staff roles. This database is isolated to one clinic.
