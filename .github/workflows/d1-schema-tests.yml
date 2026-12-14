@@ -1,0 +1,39 @@
+name: Cloudflare D1 Schema Tests
+
+on:
+  push:
+    branches:
+      - 'prototype/cloudflare-d1-*'
+    paths:
+      - 'prototype/cloudflare-d1/**'
+      - 'tests/d1-schema.test.mjs'
+      - '.github/workflows/d1-schema-tests.yml'
+  pull_request:
+    paths:
+      - 'prototype/cloudflare-d1/**'
+      - 'tests/d1-schema.test.mjs'
+      - '.github/workflows/d1-schema-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: d1-schema-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-d1-schema:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Run isolated SQLite/D1 schema tests with synthetic data
+        run: node --test tests/d1-schema.test.mjs
