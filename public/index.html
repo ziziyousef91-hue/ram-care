@@ -3522,7 +3522,7 @@
             return;
           }
           if (patient) {
-            const digits = value => String(value || "").replace(/\\D/g, "");
+            const digits = value => String(value || "").replace(/\D/g, "");
             const phoneMismatch = digits(patient.phone) && digits(booking.phone) && digits(patient.phone) !== digits(booking.phone);
             const nameMismatch = String(patient.name || "").trim() !== String(booking.name || "").trim();
             if ((phoneMismatch || nameMismatch) && !window.confirm("اسم أو هاتف الحجز لا يطابق الملف تمامًا. هل تحققتِ من هوية المريض؟")) return;
