@@ -81,6 +81,15 @@ CREATE INDEX IF NOT EXISTS idx_booking_status_audit_request_changed
   ON booking_status_audit(request_id, changed_at DESC);
 
 
+-- New requests must start pending; direct SQL inserts cannot bypass the
+-- status transition/audit path by inserting an already-confirmed request.
+CREATE TRIGGER IF NOT EXISTS validate_booking_initial_state
+BEFORE INSERT ON booking_requests
+WHEN NEW.status <> 'pending' OR NEW.status_updated_by IS NOT NULL
+BEGIN
+  SELECT RAISE(ABORT, 'new_booking_must_start_pending');
+END;
+
 -- Enforce the transition graph and create the audit record inside the same
 -- SQLite statement/transaction as the status change.
 CREATE TRIGGER IF NOT EXISTS validate_booking_status_transition
