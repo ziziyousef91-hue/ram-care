@@ -273,3 +273,30 @@ test("public booking rejects an oversized streamed body even without Content-Len
   assert.equal(response.status, 413);
   assert.equal(calls.creates.length, 0);
 });
+
+
+test("status mutation denies an active but unauthorized doctor role", async () => {
+  const { options, calls } = deps();
+  const api = createBookingApi(options);
+  options.resolveActiveRole = async () => ({ role: "doctor", active: true });
+  const response = await api(staff("/api/staff/bookings/synthetic-id/status", "PATCH", { status: "confirmed" }));
+  assert.equal(response.status, 403);
+  assert.equal(calls.updates.length, 0);
+});
+
+test("status mutation rejects oversized streamed JSON without writing", async () => {
+  const { options, calls } = deps();
+  const body = JSON.stringify({ status: "confirmed", extra: "x".repeat(2000) });
+  const request = new Request("https://ram-clinics-ui.pages.dev/api/staff/bookings/synthetic-id/status", {
+    method: "PATCH",
+    headers: {
+      authorization: "Bearer synthetic-token",
+      "content-type": "application/json",
+    },
+    body,
+  });
+  assert.equal(request.headers.has("content-length"), false);
+  const response = await createBookingApi(options)(request);
+  assert.equal(response.status, 413);
+  assert.equal(calls.updates.length, 0);
+});
