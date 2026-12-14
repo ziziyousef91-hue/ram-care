@@ -211,3 +211,47 @@ test("status update requires JSON content type before reading a mutation", async
   assert.equal(response.status, 415);
   assert.equal(calls.updates.length, 0);
 });
+
+
+test("staff routes reject a verifier result without a subject", async () => {
+  const { options, calls } = deps();
+  const api = createBookingApi(options);
+  for (const malformedIdentity of [undefined, {}, { sub: "" }, { sub: 17 }]) {
+    options.verifyFirebaseIdToken = async () => malformedIdentity;
+    assert.equal((await api(staff("/api/staff/bookings"))).status, 401);
+    assert.equal((await api(staff("/api/staff/bookings/synthetic-id/status", "PATCH", { status: "confirmed" }))).status, 401);
+  }
+  assert.equal(calls.lists, 0);
+  assert.equal(calls.updates.length, 0);
+});
+
+test("staff routes fail closed when role resolution or database access is unavailable", async () => {
+  const { options, calls } = deps();
+  const api = createBookingApi(options);
+  options.resolveActiveRole = undefined;
+  assert.equal((await api(staff("/api/staff/bookings"))).status, 503);
+  assert.equal((await api(staff("/api/staff/bookings/synthetic-id/status", "PATCH", { status: "confirmed" }))).status, 503);
+
+  options.resolveActiveRole = async () => ({ role: "reception", active: true });
+  options.db.listBookings = async () => { throw new Error("database unavailable"); };
+  assert.equal((await api(staff("/api/staff/bookings"))).status, 503);
+  options.db.updateStatusWithAudit = async () => { throw new Error("database unavailable"); };
+  assert.equal((await api(staff("/api/staff/bookings/synthetic-id/status", "PATCH", { status: "confirmed" }))).status, 503);
+  assert.equal(calls.updates.length, 0);
+});
+
+test("public booking rejects an unapproved origin without writing", async () => {
+  const { options, calls } = deps();
+  const request = new Request("https://ram-clinics-ui.pages.dev/api/bookings", {
+    method: "POST",
+    headers: {
+      origin: "https://attacker.example",
+      "content-type": "application/json",
+      "content-length": String(new TextEncoder().encode(JSON.stringify(booking)).byteLength),
+    },
+    body: JSON.stringify(booking),
+  });
+  const response = await createBookingApi(options)(request);
+  assert.equal(response.status, 403);
+  assert.equal(calls.creates.length, 0);
+});
