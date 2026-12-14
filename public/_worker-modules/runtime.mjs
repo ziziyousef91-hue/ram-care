@@ -258,27 +258,27 @@ export async function handleD1ApiRequest(request, env) {
 
   const origin = validHttpsOrigin(env?.RAM_CLINICS_PUBLIC_ORIGIN);
   const urlOrigin = new URL(request.url).origin;
-  const hasSchema = await schemaReady(env?.DB);
-  const publicEnabled = env?.RAM_CLINICS_PUBLIC_BOOKING_ENABLED === "true"
+  const originAllowed = origin !== null && urlOrigin === origin;
+  const publicControlsReady = env?.RAM_CLINICS_PUBLIC_BOOKING_ENABLED === "true"
     && env?.RAM_CLINICS_RECEPTION_D1_READY === "true"
-    && origin !== null
-    && urlOrigin === origin
-    && hasSchema
+    && originAllowed
     && Boolean(env?.RAM_CLINICS_TURNSTILE_SITE_KEY)
     && Boolean(env?.RAM_CLINICS_TURNSTILE_SECRET_KEY)
     && typeof env?.RAM_CLINICS_RATE_LIMIT_HASH_SECRET === "string"
     && env.RAM_CLINICS_RATE_LIMIT_HASH_SECRET.length >= 32;
-  const staffEnabled = env?.RAM_CLINICS_D1_STAFF_API_ENABLED === "true"
+  const staffControlsReady = env?.RAM_CLINICS_D1_STAFF_API_ENABLED === "true"
     && env?.RAM_CLINICS_RECEPTION_D1_READY === "true"
-    && origin !== null
-    && urlOrigin === origin
-    && hasSchema;
-  if (isPublicBooking && !publicEnabled) return unavailable();
-  if (isStaffBooking && !staffEnabled) return unavailable();
+    && originAllowed;
+  // With feature gates off, fail before even querying D1 metadata.
+  if (isPublicBooking && !publicControlsReady) return unavailable();
+  if (isStaffBooking && !staffControlsReady) return unavailable();
 
-  const db = hasSchema ? createD1BookingStore(env.DB) : null;
+  const hasSchema = await schemaReady(env?.DB);
+  if (!hasSchema) return unavailable();
+
+  const db = createD1BookingStore(env.DB);
   const api = createBookingApi({
-    bookingEnabled: publicEnabled,
+    bookingEnabled: publicControlsReady,
     expectedOrigin: env.RAM_CLINICS_PUBLIC_ORIGIN || "",
     clinicTimeZone: "Africa/Cairo",
     db,
