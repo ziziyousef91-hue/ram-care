@@ -6,9 +6,12 @@ export function getFirebaseProjectApprovalFailure(projectId, approvedProjectId) 
     || process.env.GCP_PROJECT
     || process.env.GOOGLE_CLOUD_PROJECT
     || "";
-  const explicitlyApprovedProjectId = approvedProjectId
-    || process.env.RAM_CLINICS_APPROVED_PROJECT_ID
-    || "";
+  // Passing an empty string is an explicit fail-closed decision (for example,
+  // when index.js detects a conflicting override). Only omitted/undefined approval
+  // uses the environment fallback for legacy callers and standalone tooling.
+  const explicitlyApprovedProjectId = approvedProjectId !== undefined
+    ? approvedProjectId || ""
+    : process.env.RAM_CLINICS_APPROVED_PROJECT_ID || "";
 
   if (!runtimeProjectId) {
     return "This Firebase operation is disabled because the runtime project ID could not be resolved.";
