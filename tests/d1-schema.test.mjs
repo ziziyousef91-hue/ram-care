@@ -70,6 +70,9 @@ test("D1 schema rejects unsupported fields and impossible calendar dates", () =>
     { phone: "010ABC00000" },
     { phone: "010/000-000" },
     { status: "approved" },
+    { status: "confirmed" },
+    { status: "cancelled" },
+    { status_updated_by: "forged-staff-subject" },
   ];
   for (const [index, override] of cases.entries()) {
     const db = setup();
