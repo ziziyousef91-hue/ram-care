@@ -15,6 +15,27 @@ test("public booking config is disabled by default and does not expose secrets",
   assert.equal(response.headers.get("cache-control"), "no-store");
 });
 
+test("disabled feature gates return before touching D1 metadata", async () => {
+  let calls = 0;
+  const DB = {
+    prepare() {
+      calls += 1;
+      throw new Error("D1 must not be accessed while feature flags are off");
+    },
+  };
+  const request = new Request(ORIGIN + "/api/bookings", {
+    method: "POST",
+    headers: { origin: ORIGIN, "content-type": "application/json" },
+    body: "{}",
+  });
+  const response = await handleD1ApiRequest(request, {
+    DB,
+    RAM_CLINICS_PUBLIC_ORIGIN: ORIGIN,
+  });
+  assert.equal(response.status, 503);
+  assert.equal(calls, 0);
+});
+
 test("public booking API fails closed if feature gates and a real schema are absent", async () => {
   const request = new Request(ORIGIN + "/api/bookings", {
     method: "POST",
