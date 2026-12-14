@@ -1,11 +1,13 @@
 # RAM CLINICS — isolated Cloudflare D1 schema prototype
 
-Status: **schema-only experiment; not deployed, not bound to Pages, and not connected to the live booking form or receptionist dashboard.**
+Status: **schema and test prototype only; not deployed, not bound to Pages, and not connected to the live booking form or receptionist dashboard.**
 
 ## Included
 
-- `schema.sql`: minimal SQLite/D1 tables for pending booking requests and status-change audit entries.
-- Allowlisted branches, visit types, times, and status values.
+- `schema.sql`: minimal SQLite/D1 tables for booking requests and status-change audit entries.
+- Database constraints for allowlisted branches, visit types, times, statuses, and real calendar dates.
+- Synthetic tests for valid requests, invalid fields/dates, and audit referential/transition constraints.
+- `API-CONTRACT.md`: proposed route contract and security/release checklist. It is design documentation, not implemented endpoints.
 - No diagnoses, clinical notes, national IDs, or payment details.
 - An audit record stores the verified staff subject, request ID, statuses, and timestamp—not a second copy of patient contact details.
 
@@ -20,12 +22,12 @@ Status: **schema-only experiment; not deployed, not bound to Pages, and not conn
 
 ## Required before any end-to-end test
 
-1. Review and test the schema using a local SQLite/D1-compatible test environment and synthetic data.
-2. Implement a POST-only intake route with strict JSON/content-length limits, server-side allowlists, date validation, origin checks, abuse controls, and a generic response that does not reveal an internal ID.
-3. Implement authenticated staff list/status endpoints. Verify Firebase ID tokens and role authority on the server; never trust a role supplied by the browser.
-4. Use atomic status updates and audit writes; ensure anonymous users cannot list or change requests.
+1. Run the schema tests in CI and confirm the SQLite behavior matches the Cloudflare D1 runtime.
+2. Implement the proposed routes in `API-CONTRACT.md` with strict request limits, server-side allowlists, date/time validation, origin protections, abuse controls, and generic public responses.
+3. Establish a clinic-owned, trusted staff-role source and buyer-owned manager handoff. Verify staff identity and role server-side; never trust a role supplied by the browser.
+4. Make status changes and audit writes atomic; ensure anonymous users cannot list or change requests.
 5. Adapt the reception dashboard to this same store and prove a synthetic request appears there and its status change persists.
-6. Add automated tests for invalid input, oversize bodies, unsupported methods, cross-origin requests, anonymous staff-route access, unauthorized roles, race conditions, and audit logging.
-7. Only after all tests and a separate review, decide whether to create a D1 database/binding in the clinic-owned Cloudflare account. Do not enable the public form before that gate.
+6. Test malformed/oversized requests, unsupported methods, invalid dates, missing consent, cross-origin requests, throttling, anonymous access, inactive staff, wrong/forged roles, unknown IDs, invalid transitions, concurrent updates, and audit atomicity.
+7. Only after tests and a separate review, decide whether to create a D1 database/binding in the clinic-owned Cloudflare account. Do not enable the public form before that gate.
 
 This prototype does not make the booking feature ready for patients or clinic handoff.
