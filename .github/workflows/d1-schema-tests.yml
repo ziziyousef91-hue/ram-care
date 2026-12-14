@@ -41,7 +41,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: d1-runtime-\${{ github.ref }}
+  group: d1-runtime-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
