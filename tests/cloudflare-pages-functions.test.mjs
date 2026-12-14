@@ -113,7 +113,7 @@ test("static check inspects the actual Pages assets and returns only security bo
     <div id="drawerBackdrop" class="drawer-backdrop" inert aria-hidden="true"></div>
     <aside id="sideDrawer" class="side-drawer" inert aria-hidden="true"></aside>
   </body></html>`;
-  const bookingHtml = `<!doctype html><html><body>
+  const bookingHtml = `<!doctype html><html><head><style>button:disabled { opacity:.62; cursor:not-allowed; background:#475569; }</style></head><body>
     <button id="bookingSubmit" type="submit" disabled>إرسال طلب الحجز</button>
     <script>
       const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "";
@@ -158,6 +158,7 @@ test("static check inspects the actual Pages assets and returns only security bo
     drawerLockedByDefault: true,
     bookingAssetIsHtml: true,
     bookingDisabledByDefault: true,
+    bookingDisabledStylePresent: true,
     bookingProjectApprovalBlank: true,
     bookingFailSafeSubmitInterceptorPresent: true,
     bookingProjectAndHostGuardPresent: true,
@@ -175,7 +176,7 @@ test("static check fails closed when the served booking markup does not have the
     <div id="ramAppShell" class="container" inert aria-hidden="true"></div>
     <aside id="sideDrawer" class="side-drawer" inert aria-hidden="true"></aside>
   </body></html>`;
-  const bookingHtml = `<!doctype html><html><body>
+  const bookingHtml = `<!doctype html><html><head><style>button:disabled { opacity:.62; cursor:not-allowed; background:#475569; }</style></head><body>
     <button id="bookingSubmit" type="submit">إرسال طلب الحجز</button>
     <script>
       const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "";
