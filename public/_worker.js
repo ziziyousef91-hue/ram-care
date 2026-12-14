@@ -139,7 +139,7 @@ async function staticCheck(request, env) {
       && guardIndex > failSafeIndex,
     bookingGuardBeforeNetworkRequest: guardIndex >= 0 && bookingRequestIndex > guardIndex,
     bookingTurnstileRequired: bookingHtml.includes('window.turnstile.getResponse(widgetId)')
-      && bookingHtml.includes('"x-turnstile-token": challengeToken),
+      && bookingHtml.includes('"x-turnstile-token": challengeToken'),
     cleanBookingRouteMatchesSafety: cleanBookingSafe,
   };
 
