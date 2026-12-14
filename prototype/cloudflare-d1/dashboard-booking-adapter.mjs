@@ -94,5 +94,12 @@ export function dashboardDraftToPublicIntake(draft, consent) {
     }
     payload[key] = value.trim();
   }
+  // Validate public-input date/time here too; never rely on the UI alone.
+  if (!validDate(payload.preferredDate)) {
+    throw new TypeError("Invalid booking draft: invalid date");
+  }
+  if (!ALLOWED_TIMES.has(payload.preferredTime)) {
+    throw new TypeError("Invalid booking draft: unsupported time");
+  }
   return payload;
 }
