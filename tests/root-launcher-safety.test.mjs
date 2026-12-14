@@ -44,7 +44,7 @@ test("public clinic app blocks unapproved hosts and the test Firebase project be
   assert.ok(testProjectGuard > hostGuard, "the test-project guard runs after the host guard");
   assert.ok(approvedProjectGuard > testProjectGuard, "non-test projects must also match the explicit allowlist");
   assert.ok(initialize > approvedProjectGuard, "Firebase cannot initialize before project approval");
-  assert.match(html, /const approvedProductionFirebaseProjectId = ""/);
+  assert.match(html, /const approvedProductionFirebaseProjectId = "ram-clinics-f55dd"/);
   assert.match(html.slice(hostGuard, testProjectGuard), /throw new Error\("Blocked Firebase production initialization/);
   assert.match(html.slice(testProjectGuard, approvedProjectGuard), /throw new Error\("Blocked app initialization: test-only Firebase project/);
   assert.match(html.slice(approvedProjectGuard, initialize), /not explicitly approved for this installation/);
@@ -93,7 +93,7 @@ test("patient and staff portals reject every non-approved Firebase project befor
     assert.ok(testProjectGuard > hostGuard, `${path} blocks the test project`);
     assert.ok(approvedProjectGuard > testProjectGuard, `${path} requires an explicit project allowlist`);
     assert.ok(initialize > approvedProjectGuard, `${path} cannot initialize Auth before project approval`);
-    assert.match(html, /const approvedFirebaseProjectId = ""/);
+    assert.match(html, /const approvedFirebaseProjectId = "ram-clinics-f55dd"/);
   }
 });
 
