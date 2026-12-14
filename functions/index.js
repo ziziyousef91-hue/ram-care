@@ -20,9 +20,14 @@ const runtimeProjectId = process.env.GCLOUD_PROJECT
   || process.env.GOOGLE_CLOUD_PROJECT
   || adminApp.options.projectId
   || "";
-// Set only after the clinic-owned production Firebase project has been verified.
-// Every callable API and the public booking endpoint fail closed without this exact project approval.
-const approvedProjectId = process.env.RAM_CLINICS_APPROVED_PROJECT_ID || "";
+// The clinic owner explicitly approved this project ID on 2026-12-14.
+// Every API still fails closed if deployed to another project or if a conflicting override is supplied.
+const APPROVED_CLINIC_FIREBASE_PROJECT_ID = "ram-clinics-f55dd";
+const configuredApproval = process.env.RAM_CLINICS_APPROVED_PROJECT_ID || "";
+// No environment override can silently authorize a different Firebase project.
+const approvedProjectId = !configuredApproval || configuredApproval === APPROVED_CLINIC_FIREBASE_PROJECT_ID
+  ? APPROVED_CLINIC_FIREBASE_PROJECT_ID
+  : "";
 
 function approvedCallable(handler) {
   return async (request) => {
