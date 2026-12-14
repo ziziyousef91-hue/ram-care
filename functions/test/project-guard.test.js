@@ -61,10 +61,15 @@ test("shared Firebase project guard allows only an explicitly approved non-test 
 
     process.env.GCLOUD_PROJECT = "ram-care-clinic-prod";
     process.env.RAM_CLINICS_APPROVED_PROJECT_ID = "ram-care-clinic-prod";
+    assert.match(
+      getFirebaseProjectApprovalFailure("ram-care-clinic-prod", ""),
+      /no clinic-approved Firebase project ID is configured/,
+      "an explicit empty approval must fail closed even if the environment override matches the runtime",
+    );
     assert.equal(
-      getFirebaseProjectApprovalFailure("", ""),
+      getFirebaseProjectApprovalFailure(undefined, undefined),
       null,
-      "the documented environment-variable configuration should be honored",
+      "environment fallback is available only when no explicit approval argument was supplied",
     );
   } finally {
     for (const key of keys) {
