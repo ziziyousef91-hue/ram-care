@@ -82,20 +82,20 @@ export async function onRequest(context) {
     pageTitle: /<title>RAM CLINICS\s*\|\s*إدارة العيادات<\/title>/i.test(html),
     loginDisabledByDefault: includesTag(html, "button", "ramLoginSubmit", [
       "\\btype=\"submit\"",
-      "\\bdisabled(?:\s|=|>)",
+      "\\bdisabled(?:\\s|=|>)",
     ]),
     dashboardLockedByDefault: includesTag(html, "div", "ramAppShell", [
-      "\\binert(?:\s|=|>)",
+      "\\binert(?:\\s|=|>)",
       "\\baria-hidden=\"true\"",
     ]),
     drawerLockedByDefault: includesTag(html, "aside", "sideDrawer", [
-      "\\binert(?:\s|=|>)",
+      "\\binert(?:\\s|=|>)",
       "\\baria-hidden=\"true\"",
     ]),
     bookingAssetIsHtml: Boolean(bookingResponse?.ok) && /^text\/html(?:\s*;|$)/i.test(bookingContentType),
     bookingDisabledByDefault: includesTag(bookingHtml, "button", "bookingSubmit", [
       "\\btype=\"submit\"",
-      "\\bdisabled(?:\s|=|>)",
+      "\\bdisabled(?:\\s|=|>)",
     ]),
     bookingProjectApprovalBlank: /const APPROVED_PUBLIC_BOOKING_PROJECT_ID = ""/.test(bookingHtml),
     bookingProjectAndHostGuardPresent: bookingGuardIndex >= 0,
