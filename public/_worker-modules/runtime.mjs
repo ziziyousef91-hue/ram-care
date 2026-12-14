@@ -14,6 +14,10 @@ const REQUIRED_SCHEMA_OBJECTS = [
   "validate_booking_initial_state",
   "validate_booking_status_transition",
   "audit_booking_status_transition",
+  "booking_staff_actions",
+  "validate_booking_staff_field_update",
+  "audit_booking_arrival_update",
+  "audit_booking_patient_link_update",
 ];
 
 const json = (status, body) => new Response(JSON.stringify(body), {
@@ -105,13 +109,30 @@ async function verifyTurnstile(request, env) {
     && result.action === "ram_clinics_public_booking";
 }
 
-async function resolveActiveRole(env, subject) {
+export async function resolveActiveRole(env, subject, token) {
   if (!env.DB || typeof subject !== "string" || !subject) throw new Error("Role registry unavailable");
   const row = await env.DB.prepare(
     "SELECT role, active FROM clinic_staff_roles WHERE subject_uid = ? LIMIT 1"
   ).bind(subject).first();
-  if (!row) return null;
-  return { role: row.role, active: Number(row.active) === 1 };
+  // An explicit D1 role row, including an inactive row, is authoritative.
+  if (row) return { role: row.role, active: Number(row.active) === 1 };
+
+  // Existing reception accounts are already server-authorized through Firestore rules.
+  // Read only the caller's own profile using the same verified Firebase ID token.
+  // Only reception may fall back; manager takeover remains in the D1 registry.
+  if (typeof token !== "string" || !token) return null;
+  const profileUrl = "https://firestore.googleapis.com/v1/projects/" + FIREBASE_PROJECT_ID
+    + "/databases/(default)/documents/ram_care_users/" + encodeURIComponent(subject);
+  const response = await fetch(profileUrl, {
+    method: "GET",
+    headers: { authorization: "Bearer " + token, accept: "application/json" },
+  });
+  if (!response.ok) return null;
+  const profile = await response.json();
+  const role = profile?.fields?.role?.stringValue;
+  const active = profile?.fields?.active?.booleanValue;
+  if (role === "reception" && active === true) return { role, active: true };
+  return null;
 }
 
 function bearerToken(request) {
@@ -285,7 +306,7 @@ export async function handleD1ApiRequest(request, env) {
     consumeRateLimit: (key) => consumeRateLimit(env, key),
     verifyAbuseChallenge: (req) => verifyTurnstile(req, env),
     verifyFirebaseIdToken: (token) => verifyFirebaseIdToken(token, FIREBASE_PROJECT_ID),
-    resolveActiveRole: (subject) => resolveActiveRole(env, subject),
+    resolveActiveRole: (subject, token) => resolveActiveRole(env, subject, token),
   });
   return api(request);
 }
