@@ -35,7 +35,7 @@ Recommended next implementation step is to keep the current Pages build settings
 A possible configuration alternative is to set the Cloudflare Pages **project root directory** to `public/` and its build output directory to `.`; in that layout, a `public/functions/` directory could be the Pages Functions root while the existing repo-root `functions/` remains Firebase source. This is not the same as keeping the repository root and setting its build output to `public/`. The actual Pages project configuration must be checked before relying on this alternative; no dashboard settings were changed.
 3. `functions/index.js` currently wraps Firebase Functions v2 `onCall` / `onRequest` handlers and initializes `firebase-admin`. The client uses Firebase callable functions for manager access, patient/staff linking, session assignment, and related operations; public booking calls a Firebase Cloud Functions URL.
 4. The existing server logic relies on privileged Firebase Auth and Firestore operations. Cloudflare's runtime supports only a subset of Node.js APIs. The official Firebase Admin SDK expects Node.js 22+, and Firestore's standard server client uses gRPC for operations such as snapshot listeners. A Cloudflare port must not assume that the existing Admin SDK and Functions wrappers will run unchanged.
-5. This PR intentionally leaves all client project allowlists and the public booking allowlist empty. Its server code also rejects requests until `RAM_CLINICS_APPROVED_PROJECT_ID` matches the runtime project. Firestore on `ram-clinics-f55dd` remains deny-all. These controls must remain closed until a complete backend is deployed and verified.
+5. On this review branch, the dashboard, patient portal, staff-request page, and owner-signup page explicitly allowlist `ram-clinics-f55dd`. The public-booking allowlist intentionally remains empty, so the booking form stays disabled. `functions/index.js` hard-codes `ram-clinics-f55dd` as the approved target; a conflicting `RAM_CLINICS_APPROVED_PROJECT_ID` override fails closed, and the runtime project must match the approved target. No Cloud Functions are deployed and Firestore on `ram-clinics-f55dd` remains deny-all. The branch guards are not production protection until this reviewed source is deployed.
 6. The current production Pages site was previously found to serve legacy HTML configured for `ram-care-security-test`. A successful branch preview/check is not proof that production serves the reviewed routes or has a working backend.
 
 ## Candidate no-new-Firebase-billing design
@@ -67,13 +67,13 @@ Cloudflare's current Free Workers plan documents a combined limit of 100,000 Wor
 Until the prototype and full security tests pass, do **not**:
 
 - merge this draft PR;
-- set the blank production allowlists;
+- enable the public-booking allowlist or any data-access path before the matching backend and Firestore rules are deployed and verified;
 - deploy or loosen Firestore rules;
 - run manager bootstrap against any real project;
 - create the buyer's manager account on the live site; or
 - use real clinic/patient records.
 
-The safer immediate state remains: synthetic data only, Firebase rules closed, allowlists blank, no production deployment.
+The safer immediate state remains: synthetic data only, Firestore rules closed, the booking allowlist empty, reviewed client allowlists present only on the draft branch, and no production deployment.
  
 ## Official references
 
