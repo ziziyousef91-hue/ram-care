@@ -99,6 +99,14 @@ async function run() {
     assert.match(await page.title(), /^RAM CLINICS\s*\|/i, "Pages entrypoint should identify RAM CLINICS");
     assert.equal(await page.locator("#ramLoginSubmit").isDisabled(), true,
       "an unapproved Pages preview host must not allow production sign-in");
+    assert.equal(await page.locator("#ramAppShell").evaluate(el => el.hasAttribute("inert")), true,
+      "the clinic dashboard must be inert before authentication");
+    assert.equal(await page.locator("#ramAppShell").getAttribute("aria-hidden"), "true",
+      "the clinic dashboard must be hidden from assistive technology before authentication");
+    assert.equal(await page.locator("#drawerBackdrop").evaluate(el => el.hasAttribute("inert")), true,
+      "the drawer backdrop must remain inert before authentication");
+    assert.equal(await page.locator("#sideDrawer").evaluate(el => el.hasAttribute("inert")), true,
+      "the navigation drawer must remain inert before authentication");
     assert.match(await page.locator("#ramLoginMessage").innerText(),
       /لا تستخدمي بيانات دخول حقيقية هنا/,
       "preview should explicitly warn against entering real credentials");
