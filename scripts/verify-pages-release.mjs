@@ -158,7 +158,13 @@ export async function verifyDeployedPages({
   const pages = await Promise.all([...ROUTES, {
     path: "/booking.html",
     name: "public booking",
-    required: ['id="bookingSubmit"', "APPROVED_PUBLIC_BOOKING_PROJECT_ID"],
+    required: [
+      'id="bookingSubmit"',
+      'const CONFIG_ENDPOINT = new URL("/api/booking-config", location.origin).toString();',
+      'const ENDPOINT = new URL("/api/bookings", location.origin).toString();',
+      'window.turnstile.getResponse(widgetId)',
+      '"x-turnstile-token": challengeToken',
+    ],
     booking: true,
   }].map(async route => {
     const url = new URL(route.path, originUrl.origin).toString();
@@ -183,23 +189,31 @@ export async function verifyDeployedPages({
 
       if (route.booking) {
         for (const marker of route.required) {
-          if (!html.includes(marker)) addError(errors, route.path, "Missing expected booking marker: " + marker);
+          if (!html.includes(marker)) addError(errors, route.path, "Missing expected D1 booking marker: " + marker);
         }
-        const endpoint = html.match(/const ENDPOINT\s*=\s*["']([^"']+)["']/)?.[1] || "";
-        const approvedBookingProjectId = extractStringConstant(html, "APPROVED_PUBLIC_BOOKING_PROJECT_ID");
-        const expectedEndpoint = "https://us-central1-" + expectedProjectId + ".cloudfunctions.net/submitPublicBooking";
-        if (endpoint !== expectedEndpoint) {
-          addError(errors, route.path, "The public booking endpoint does not target the approved clinic project.");
+        if (!/id="bookingSubmit"[^>]*\bdisabled\b/.test(html)) {
+          addError(errors, route.path, "Public booking submit button must be disabled in static HTML.");
         }
-        if (!approvedBookingProjectId) {
-          addError(errors, route.path, "The public booking endpoint project allowlist is empty or missing.");
-        } else if (approvedBookingProjectId !== expectedProjectId) {
-          addError(errors, route.path, "The public booking project allowlist does not match the approved project ID.");
+        const configGuardIndex = html.indexOf("if (!config || config.enabled !== true || !config.siteKey)");
+        const endpointRequestIndex = html.indexOf("const response = await fetch(ENDPOINT");
+        const earlySubmitBlockIndex = html.indexOf('form.addEventListener("submit", function (event) {');
+        const configRequestIndex = html.indexOf("const response = await fetch(CONFIG_ENDPOINT");
+        if (earlySubmitBlockIndex < 0 || configGuardIndex < earlySubmitBlockIndex
+            || endpointRequestIndex < 0 || configGuardIndex > endpointRequestIndex) {
+          addError(errors, route.path, "The public booking guard must run before a D1 booking API request.");
         }
-        const bookingGuardIndex = html.indexOf("if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject) {");
-        const endpointRequestIndex = html.indexOf("fetch(ENDPOINT");
-        if (bookingGuardIndex < 0 || endpointRequestIndex < 0 || bookingGuardIndex > endpointRequestIndex) {
-          addError(errors, route.path, "The public booking host/project fail-closed guard is missing or runs after the endpoint request.");
+        if (configRequestIndex < 0 || endpointRequestIndex < configRequestIndex) {
+          addError(errors, route.path, "The public booking config must be checked before submitting the request.");
+        }
+        const turnstileCallbackIndex = html.indexOf("callback: function () {");
+        const enableButtonIndex = html.indexOf("setButtonEnabled(true);", turnstileCallbackIndex);
+        if (turnstileCallbackIndex < 0 || enableButtonIndex <= turnstileCallbackIndex) {
+          addError(errors, route.path, "Only a successful Turnstile callback may enable the booking button.");
+        }
+        if (!html.includes('form.addEventListener("submit", function (event) {')
+            || !html.includes("event.preventDefault();")
+            || !html.includes("credentials: \"omit\"")) {
+          addError(errors, route.path, "Public booking must prevent native submission and omit ambient credentials.");
         }
       } else {
         validateClientPage({ route, html, expectedProjectId, errors });
