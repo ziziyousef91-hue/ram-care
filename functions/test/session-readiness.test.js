@@ -22,10 +22,22 @@ function validSession(id, doctorUid = "session-doctor-uid") {
   };
 }
 
-function fakeEnvironment({ sessions = {}, profiles = {}, authUsers = {} } = {}) {
+function fakeEnvironment({
+  sessions = {},
+  profiles = {},
+  authUsers = {},
+  managerRegistry = { initialized: true, activeUids: ["trusted-admin"] },
+  adminMarker = { active: true },
+} = {}) {
   const store = new Map();
   for (const [id, data] of Object.entries(sessions)) store.set("ram_care_sessions/" + id, structuredClone(data));
   for (const [id, data] of Object.entries(profiles)) store.set("ram_care_users/" + id, structuredClone(data));
+  if (managerRegistry !== null) {
+    store.set("ram_care_security_config/managerRegistryV1", structuredClone(managerRegistry));
+  }
+  if (adminMarker !== null) {
+    store.set("ram_care_admin_access/trusted-admin", structuredClone(adminMarker));
+  }
   const users = new Map(Object.entries(authUsers));
   users.set("trusted-admin", users.get("trusted-admin") || {
     uid: "trusted-admin", disabled: false, emailVerified: true, customClaims: { admin: true },
@@ -98,6 +110,25 @@ test("session audit requires a trusted administrator and rechecks the current Au
   await assert.rejects(handler(stale)(ADMIN),
     error => error instanceof FakeHttpsError && error.code === "permission-denied");
   assert.equal(env.db.marker(), undefined);
+});
+
+test("session audit requires active manager-registry membership and an active server marker", async () => {
+  const omitted = fakeEnvironment({
+    managerRegistry: { initialized: true, activeUids: [] },
+  });
+  await assert.rejects(handler(omitted)(ADMIN),
+    error => error instanceof FakeHttpsError && error.code === "permission-denied");
+  assert.equal(omitted.db.marker(), undefined, "an omitted manager must not change the readiness marker");
+
+  const missingMarker = fakeEnvironment({ adminMarker: null });
+  await assert.rejects(handler(missingMarker)(ADMIN),
+    error => error instanceof FakeHttpsError && error.code === "permission-denied");
+  assert.equal(missingMarker.db.marker(), undefined, "a missing active marker must not change readiness");
+
+  const closedMarker = fakeEnvironment({ adminMarker: { active: false } });
+  await assert.rejects(handler(closedMarker)(ADMIN),
+    error => error instanceof FakeHttpsError && error.code === "permission-denied");
+  assert.equal(closedMarker.db.marker(), undefined, "a revoked manager must not change readiness");
 });
 
 test("empty clean-launch session collection can be approved", async () => {
