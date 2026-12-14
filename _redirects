@@ -1,0 +1,10 @@
+# Cloudflare Pages may be configured with the repository root as its static root.
+# In that mode, keep standalone portal and privacy URLs mapped to the reviewed public HTML
+# instead of letting the SPA fallback serve public/index.html for every path.
+# If Pages publishes public/ directly, this root-level file is not part of output
+# and the route files are served directly from that directory.
+/manager-signup.html /public/manager-signup.html 200
+/patient.html /public/patient.html 200
+/staff-request.html /public/staff-request.html 200
+/booking.html /public/booking.html 200
+/privacy.html /public/privacy.html 200

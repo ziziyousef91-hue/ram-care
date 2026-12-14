@@ -9,18 +9,34 @@ service cloud.firestore {
       return /databases/$(database)/documents/ram_care_admin_access/$(request.auth.uid);
     }
 
-    // A trusted manager marker permits immediate revocation even while a stale ID token
-    // still carries admin=true. Marker creation/update is server-only.
+    function managerRegistryPath() {
+      return /databases/$(database)/documents/ram_care_security_config/managerRegistryV1;
+    }
+
+    // Staged migration: legacy behavior remains only while the registry is absent.
+    // Once initialized, both registry membership and an active server-owned marker are required.
     function isAdmin() {
       return signedIn()
         && request.auth.token.admin == true
         && (
-          !exists(adminAccessPath())
+          !exists(managerRegistryPath())
           || (
-            get(adminAccessPath()).data.keys().hasOnly(["active"])
+            get(managerRegistryPath()).data.initialized == true
+            && get(managerRegistryPath()).data.activeUids is list
+            && get(managerRegistryPath()).data.activeUids.hasAny([request.auth.uid])
+            && exists(adminAccessPath())
+            && get(adminAccessPath()).data.keys().hasOnly(["active"])
             && get(adminAccessPath()).data.keys().hasAll(["active"])
             && get(adminAccessPath()).data.active == true
           )
+        )
+        && (
+          !exists(managerRegistryPath())
+          || get(managerRegistryPath()).data.activeUids.hasAny([request.auth.uid])
+        )
+        && (
+          !exists(adminAccessPath())
+          || get(adminAccessPath()).data.active == true
         );
     }
 

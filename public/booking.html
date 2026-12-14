@@ -119,7 +119,10 @@
   <script>
     (function () {
       "use strict";
-      const ENDPOINT = "https://us-central1-ram-care-security-test.cloudfunctions.net/submitPublicBooking";
+      const ENDPOINT = "https://us-central1-ram-clinics-f55dd.cloudfunctions.net/submitPublicBooking";
+      // Keep empty until the clinic-owned production Firebase project is approved.
+      const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "";
+      const endpointProjectId = ENDPOINT.match(/^https:\/\/us-central1-([a-z0-9-]+)\.cloudfunctions\.net\/submitPublicBooking$/i)?.[1] || "";
       const form = document.getElementById("publicBookingForm");
       const submitButton = document.getElementById("bookingSubmit");
       const result = document.getElementById("bookingResult");
@@ -152,6 +155,23 @@
       function showMessage(message, kind) {
         result.textContent = message;
         result.className = "notice" + (kind ? " " + kind : "");
+      }
+
+      const approvedHost = location.hostname === "ram-clinics-ui.pages.dev";
+      const endpointIsTestOnly = endpointProjectId === "ram-care-security-test";
+      const endpointMatchesApprovedProject = Boolean(APPROVED_PUBLIC_BOOKING_PROJECT_ID)
+        && endpointProjectId === APPROVED_PUBLIC_BOOKING_PROJECT_ID;
+      if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject) {
+        submitButton.disabled = true;
+        showMessage(
+          endpointIsTestOnly
+            ? "خدمة الحجز ما زالت مربوطة بمشروع Firebase اختباري. لم يتم إرسال أي طلب."
+            : !approvedHost
+              ? "هذه نسخة معاينة. إرسال طلبات الحجز متوقف حتى يتم فتح الرابط الأساسي المعتمد."
+              : "لم يتم اعتماد مشروع Firebase الخاص بخدمة الحجز. لم يتم إرسال أي طلب حتى تتطابق الخدمة مع مشروع العيادة المعتمد.",
+          "error"
+        );
+        return;
       }
 
       setDateLimits();

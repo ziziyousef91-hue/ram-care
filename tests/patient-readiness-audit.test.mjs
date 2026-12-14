@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { auditPatientReadiness } from "../public/patient-readiness-audit.js";
+import { auditPatientReadiness, isPatientAuditRecordValid } from "../public/patient-readiness-audit.js";
 
 const timestamp = "2026-12-10T07:00:00.000Z";
 function validGroups() {
@@ -131,4 +131,20 @@ test("a clean launch cannot pass if a booking exists without patient records", (
   assert.equal(result.cleanLaunchReady, false);
   assert.equal(result.ready, false);
   assert.equal(result.noPatientRecords, true);
+});
+
+
+test("a booking linked to a patient stays valid for the public readiness audit", () => {
+  const input = validGroups();
+  input.bookings[0].data.patientId = "p1";
+  const result = auditPatientReadiness(input);
+  assert.equal(result.invalid.bookings, 0);
+  assert.equal(result.ready, true);
+});
+
+test("the public readiness audit rejects malformed linked patient IDs", () => {
+  const booking = validGroups().bookings[0].data;
+  for (const patientId of ["", "not/a/document/id", "x".repeat(513)]) {
+    assert.equal(isPatientAuditRecordValid("bookings", { ...booking, patientId }), false);
+  }
 });

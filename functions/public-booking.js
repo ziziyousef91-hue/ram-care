@@ -1,3 +1,5 @@
+import { getFirebaseProjectApprovalFailure } from "./project-guard.js";
+
 import { createHash } from "node:crypto";
 
 const ALLOWED_BRANCHES = new Set([
@@ -206,12 +208,23 @@ export function createPublicBookingHandler({
   db,
   now = () => new Date(),
   allowedOrigins = [],
+  projectId,
+  approvedProjectId,
 }) {
   if (!db || typeof db.collection !== "function" || typeof db.runTransaction !== "function") {
     throw new TypeError("A Firestore-compatible db instance is required.");
   }
 
   return async function submitPublicBooking(request, response) {
+    if (getFirebaseProjectApprovalFailure(projectId, approvedProjectId)) {
+      setHeader(response, "Cache-Control", "no-store");
+      setHeader(response, "X-Content-Type-Options", "nosniff");
+      return sendJson(response, 503, {
+        success: false,
+        message: "خدمة الحجز متوقفة حتى يتم اعتماد مشروع Firebase الخاص بالعيادة.",
+      });
+    }
+
     const origin = readHeader(request, "origin");
     if (!isAllowedPublicBookingOrigin(origin, allowedOrigins)) {
       return sendJson(response, 403, { success: false, message: "هذا الرابط غير معتمد لإرسال الحجوزات." });

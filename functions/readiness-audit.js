@@ -44,7 +44,7 @@ function validContact(data) {
     && timestampField(data, "updatedAt");
 }
 function validBooking(data) {
-  return hasOnlyKeys(data, ["name", "phone", "branch", "visitType", "date", "time", "status", "arrived", "updatedAt"])
+  return hasOnlyKeys(data, ["name", "phone", "branch", "visitType", "date", "time", "status", "arrived", "updatedAt", "patientId"])
     && hasRequiredKeys(data, ["name", "phone", "branch", "visitType", "date", "time", "status"])
     && stringField(data, "name", 150, { required: true, nonEmpty: true })
     && stringField(data, "phone", 30, { required: true, nonEmpty: true })
@@ -54,6 +54,9 @@ function validBooking(data) {
     && validTime(data.time)
     && stringField(data, "status", 80, { required: true, nonEmpty: true })
     && (!Object.prototype.hasOwnProperty.call(data, "arrived") || typeof data.arrived === "boolean")
+    && (!Object.prototype.hasOwnProperty.call(data, "patientId")
+      || (stringField(data, "patientId", 512, { required: true, nonEmpty: true })
+        && !data.patientId.includes("/")))
     && timestampField(data, "updatedAt");
 }
 function validMedical(data) {
