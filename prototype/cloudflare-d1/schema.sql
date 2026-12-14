@@ -120,3 +120,31 @@ BEGIN
     NEW.updated_at
   );
 END;
+
+-- Clinic-specific staff roles. This database is isolated to one clinic.
+-- Role values are server-owned; never accept them directly from the browser.
+CREATE TABLE IF NOT EXISTS clinic_staff_roles (
+  subject_uid TEXT PRIMARY KEY NOT NULL CHECK (length(trim(subject_uid)) BETWEEN 1 AND 128),
+  role TEXT NOT NULL CHECK (role IN ('manager','reception','doctor','nursing','session_doctor','intern')),
+  active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
+  created_at TEXT NOT NULL CHECK (length(trim(created_at)) > 0),
+  updated_at TEXT NOT NULL CHECK (length(trim(updated_at)) > 0)
+);
+
+-- Only one active manager may own this isolated clinic database at a time.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_one_active_clinic_manager
+  ON clinic_staff_roles(role)
+  WHERE role = 'manager' AND active = 1;
+
+-- Store only a keyed hash of the requester key, never the raw client IP.
+-- Old windows can be pruned by a scheduled maintenance task in a later release.
+CREATE TABLE IF NOT EXISTS public_booking_rate_limits (
+  key_hash TEXT NOT NULL CHECK (
+    length(key_hash) = 64 AND key_hash NOT GLOB '*[^0-9a-f]*'
+  ),
+  window_start_ms INTEGER NOT NULL CHECK (window_start_ms >= 0),
+  request_count INTEGER NOT NULL CHECK (request_count BETWEEN 1 AND 5),
+  updated_at TEXT NOT NULL CHECK (length(trim(updated_at)) > 0),
+  PRIMARY KEY (key_hash, window_start_ms)
+);
+
