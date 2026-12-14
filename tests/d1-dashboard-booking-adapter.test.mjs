@@ -71,4 +71,12 @@ test("builds a narrow public payload without internal dashboard fields", () => {
     consent: true,
   });
   assert.throws(() => dashboardDraftToPublicIntake({ name: "x" }, false), /consent/);
+  assert.throws(() => dashboardDraftToPublicIntake({
+    name: "مريض", phone: "01000000000", branch: "الفرع الرئيسي",
+    visitType: "كشف جديد", date: "2030-02-30", time: "16:30",
+  }, true), /invalid date/);
+  assert.throws(() => dashboardDraftToPublicIntake({
+    name: "مريض", phone: "01000000000", branch: "الفرع الرئيسي",
+    visitType: "كشف جديد", date: "2030-01-15", time: "15:00",
+  }, true), /unsupported time/);
 });
