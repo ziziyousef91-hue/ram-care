@@ -109,29 +109,60 @@ async function verifyTurnstile(request, env) {
     && result.action === "ram_clinics_public_booking";
 }
 
-export async function resolveActiveRole(env, subject, token) {
+async function fetchFirestoreDocument(token, documentPath) {
+  const url = "https://firestore.googleapis.com/v1/projects/" + FIREBASE_PROJECT_ID
+    + "/databases/(default)/documents/" + documentPath;
+  const response = await fetch(url, {
+    method: "GET",
+    headers: { authorization: "Bearer " + token, accept: "application/json" },
+  });
+  if (response.status === 404) return { status: 404, document: null };
+  if (!response.ok) return { status: response.status, document: null };
+  return { status: response.status, document: await response.json() };
+}
+
+export async function resolveActiveRole(env, subject, token, identity) {
   if (!env.DB || typeof subject !== "string" || !subject) throw new Error("Role registry unavailable");
   const row = await env.DB.prepare(
     "SELECT role, active FROM clinic_staff_roles WHERE subject_uid = ? LIMIT 1"
   ).bind(subject).first();
   // An explicit D1 role row, including an inactive row, is authoritative.
   if (row) return { role: row.role, active: Number(row.active) === 1 };
+  if (typeof token !== "string" || !token) return null;
+
+  // A live D1 manager record blocks fallback to a former Firebase manager.
+  const activeManager = await env.DB.prepare(
+    "SELECT subject_uid FROM clinic_staff_roles WHERE role = 'manager' AND active = 1 LIMIT 1"
+  ).first();
+  if (!activeManager && identity?.adminClaim === true) {
+    // For current Firebase managers, ask Firestore itself to enforce its full
+    // manager registry/access-marker rules using this same verified ID token.
+    const registry = await fetchFirestoreDocument(token, "ram_care_security_config/managerRegistryV1");
+    if (registry.status === 404) {
+      const access = await fetchFirestoreDocument(token, "ram_care_admin_access/" + encodeURIComponent(subject));
+      if (access.status === 404 || (access.status === 200 && access.document?.fields?.active?.booleanValue === true)) {
+        return { role: "manager", active: true };
+      }
+    } else if (registry.status === 200) {
+      const fields = registry.document?.fields || {};
+      const initialized = fields.initialized?.booleanValue === true;
+      const activeUids = fields.activeUids?.arrayValue?.values || [];
+      const member = activeUids.some(value => value?.stringValue === subject);
+      if (initialized && member) {
+        const access = await fetchFirestoreDocument(token, "ram_care_admin_access/" + encodeURIComponent(subject));
+        if (access.status === 200 && access.document?.fields?.active?.booleanValue === true) {
+          return { role: "manager", active: true };
+        }
+      }
+    }
+  }
 
   // Existing reception accounts are already server-authorized through Firestore rules.
-  // Read only the caller's own profile using the same verified Firebase ID token.
-  // Only reception may fall back; manager takeover remains in the D1 registry.
-  if (typeof token !== "string" || !token) return null;
-  const profileUrl = "https://firestore.googleapis.com/v1/projects/" + FIREBASE_PROJECT_ID
-    + "/databases/(default)/documents/ram_care_users/" + encodeURIComponent(subject);
-  const response = await fetch(profileUrl, {
-    method: "GET",
-    headers: { authorization: "Bearer " + token, accept: "application/json" },
-  });
-  if (!response.ok) return null;
-  const profile = await response.json();
-  const role = profile?.fields?.role?.stringValue;
-  const active = profile?.fields?.active?.booleanValue;
-  if (role === "reception" && active === true) return { role, active: true };
+  // Read only the caller's own profile with that same verified Firebase ID token.
+  const profile = await fetchFirestoreDocument(token, "ram_care_users/" + encodeURIComponent(subject));
+  const role = profile.document?.fields?.role?.stringValue;
+  const active = profile.document?.fields?.active?.booleanValue;
+  if (profile.status === 200 && role === "reception" && active === true) return { role, active: true };
   return null;
 }
 
@@ -306,7 +337,7 @@ export async function handleD1ApiRequest(request, env) {
     consumeRateLimit: (key) => consumeRateLimit(env, key),
     verifyAbuseChallenge: (req) => verifyTurnstile(req, env),
     verifyFirebaseIdToken: (token) => verifyFirebaseIdToken(token, FIREBASE_PROJECT_ID),
-    resolveActiveRole: (subject, token) => resolveActiveRole(env, subject, token),
+    resolveActiveRole: (subject, token, identity) => resolveActiveRole(env, subject, token, identity),
   });
   return api(request);
 }
