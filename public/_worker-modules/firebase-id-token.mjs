@@ -88,5 +88,6 @@ export async function verifyFirebaseIdToken(token, projectId = "ram-clinics-f55d
     sub: claims.sub,
     email: claims.email,
     emailVerified: claims.email_verified === true,
+    adminClaim: claims.admin === true,
   };
 }
