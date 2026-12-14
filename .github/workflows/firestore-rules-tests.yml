@@ -33,6 +33,9 @@ jobs:
         with:
           node-version: '24'
 
+      - name: Test Cloudflare Pages prototype routes with synthetic data
+        run: node --test tests/cloudflare-pages-functions.test.mjs
+
       - name: Install pinned test dependencies
         run: npm install --no-audit --no-fund
 
