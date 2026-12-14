@@ -7,7 +7,7 @@ Status: isolated routing/test prototype only. Not a production backend and not a
 - `GET /api/prototype/health` — confirms the Pages Functions route can run. The response explicitly reports `prototype-only`, `productionReady: false`, and `clinicDataAccess: disabled`.
 - `GET /api/prototype/synthetic-appointments` — returns two fixed fictional appointment fixtures. It does not read or write Firebase, Firestore, or real clinic records.
 - `GET /api/prototype/build-info` — returns allowlisted Cloudflare Pages branch, commit SHA, and deployment URL metadata, when available. It never serializes environment variables and explicitly remains prototype-only.
-- `GET /api/prototype/static-check` — uses the Pages runtime's `context.next()` pipeline to inspect the actual published `/index.html` and `/booking.html` files and returns only boolean checks for the title, default-disabled staff login and booking buttons, locked dashboard/drawer markup, the booking fail-safe submit interceptor, and booking host/project guard ordering. It never returns the HTML itself.
+- `GET /api/prototype/static-check` — uses the Pages runtime's `context.next()` pipeline to inspect the actual published `/index.html` and `/booking.html` files and returns only boolean checks for the title, default-disabled staff login and booking buttons, locked dashboard/drawer markup, the booking fail-safe submit interceptor, visibly disabled styling, and booking host/project guard ordering. It never returns the HTML itself.
 
 All prototype routes return HTTP 405 for non-GET methods. They do not accept credentials. The build-info route returns only three validated public deployment metadata fields and never returns the full environment object.
 
