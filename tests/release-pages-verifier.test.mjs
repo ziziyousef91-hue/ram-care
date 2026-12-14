@@ -50,19 +50,34 @@ ${initialize}
 </script></body></html>`;
 }
 
-function bookingPage({ endpointProjectId = PROJECT_ID, allowlistProjectId = PROJECT_ID } = {}) {
-  return `<!doctype html><html><head><title>RAM CLINICS | حجز موعد</title></head><body>
-<button id="bookingSubmit"></button>
-<script>
-const ENDPOINT = "https://us-central1-${endpointProjectId}.cloudfunctions.net/submitPublicBooking";
-const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "${allowlistProjectId}";
-const approvedHost = location.hostname === "ram-clinics-ui.pages.dev";
-const endpointIsTestOnly = ENDPOINT.includes("ram-care-security-test");
-const endpointMatchesApprovedProject = Boolean(APPROVED_PUBLIC_BOOKING_PROJECT_ID) && endpointProjectId === APPROVED_PUBLIC_BOOKING_PROJECT_ID;
-if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject) { return; }
-async function submit() { await fetch(ENDPOINT); }
-</script></body></html>`;
+function bookingPage({
+  endpointPath = "/api/bookings",
+  configPath = "/api/booking-config",
+  guardBeforeRequest = true,
+  includeTurnstile = true,
+} = {}) {
+  const guard = "if (!config || config.enabled !== true || !config.siteKey) { return; }";
+  const lines = [
+    '<!doctype html><html><head><title>RAM CLINICS | حجز موعد</title>',
+    '<style>button:disabled { cursor:not-allowed; background:#475569; }</style></head><body>',
+    '<form id="publicBookingForm"><button id="bookingSubmit" type="submit" disabled>إرسال طلب الحجز</button></form>',
+    '<script>',
+    'const CONFIG_ENDPOINT = new URL("' + configPath + '", location.origin).toString();',
+    'const ENDPOINT = new URL("' + endpointPath + '", location.origin).toString();',
+    'async function initialize() { const response = await fetch(CONFIG_ENDPOINT, { credentials: "omit" }); }',
+    'form.addEventListener("submit", function (event) { event.preventDefault(); }, true);',
+    'async function submit() {',
+  ];
+  if (guardBeforeRequest) lines.push(guard);
+  if (includeTurnstile) lines.push('const challengeToken = window.turnstile.getResponse(widgetId);');
+  lines.push('const response = await fetch(ENDPOINT, { headers: { "x-turnstile-token": challengeToken }, credentials: "omit" });');
+  if (!guardBeforeRequest) lines.push(guard);
+  lines.push('}');
+  if (includeTurnstile) lines.push('callback: function () { setButtonEnabled(true); }');
+  lines.push('</script></body></html>');
+  return lines.join("\\n");
 }
+
 function createFixtureFetch({ overrides = {}, statusByPath = {} } = {}) {
   const calls = [];
   const fetchImpl = async (url, options) => {
@@ -141,17 +156,16 @@ test("release gate rejects a client config that differs from the intended clinic
   assert.ok(result.errors.some(item => item.route === "/patient.html" && /client project does not match/.test(item.message)));
 });
 
-test("release gate rejects a public booking endpoint or allowlist that points to another project", async () => {
+test("release gate requires the approved same-origin D1 endpoint, config endpoint, and Turnstile", async () => {
   for (const overrides of [
-    { "/booking.html": bookingPage({ endpointProjectId: "ram-care-security-test", allowlistProjectId: PROJECT_ID }) },
-    { "/booking.html": bookingPage({ endpointProjectId: PROJECT_ID, allowlistProjectId: "another-clinic-prod" }) },
+    { "/booking.html": bookingPage({ endpointPath: "/api/other-booking" }) },
+    { "/booking.html": bookingPage({ configPath: "/api/old-booking-config" }) },
+    { "/booking.html": bookingPage({ includeTurnstile: false }) },
   ]) {
     const { fetchImpl } = createFixtureFetch({ overrides });
     const result = await verifyDeployedPages({ baseUrl: BASE_URL, expectedProjectId: PROJECT_ID, fetchImpl });
-
     assert.equal(result.ok, false);
-    assert.ok(result.errors.some(item => item.route === "/booking.html" && /public booking endpoint/.test(item.message))
-      || result.errors.some(item => item.route === "/booking.html" && /booking project allowlist/.test(item.message)));
+    assert.ok(result.errors.some(item => item.route === "/booking.html" && /Missing expected D1 booking marker|Turnstile|challenge/i.test(item.message)));
   }
 });
 
@@ -188,11 +202,11 @@ test("release gate rejects host/project guards moved after Firebase initializati
       'const app = initializeApp(firebaseConfig, "ramClinicsStaffRequestPortal");\nelse if (firebaseConfig.projectId === "ram-care-security-test") { throw new Error("test-only project"); }');
 
   const goodBooking = bookingPage();
-  const bookingGuard = "if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject) { return; }";
+  const bookingGuard = "if (!config || config.enabled !== true || !config.siteKey) { return; }";
   const lateBookingGuard = goodBooking
     .replace(bookingGuard, "")
-    .replace("async function submit() { await fetch(ENDPOINT); }",
-      "async function submit() { await fetch(ENDPOINT); }\n" + bookingGuard);
+    .replace('const response = await fetch(ENDPOINT, { headers: { "x-turnstile-token": challengeToken }, credentials: "omit" });',
+      'const response = await fetch(ENDPOINT, { headers: { "x-turnstile-token": challengeToken }, credentials: "omit" });\n' + bookingGuard);
 
   const { fetchImpl } = createFixtureFetch({
     overrides: {
@@ -206,7 +220,7 @@ test("release gate rejects host/project guards moved after Firebase initializati
   assert.equal(result.ok, false);
   assert.ok(result.errors.some(item => item.route === "/patient.html" && /host guard.*after Firebase initialization/.test(item.message)));
   assert.ok(result.errors.some(item => item.route === "/staff-request.html" && /test-only project guard.*after Firebase initialization/.test(item.message)));
-  assert.ok(result.errors.some(item => item.route === "/booking.html" && /guard.*after the endpoint request/.test(item.message)));
+  assert.ok(result.errors.some(item => item.route === "/booking.html" && /guard.*before a D1 booking API request/.test(item.message)));
 });
 
 test("release verifier recognizes page markers and guard order in all reviewed HTML sources", async () => {
