@@ -1,3 +1,5 @@
+import { handleD1ApiRequest, publicBookingConfig } from "./_worker-modules/runtime.mjs";
+
 /**
  * RAM CLINICS — isolated Cloudflare Pages Advanced Mode prototype.
  *
@@ -107,16 +109,17 @@ async function staticCheck(request, env) {
   const bookingTag = tagById(bookingHtml, "button", "bookingSubmit");
   const cleanBookingTag = tagById(cleanBookingHtml, "button", "bookingSubmit");
   const failSafeIndex = bookingHtml.indexOf('form.addEventListener("submit", function (event) {');
-  const guardIndex = bookingHtml.indexOf("if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject)");
+  const guardIndex = bookingHtml.indexOf("if (!config || config.enabled !== true || !config.siteKey)");
   const handlerIndex = bookingHtml.indexOf('form.addEventListener("submit", async function (event) {');
-  const finalEnableIndex = bookingHtml.lastIndexOf("submitButton.disabled = false;");
   const cleanBookingSafe = isHtmlResponse(cleanBookingResponse)
     && cleanBookingHtml.includes("<title>RAM CLINICS | حجز موعد</title>")
     && cleanBookingTag.includes('type="submit"')
     && hasAttr(cleanBookingTag, "disabled")
-    && cleanBookingHtml.includes('const APPROVED_PUBLIC_BOOKING_PROJECT_ID = ""')
+    && cleanBookingHtml.includes('const CONFIG_ENDPOINT = new URL("/api/booking-config", location.origin).toString();')
     && cleanBookingHtml.includes('form.addEventListener("submit", function (event) {')
-    && cleanBookingHtml.includes("if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject)");
+    && cleanBookingHtml.includes("if (!config || config.enabled !== true || !config.siteKey)")
+    && cleanBookingHtml.includes('window.turnstile.getResponse(widgetId)')
+    && cleanBookingHtml.includes('"x-turnstile-token": challengeToken');
 
   const checks = {
     homeAssetIsHtml: isHtmlResponse(homeResponse),
@@ -129,12 +132,13 @@ async function staticCheck(request, env) {
     bookingDisabledByDefault: bookingTag.includes('type="submit"') && hasAttr(bookingTag, "disabled"),
     bookingDisabledStylePresent: bookingHtml.includes("button:disabled")
       && bookingHtml.includes("cursor:not-allowed") && bookingHtml.includes("background:#475569"),
-    bookingProjectApprovalBlank: bookingHtml.includes('const APPROVED_PUBLIC_BOOKING_PROJECT_ID = ""'),
+    bookingConfigEndpointPresent: bookingHtml.includes('const CONFIG_ENDPOINT = new URL("/api/booking-config", location.origin).toString();'),
     bookingFailSafeSubmitInterceptorPresent: failSafeIndex >= 0
       && bookingHtml.indexOf("event.preventDefault();", failSafeIndex) > failSafeIndex
       && guardIndex > failSafeIndex,
     bookingGuardBeforeNetworkHandler: guardIndex >= 0 && handlerIndex > guardIndex,
-    bookingEnableOccursAfterHandler: handlerIndex >= 0 && finalEnableIndex > handlerIndex,
+    bookingTurnstileRequired: bookingHtml.includes('window.turnstile.getResponse(widgetId)')
+      && bookingHtml.includes('"x-turnstile-token": challengeToken),
     cleanBookingRouteMatchesSafety: cleanBookingSafe,
   };
 
@@ -162,6 +166,19 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith(PROTOTYPE_PREFIX)) {
+      if (url.pathname === "/api/booking-config") {
+        return publicBookingConfig(request, env || {});
+      }
+      const isD1ApiRoute = url.pathname === "/api/bookings"
+        || url.pathname === "/api/staff/bookings"
+        || /^\/api\/staff\/bookings\/[A-Za-z0-9_-]{1,100}\/status$/.test(url.pathname)
+        || url.pathname === "/api/manager/bootstrap";
+      if (isD1ApiRoute) {
+        return handleD1ApiRequest(request, env || {});
+      }
+      if (url.pathname.startsWith("/api/")) {
+        return json({ error: "not_found", productionReady: false }, 404);
+      }
       if (!env || !env.ASSETS || typeof env.ASSETS.fetch !== "function") {
         return new Response("Static assets unavailable.", {
           status: 503,
