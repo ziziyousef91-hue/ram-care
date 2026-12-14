@@ -16,6 +16,8 @@ on:
       - 'prototype/cloudflare-d1/**'
       - 'tests/d1-schema.test.mjs'
       - 'tests/d1-booking-validation.test.mjs'
+      - 'tests/d1-route-handler.test.mjs'
+      - 'tests/d1-booking-store.test.mjs'
       - '.github/workflows/d1-schema-tests.yml'
   workflow_dispatch:
 
