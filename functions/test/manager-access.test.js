@@ -22,7 +22,10 @@ test("Cloud Functions inject the runtime Firebase project into all manager-acces
     /const runtimeProjectId = process\.env\.GCLOUD_PROJECT[\s\S]*\|\| adminApp\.options\.projectId/,
   );
 
-  assert.match(source, /const approvedProjectId = process\.env\.RAM_CLINICS_APPROVED_PROJECT_ID \|\| ""/);
+  assert.match(source, /const APPROVED_CLINIC_FIREBASE_PROJECT_ID = "ram-clinics-f55dd"/);
+  assert.match(source, /const configuredApproval = process\.env\.RAM_CLINICS_APPROVED_PROJECT_ID \|\| ""/);
+  assert.match(source, /const approvedProjectId = !configuredApproval \|\| configuredApproval === APPROVED_CLINIC_FIREBASE_PROJECT_ID/);
+  assert.match(source, /\? APPROVED_CLINIC_FIREBASE_PROJECT_ID\s*:\s*""/);
 
   for (const handlerName of [
     "createInitializeManagerRegistryHandler",
