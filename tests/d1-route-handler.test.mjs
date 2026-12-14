@@ -93,6 +93,34 @@ test("staff list rejects missing token and inactive or wrong roles", async () =>
   assert.equal(calls.lists, 0);
 });
 
+test("staff endpoints fail closed when token verification rejects or errors", async () => {
+  const { options, calls } = deps();
+  const api = createBookingApi(options);
+  options.verifyFirebaseIdToken = async () => null;
+  assert.equal((await api(staff("/api/staff/bookings"))).status, 401);
+  assert.equal((await api(staff("/api/staff/bookings/synthetic-id/status", "PATCH", { status: "confirmed" }))).status, 401);
+  assert.equal(calls.lists, 0);
+  assert.equal(calls.updates.length, 0);
+
+  options.verifyFirebaseIdToken = async () => { throw new Error("verification unavailable"); };
+  assert.equal((await api(staff("/api/staff/bookings"))).status, 503);
+  assert.equal((await api(staff("/api/staff/bookings/synthetic-id/status", "PATCH", { status: "confirmed" }))).status, 503);
+  assert.equal(calls.lists, 0);
+  assert.equal(calls.updates.length, 0);
+});
+
+test("staff endpoints deny missing or inactive role profiles", async () => {
+  const { options, calls } = deps();
+  const api = createBookingApi(options);
+  options.resolveActiveRole = async () => null;
+  assert.equal((await api(staff("/api/staff/bookings"))).status, 403);
+  assert.equal((await api(staff("/api/staff/bookings/synthetic-id/status", "PATCH", { status: "confirmed" }))).status, 403);
+  options.resolveActiveRole = async () => ({ role: "manager", active: false });
+  assert.equal((await api(staff("/api/staff/bookings"))).status, 403);
+  assert.equal(calls.lists, 0);
+  assert.equal(calls.updates.length, 0);
+});
+
 test("staff list requires verified identity and returns only adapter-provided records", async () => {
   const { options, calls } = deps();
   const api = createBookingApi(options);
