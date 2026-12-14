@@ -116,11 +116,15 @@ test("static check inspects the actual Pages assets and returns only security bo
   const bookingHtml = `<!doctype html><html><head><title>RAM CLINICS | حجز موعد</title><style>button:disabled { opacity:.62; cursor:not-allowed; background:#475569; }</style></head><body>
     <button id="bookingSubmit" type="submit" disabled>إرسال طلب الحجز</button>
     <script>
-      const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "";
+      const CONFIG_ENDPOINT = new URL("/api/booking-config", location.origin).toString();
+      const ENDPOINT = new URL("/api/bookings", location.origin).toString();
       form.addEventListener("submit", function (event) { event.preventDefault(); }, true);
-      if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject) { submitButton.disabled = true; return; }
-      form.addEventListener("submit", async function (event) { event.preventDefault(); });
-      submitButton.disabled = false;
+      if (!config || config.enabled !== true || !config.siteKey) { event.preventDefault(); return; }
+      form.addEventListener("submit", async function (event) {
+        event.preventDefault();
+        const challengeToken = window.turnstile.getResponse(widgetId);
+        const response = await fetch(ENDPOINT, { headers: { "x-turnstile-token": challengeToken } });
+      });
     </script>
   </body></html>`;
   const requestedPaths = [];
@@ -161,10 +165,10 @@ test("static check inspects the actual Pages assets and returns only security bo
     cleanBookingRouteMatchesReviewedSafety: true,
     bookingDisabledByDefault: true,
     bookingDisabledStylePresent: true,
-    bookingProjectApprovalBlank: true,
+    bookingConfigEndpointPresent: true,
     bookingFailSafeSubmitInterceptorPresent: true,
-    bookingProjectAndHostGuardPresent: true,
-    bookingEnableOccursOnlyAfterSafeHandlerSetup: true,
+    bookingGuardBeforeNetworkRequest: true,
+    bookingTurnstileRequired: true,
   });
   assert.equal(raw.includes("تسجيل الدخول"), false,
     "the endpoint must not return raw HTML content");
@@ -181,11 +185,15 @@ test("static check fails closed when the served booking markup does not have the
   const bookingHtml = `<!doctype html><html><head><title>RAM CLINICS | حجز موعد</title><style>button:disabled { opacity:.62; cursor:not-allowed; background:#475569; }</style></head><body>
     <button id="bookingSubmit" type="submit">إرسال طلب الحجز</button>
     <script>
-      const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "";
+      const CONFIG_ENDPOINT = new URL("/api/booking-config", location.origin).toString();
+      const ENDPOINT = new URL("/api/bookings", location.origin).toString();
       form.addEventListener("submit", function (event) { event.preventDefault(); }, true);
-      if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject) { submitButton.disabled = true; return; }
-      form.addEventListener("submit", async function (event) { event.preventDefault(); });
-      submitButton.disabled = false;
+      if (!config || config.enabled !== true || !config.siteKey) { event.preventDefault(); return; }
+      form.addEventListener("submit", async function (event) {
+        event.preventDefault();
+        const challengeToken = window.turnstile.getResponse(widgetId);
+        const response = await fetch(ENDPOINT, { headers: { "x-turnstile-token": challengeToken } });
+      });
     </script>
   </body></html>`;
 
@@ -215,11 +223,15 @@ test("static check fails closed when the served booking page has no visibly disa
   const bookingHtml = `<!doctype html><html><head><title>RAM CLINICS | حجز موعد</title></head><body>
     <button id="bookingSubmit" type="submit" disabled>إرسال طلب الحجز</button>
     <script>
-      const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "";
+      const CONFIG_ENDPOINT = new URL("/api/booking-config", location.origin).toString();
+      const ENDPOINT = new URL("/api/bookings", location.origin).toString();
       form.addEventListener("submit", function (event) { event.preventDefault(); }, true);
-      if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject) { submitButton.disabled = true; return; }
-      form.addEventListener("submit", async function (event) { event.preventDefault(); });
-      submitButton.disabled = false;
+      if (!config || config.enabled !== true || !config.siteKey) { event.preventDefault(); return; }
+      form.addEventListener("submit", async function (event) {
+        event.preventDefault();
+        const challengeToken = window.turnstile.getResponse(widgetId);
+        const response = await fetch(ENDPOINT, { headers: { "x-turnstile-token": challengeToken } });
+      });
     </script>
   </body></html>`;
 
