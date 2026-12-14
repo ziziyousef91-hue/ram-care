@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS booking_requests (
     length(preferred_date) = 10
     AND preferred_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
     AND date(preferred_date) IS NOT NULL
-    AND date(preferred_date) = preferred_date
+    AND date(preferred_date, '+0 days') = preferred_date
   ),
   preferred_time TEXT NOT NULL CHECK (
     preferred_time IN (
