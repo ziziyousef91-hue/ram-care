@@ -24,10 +24,10 @@ On preview hostnames, Firebase-dependent signup and booking actions are expected
 Run:
 
 ```sh
-node --test tests/cloudflare-pages-functions.test.mjs tests/cloudflare-pages-static-pages.test.mjs
+node --test tests/cloudflare-pages-functions.test.mjs tests/cloudflare-pages-static-pages.test.mjs tests/cloudflare-pages-advanced-worker.test.mjs
 ```
 
-The tests cover the file-based prototype handlers plus the new Advanced Mode Worker entrypoint, safe build metadata, synthetic fixtures, static-asset forwarding, published main-page and booking-page checks through the asset binding, including default-disabled markup, visibly disabled CSS, and safety parity between `/booking.html` and `/booking`, static page routing links, fail-closed approval guards, and the PWA cache rotation required after changing the booking markup. The public service worker cache was advanced to `ram-care-cache-v18` so updated users receive the revised fail-closed booking page. Cloudflare's preview build must also show that Functions routes are discovered rather than logging “No routes found when building Functions directory”. Preview access remains controlled by Cloudflare Access.
+The tests cover the file-based prototype handlers plus the new Advanced Mode Worker entrypoint, safe build metadata, synthetic fixtures, static-asset forwarding, published main-page and booking-page checks through the asset binding, including default-disabled markup, visibly disabled CSS, and safety parity between `/booking.html` and `/booking`, static page routing links, fail-closed approval guards, and the PWA cache rotation required after changing the booking markup. The public service worker cache was advanced to `ram-care-cache-v18` so updated users receive the revised fail-closed booking page. The preview must confirm Cloudflare recognizes `public/_worker.js` as the Advanced Mode entrypoint, keeps all normal static routes intact, and responds safely at `/api/prototype/health` and `/api/prototype/static-check`. The preview deployment succeeded, but direct read-only checks returned `login_required` due to Cloudflare Access, so live route behavior remains unverified. The old file-based Functions routes are intentionally not required in this layout; Advanced Mode ignores the repository-root `/functions` directory.
 
 ## Not implemented
 
