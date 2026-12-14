@@ -107,7 +107,7 @@
         </label>
         <p class="privacy">راجعي <a href="./privacy.html">سياسة الخصوصية</a> قبل إرسال الطلب.</p>
 
-        <button id="bookingSubmit" type="submit">إرسال طلب الحجز</button>
+        <button id="bookingSubmit" type="submit" disabled>إرسال طلب الحجز</button>
         <div id="bookingResult" class="notice" role="status" aria-live="polite">لن تُطلب منك كلمة مرور أو بيانات دخول.</div>
       </form>
     </section>
@@ -176,7 +176,9 @@
 
       setDateLimits();
 
+      // Keep the button disabled until the host/project guard passed and the safe handler is attached.
       form.addEventListener("submit", async function (event) {
+
         event.preventDefault();
         if (!form.reportValidity()) return;
 
@@ -225,6 +227,7 @@
           submitButton.textContent = "إرسال طلب الحجز";
         }
       });
+      submitButton.disabled = false;
     })();
   </script>
 </body>
