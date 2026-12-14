@@ -64,6 +64,7 @@ test("D1 schema rejects unsupported fields and impossible calendar dates", () =>
     { preferred_date: "2030-02-30" },
     { patient_name: " " },
     { phone: "" },
+    { phone: "....... " },
     { status: "approved" },
   ];
   for (const [index, override] of cases.entries()) {
