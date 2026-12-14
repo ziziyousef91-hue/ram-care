@@ -22,6 +22,8 @@ test("the public booking page is a separate no-password form and fails closed on
   assert.match(html, /id="publicBookingForm"/);
   assert.match(html, /id="bookingSubmit" type="submit" disabled/,
     "public booking must default to disabled before JavaScript has validated the host/project");
+  assert.match(html, /button:disabled\\s*\\{[^}]*cursor:not-allowed[^}]*background:#475569/,
+    "blocked booking must look visibly disabled, not like an active primary action");
   assert.doesNotMatch(html, /id="ramLoginGate"/);
   assert.match(html, /const APPROVED_PUBLIC_BOOKING_PROJECT_ID = ""/);
   assert.match(html, /form\.addEventListener\("submit", function \(event\) \{\s*event\.preventDefault\(\);\s*\}, true\)/,
