@@ -25,7 +25,7 @@ Run:
 node --test tests/cloudflare-pages-functions.test.mjs tests/cloudflare-pages-static-pages.test.mjs
 ```
 
-The tests cover prototype API responses, safe build metadata, published main-page and booking-page checks through `context.next()`, static page routing links, fail-closed approval guards, and the PWA cache rotation required after changing the booking markup. The public service worker cache was advanced to `ram-care-cache-v15` so updated users receive the revised fail-closed booking page. Cloudflare's preview build must also show that Functions routes are discovered rather than logging “No routes found when building Functions directory”. Preview access remains controlled by Cloudflare Access.
+The tests cover prototype API responses, safe build metadata, published main-page and booking-page checks through `context.next()`, including default-disabled markup and visibly disabled CSS, static page routing links, fail-closed approval guards, and the PWA cache rotation required after changing the booking markup. The public service worker cache was advanced to `ram-care-cache-v17` so updated users receive the revised fail-closed booking page. Cloudflare's preview build must also show that Functions routes are discovered rather than logging “No routes found when building Functions directory”. Preview access remains controlled by Cloudflare Access.
 
 ## Not implemented
 
