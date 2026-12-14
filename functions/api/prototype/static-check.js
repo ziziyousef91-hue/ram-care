@@ -90,21 +90,22 @@ export async function onRequest(context) {
     && cleanBookingHtml.includes("button:disabled")
     && cleanBookingHtml.includes("cursor:not-allowed")
     && cleanBookingHtml.includes("background:#475569")
+    && cleanBookingHtml.includes('const CONFIG_ENDPOINT = new URL("/api/booking-config", location.origin).toString();')
     && cleanBookingHtml.includes('form.addEventListener("submit", function (event) {')
     && cleanBookingHtml.includes("event.preventDefault();")
-    && /const APPROVED_PUBLIC_BOOKING_PROJECT_ID = ""/.test(cleanBookingHtml)
-    && cleanBookingHtml.includes("if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject)");
+    && cleanBookingHtml.includes("if (!config || config.enabled !== true || !config.siteKey)")
+    && cleanBookingHtml.includes("window.turnstile.getResponse(widgetId)")
+    && cleanBookingHtml.includes('"x-turnstile-token": challengeToken');
 
   const bookingFailSafeIndex = bookingHtml.indexOf(
     'form.addEventListener("submit", function (event) {',
   );
   const bookingGuardIndex = bookingHtml.indexOf(
-    "if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject)",
+    "if (!config || config.enabled !== true || !config.siteKey)",
   );
-  const bookingHandlerIndex = bookingHtml.indexOf(
-    'form.addEventListener("submit", async function (event) {',
-  );
-  const bookingEnableAfterSetupIndex = bookingHtml.lastIndexOf("submitButton.disabled = false;");
+  const bookingRequestIndex = bookingHtml.indexOf("const response = await fetch(ENDPOINT");
+  const bookingTurnstileRequired = bookingHtml.includes("window.turnstile.getResponse(widgetId)")
+    && bookingHtml.includes('"x-turnstile-token": challengeToken');
 
   const checks = {
     assetIsHtml: assetResponse.ok && /^text\/html(?:\s*;|$)/i.test(contentType),
@@ -129,13 +130,12 @@ export async function onRequest(context) {
       "\\bdisabled(?:\\s|=|>)",
     ]),
     bookingDisabledStylePresent: /button:disabled\s*\{[^}]*cursor:not-allowed[^}]*background:\s*#475569/i.test(bookingHtml),
-    bookingProjectApprovalBlank: /const APPROVED_PUBLIC_BOOKING_PROJECT_ID = ""/.test(bookingHtml),
+    bookingConfigEndpointPresent: bookingHtml.includes('const CONFIG_ENDPOINT = new URL("/api/booking-config", location.origin).toString();'),
     bookingFailSafeSubmitInterceptorPresent: bookingFailSafeIndex >= 0
       && bookingHtml.indexOf("event.preventDefault();", bookingFailSafeIndex) > bookingFailSafeIndex
       && bookingGuardIndex > bookingFailSafeIndex,
-    bookingProjectAndHostGuardPresent: bookingGuardIndex >= 0,
-    bookingEnableOccursOnlyAfterSafeHandlerSetup: bookingHandlerIndex > bookingGuardIndex
-      && bookingEnableAfterSetupIndex > bookingHandlerIndex,
+    bookingGuardBeforeNetworkRequest: bookingGuardIndex >= 0 && bookingRequestIndex > bookingGuardIndex,
+    bookingTurnstileRequired,
   };
 
   return json({
