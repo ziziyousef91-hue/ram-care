@@ -26,6 +26,7 @@ test("the public booking page is a separate no-password form and fails closed on
     "blocked booking must look visibly disabled, not like an active primary action");
   assert.doesNotMatch(html, /id="ramLoginGate"/);
   assert.match(html, /const APPROVED_PUBLIC_BOOKING_PROJECT_ID = ""/);
+  assert.match(html, /مشروع Firebase الخاص بالعيادة محدد بالفعل، لكن خدمة الحجز لم تُنشر وتُختبر بعد عليه/);
   assert.match(html, /form\.addEventListener\("submit", function \(event\) \{\s*event\.preventDefault\(\);\s*\}, true\)/,
     "preview must block native form navigation before the host/project guard returns");
   assert.match(html, /if \(!approvedHost \|\| endpointIsTestOnly \|\| !endpointMatchesApprovedProject\)/);
@@ -112,7 +113,7 @@ test("the static preview build marker identifies this build as non-production", 
 test("the PWA refreshes cached HTML after the fail-closed booking change", async () => {
   const worker = await page("sw.js");
 
-  assert.match(worker, /const CACHE_NAME = "ram-care-cache-v18"/);
+  assert.match(worker, /const CACHE_NAME = "ram-care-cache-v19"/);
   assert.match(worker, /"\.\/icon\.svg\?v=ram-gold-r-20261214"/);
   assert.match(worker, /"\.\/icon-192\.png\?v=ram-gold-r-20261214"/);
   assert.doesNotMatch(worker, /"\.\/icon-512\.png"/);
