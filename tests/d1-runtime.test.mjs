@@ -118,6 +118,63 @@ test("public D1 API does not accept unexpected paths", async () => {
 });
 
 
+test("patient booking endpoint requires the verified linked profile and returns scheduling fields only", async () => {
+  const requestedPatientIds = [];
+  const api = createBookingApi({
+    patientBookingsEnabled: true,
+    expectedOrigin: ORIGIN,
+    verifyFirebaseIdToken: async token => token === "verified-patient-token" ? ({ sub: "patient-uid" }) : null,
+    resolveActivePatient: async uid => uid === "patient-uid"
+      ? ({ role: "patient", active: true, patientId: "linked-patient-doc" })
+      : null,
+    db: {
+      async listPatientBookings(patientId) {
+        requestedPatientIds.push(patientId);
+        return [{
+          id: "private-request-id",
+          branch: "الفرع الرئيسي",
+          visitType: "كشف جديد",
+          preferredDate: "2030-01-15",
+          preferredTime: "17:00",
+          status: "confirmed",
+          createdAt: "2030-01-01T00:00:00.000Z",
+          patientName: "Must not leak",
+          phone: "01000000000",
+          internalAudit: "Must not leak"
+        }];
+      }
+    }
+  });
+  const noToken = await api(new Request(ORIGIN + "/api/patient/bookings"));
+  assert.equal(noToken.status, 401);
+
+  const response = await api(new Request(ORIGIN + "/api/patient/bookings", {
+    headers: { authorization: "Bearer verified-patient-token" }
+  }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(requestedPatientIds, ["linked-patient-doc"]);
+  assert.deepEqual(await response.json(), { bookings: [{
+    branch: "الفرع الرئيسي",
+    visitType: "كشف جديد",
+    date: "2030-01-15",
+    time: "17:00",
+    status: "confirmed",
+    createdAt: "2030-01-01T00:00:00.000Z"
+  }] });
+
+  const wrongRoleApi = createBookingApi({
+    patientBookingsEnabled: true,
+    expectedOrigin: ORIGIN,
+    verifyFirebaseIdToken: async () => ({ sub: "not-a-patient" }),
+    resolveActivePatient: async () => null,
+    db: { async listPatientBookings() { throw new Error("must not query another profile"); } }
+  });
+  const denied = await wrongRoleApi(new Request(ORIGIN + "/api/patient/bookings", {
+    headers: { authorization: "Bearer verified-token" }
+  }));
+  assert.equal(denied.status, 403);
+});
+
 test("Firestore role fallback accepts only the caller's active reception profile", async () => {
   const originalFetch = globalThis.fetch;
   const env = { DB: { prepare() { return { async first() { return null; }, bind() { return { async first() { return null; } }; } }; } } };
