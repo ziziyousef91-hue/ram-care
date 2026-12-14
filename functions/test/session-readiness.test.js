@@ -175,6 +175,24 @@ test("every session must map to an active verified session-doctor account", asyn
   assert.equal((await handler(wrongRole)(ADMIN)).approved, false);
 });
 
+test("session audit rejects profiles with unexpected fields", async () => {
+  const env = fakeEnvironment({
+    sessions: { "session-1": validSession("session-1") },
+    profiles: { "session-doctor-uid": {
+      role: "session_doctor",
+      active: true,
+      unexpectedField: "synthetic-extra-field",
+    } },
+    authUsers: { "session-doctor-uid": {
+      uid: "session-doctor-uid", disabled: false, emailVerified: true, customClaims: {},
+    } },
+  });
+  const result = await handler(env)(ADMIN);
+  assert.equal(result.approved, false);
+  assert.equal(result.invalidCount, 1);
+  assert.deepEqual(env.db.marker(), { sessionsReady: false, invalidCount: 1, sessionsCount: 1 });
+});
+
 test("audit approves only fully valid records assigned to active verified session doctors", async () => {
   const env = fakeEnvironment({
     sessions: { "session-1": validSession("session-1") },
