@@ -14,6 +14,8 @@ This directory contains an isolated implementation candidate. Passing local/emul
 
 ## Required gates before any real booking data
 
+**Tenant boundary:** This prototype schema has no `clinic_id` column and therefore assumes one isolated database per clinic. Never share this database or its staff credentials across clinics. If the product is operated as a multi-clinic service, add and enforce a server-derived clinic/tenant identifier in every booking query, mutation, role lookup, and audit record, with cross-tenant denial tests before use.
+
 1. **Identity verification:** verify Firebase ID-token signatures and claims using a maintained, supported verifier; reject expired, wrong-project, wrong-issuer, and wrong-audience tokens. Never trust a client-supplied UID or role.
 2. **Role authorization:** resolve active staff roles server-side, scoped to this clinic. A disabled or missing profile must deny access. The clinic purchaser must be able to take ownership; do not hard-code the developer's account as permanent manager.
 3. **Abuse protection:** configure a real server-side rate limiter and challenge verification, with safe failure behavior. Client-only checks do not count.
