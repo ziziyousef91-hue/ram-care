@@ -4,7 +4,7 @@ const MAX_PUBLIC_BODY_BYTES = 8 * 1024;
 const MAX_STATUS_BODY_BYTES = 1024;
 const STAFF_BOOKING_FIELDS = [
   "id", "patientName", "phone", "branch", "visitType",
-  "preferredDate", "preferredTime", "status", "createdAt",
+  "preferredDate", "preferredTime", "status", "createdAt", "arrived", "patientId",
 ];
 
 const json = (status, body) => new Response(JSON.stringify(body), {
@@ -54,7 +54,7 @@ function projectStaffBooking(row) {
   if (!row || typeof row !== "object" || Array.isArray(row)) return null;
   const safe = {};
   for (const field of STAFF_BOOKING_FIELDS) {
-    if (["string", "number"].includes(typeof row[field])) safe[field] = row[field];
+    if (["string", "number", "boolean"].includes(typeof row[field])) safe[field] = row[field];
   }
   return safe;
 }
@@ -141,7 +141,7 @@ export function createBookingApi(deps = {}) {
         if (!identity || typeof identity.sub !== "string" || !identity.sub) {
           return json(401, { error: "unauthorized" });
         }
-        const role = await deps.resolveActiveRole(identity.sub);
+        const role = await deps.resolveActiveRole(identity.sub, token, identity);
         if (!role || role.active !== true || !["reception", "manager"].includes(role.role)) {
           return json(403, { error: "forbidden" });
         }
@@ -170,7 +170,7 @@ export function createBookingApi(deps = {}) {
         if (!identity || typeof identity.sub !== "string" || !identity.sub) {
           return json(401, { error: "unauthorized" });
         }
-        role = await deps.resolveActiveRole(identity.sub);
+        role = await deps.resolveActiveRole(identity.sub, token, identity);
       } catch {
         return unavailable();
       }
@@ -192,19 +192,37 @@ export function createBookingApi(deps = {}) {
         return json(400, { error: "invalid_request" });
       }
       if (!body || typeof body !== "object" || Array.isArray(body)
-          || Object.keys(body).length !== 1 || !["confirmed", "cancelled"].includes(body.status)) {
+          || Object.keys(body).length !== 1) {
         return json(400, { error: "invalid_request" });
       }
 
-      const allowedPreviousStatuses = body.status === "confirmed" ? ["pending"] : ["pending", "confirmed"];
+      const key = Object.keys(body)[0];
       try {
-        // Adapter must atomically compare current status, update, and insert audit.
-        const result = await deps.db.updateStatusWithAudit({
-          bookingId: statusMatch[1],
-          newStatus: body.status,
-          allowedPreviousStatuses,
-          changedBySubject: identity.sub,
-        });
+        let result;
+        if (key === "status" && ["confirmed", "cancelled"].includes(body.status)) {
+          const allowedPreviousStatuses = body.status === "confirmed" ? ["pending"] : ["pending", "confirmed"];
+          result = await deps.db.updateStatusWithAudit({
+            bookingId: statusMatch[1],
+            newStatus: body.status,
+            allowedPreviousStatuses,
+            changedBySubject: identity.sub,
+          });
+        } else if (key === "arrived" && typeof body.arrived === "boolean"
+            && deps.db.updateArrivalWithAudit) {
+          result = await deps.db.updateArrivalWithAudit({
+            bookingId: statusMatch[1], arrived: body.arrived, changedBySubject: identity.sub,
+          });
+        } else if (key === "patientId"
+            && (body.patientId === null || (typeof body.patientId === "string"
+              && body.patientId.length >= 1 && body.patientId.length <= 512
+              && !body.patientId.includes("/") && body.patientId !== "." && body.patientId !== ".."))
+            && deps.db.updatePatientLinkWithAudit) {
+          result = await deps.db.updatePatientLinkWithAudit({
+            bookingId: statusMatch[1], patientId: body.patientId, changedBySubject: identity.sub,
+          });
+        } else {
+          return json(400, { error: "invalid_request" });
+        }
         if (result?.kind === "not_found") return json(404, { error: "not_found" });
         if (result?.kind === "conflict") return json(409, { error: "status_conflict" });
         if (result?.kind !== "updated") return unavailable();
