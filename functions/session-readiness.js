@@ -1,3 +1,5 @@
+import { requireCurrentAdmin } from "./manager-access.js";
+
 const MAX_SESSIONS_PER_AUDIT = 5000;
 const MARKER_PATH = "ram_care_security_config/sessionDoctorAccessV1";
 
@@ -43,32 +45,14 @@ export function isSessionRecordSchemaValid(documentId, data) {
 
 export function createSessionReadinessHandler({ db, auth, HttpsError, maxSessions = MAX_SESSIONS_PER_AUDIT }) {
   return async function auditAndApproveSessionDoctors(request) {
-    if (!request?.auth || request.auth.token?.admin !== true || typeof request.auth.uid !== "string") {
-      throw new HttpsError("permission-denied", "Only the trusted clinic administrator may audit session-doctor access.");
-    }
     if (!auth || typeof auth.getUser !== "function") {
       throw new HttpsError("internal", "Current administrator verification is unavailable; session access remains closed.");
     }
 
-    let adminUser;
-    try {
-      adminUser = await auth.getUser(request.auth.uid);
-    } catch {
-      throw new HttpsError("unauthenticated", "The administrator account could not be verified.");
-    }
-    if (adminUser.disabled === true || adminUser.customClaims?.admin !== true) {
-      throw new HttpsError("permission-denied", "Administrator access has been revoked or disabled.");
-    }
-
-    try {
-      const marker = await db.doc("ram_care_admin_access/" + request.auth.uid).get();
-      if (marker.exists && marker.data()?.active !== true) {
-        throw new HttpsError("permission-denied", "This administrator account has been revoked.");
-      }
-    } catch (error) {
-      if (error instanceof HttpsError) throw error;
-      throw new HttpsError("unavailable", "Current administrator access could not be rechecked.");
-    }
+    // Use the same trusted manager check as every other privileged admin callable.
+    // Once the registry is initialized, an admin claim alone is not sufficient:
+    // the caller must be in the active UID registry and have an active server marker.
+    await requireCurrentAdmin(request, { db, auth, HttpsError });
 
     let snapshot;
     try {
