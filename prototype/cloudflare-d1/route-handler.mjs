@@ -179,7 +179,7 @@ export function createBookingApi(deps = {}) {
       }
 
       const contentType = request.headers.get("content-type") || "";
-      if (!/^application\\/json(?:\\s*;|\\s*$)/i.test(contentType)) {
+      if (!/^application\/json(?:\s*;|\s*$)/i.test(contentType)) {
         return json(415, { error: "unsupported_media_type" });
       }
       const read = await readBoundedText(request, MAX_STATUS_BODY_BYTES);
