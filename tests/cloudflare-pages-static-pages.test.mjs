@@ -79,3 +79,13 @@ test("the staff dashboard is inert and hidden from assistive technology until au
   assert.equal((html.match(/setDashboardLocked\(true\);/g) || []).length, 5,
     "initial load and all four signed-out/revocation paths should lock the dashboard");
 });
+
+test("the static preview build marker identifies this build as non-production", async () => {
+  const marker = JSON.parse(await page("review-build.json"));
+
+  assert.equal(marker.app, "RAM CLINICS");
+  assert.equal(marker.purpose, "preview-build-verification-only");
+  assert.equal(marker.buildId, "ram-clinics-preview-dashboard-lock-2026-12-14-v1");
+  assert.equal(marker.productionReady, false);
+  assert.equal(marker.clinicDataAccess, "disabled");
+});
