@@ -49,12 +49,12 @@ test("patient portal requires a verified linked patient profile before showing r
   assert.match(html, /typeof patientId !== "string"/);
 });
 
-test("staff account signup remains disabled until the correct host and approved project are configured", async () => {
+test("staff account signup is allowlisted to the approved Firebase project", async () => {
   const html = await page("staff-request.html");
 
   assert.match(html, /id="staffRegisterForm"/);
   assert.match(html, /id="staffRegisterButton" type="submit" disabled/);
-  assert.match(html, /const approvedFirebaseProjectId = ""/);
+  assert.match(html, /const approvedFirebaseProjectId = "ram-clinics-f55dd"/);
   assert.match(html, /if \(!allowedHost\)/);
   assert.match(html, /الحساب لا يملك أي دور بعد/);
 });
@@ -69,10 +69,10 @@ test("owner signup cannot grant manager access by itself", async () => {
   assert.doesNotMatch(html, /grantManagerRole/);
 });
 
-test("main dashboard login remains fail-closed until a production Firebase project is explicitly approved", async () => {
+test("main dashboard login only initializes the explicitly approved Firebase project", async () => {
   const html = await page("index.html");
 
-  assert.match(html, /const approvedProductionFirebaseProjectId = ""/);
+  assert.match(html, /const approvedProductionFirebaseProjectId = "ram-clinics-f55dd"/);
   assert.match(html, /firebaseConfig\.projectId !== approvedProductionFirebaseProjectId/);
   assert.match(html, /Blocked app initialization: Firebase project is not explicitly approved/);
   assert.match(html, /id="ramLoginSubmit" type="submit" disabled/,
