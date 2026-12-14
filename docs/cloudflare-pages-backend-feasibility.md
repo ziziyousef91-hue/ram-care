@@ -38,6 +38,19 @@ An alternative not selected in this review branch would be setting the Pages **p
 5. On this review branch, the dashboard, patient portal, staff-request page, and owner-signup page explicitly allowlist `ram-clinics-f55dd`. The public-booking allowlist intentionally remains empty, so the booking form stays disabled. `functions/index.js` hard-codes `ram-clinics-f55dd` as the approved target; a conflicting `RAM_CLINICS_APPROVED_PROJECT_ID` override fails closed, and the runtime project must match the approved target. No Cloud Functions are deployed and Firestore on `ram-clinics-f55dd` remains deny-all. The branch guards are not production protection until this reviewed source is deployed.
 6. The current production Pages site was previously found to serve legacy HTML configured for `ram-care-security-test`. A successful branch preview/check is not proof that production serves the reviewed routes or has a working backend.
 
+## Verified dashboard dependency — D1-only public writes are insufficient
+
+The reviewed `public/index.html` dashboard reads and manages bookings through the existing Firestore collection `ram_care_bookings` (`cols.bookings`). Its booking list, pending-booking count, confirmation/cancellation actions, and patient-account linking operate on `state.bookings` loaded through the Firestore client path.
+
+Therefore, adding only a public `POST /api/bookings` endpoint that inserts into Cloudflare D1 would create a split system: public requests would be saved in D1, while reception would continue looking in Firestore and would not see those requests. It would not be a working booking feature.
+
+Before implementing a D1 adapter, choose and test one complete approach:
+- **Preferred for a minimal prototype:** D1 stores only synthetic booking fixtures; do not accept real public submissions or claim reception integration.
+- **Full migration:** implement staff-authenticated list/update endpoints and deliberately adapt the dashboard's booking read, confirm/cancel, and patient-linking flows to that API. Verify Firebase ID tokens and role authority server-side; never trust a role sent by the browser. Keep patient linking and booking status changes within the same audited authorization boundary.
+- **Alternative:** keep the existing Firestore booking store and resolve the Cloud Functions billing requirement with the clinic owner before deployment; do not make Firestore rules public.
+
+Do not enable the public form merely because a D1 insert succeeds. The release test must demonstrate the same synthetic request appears in the real receptionist workflow, that status changes persist, and that anonymous callers cannot list or modify bookings. No D1 database, staff adapter, or production setting has been created or changed as part of this finding.
+
 ## Candidate no-new-Firebase-billing design
 
 Keep Firebase Authentication and Firestore as the identity/data services, but implement a separate, explicitly HTTP-based backend for Pages. This is only a candidate design; it is not implemented here.
