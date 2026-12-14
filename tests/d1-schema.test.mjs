@@ -1,0 +1,102 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+
+const schema = readFileSync(new URL("../prototype/cloudflare-d1/schema.sql", import.meta.url), "utf8");
+
+function setup() {
+  const db = new DatabaseSync(":memory:");
+  db.exec(schema);
+  return db;
+}
+
+function insertBooking(db, overrides = {}) {
+  const booking = {
+    request_id: "SYNTH-REQ-001",
+    patient_name: "Synthetic patient",
+    phone: "01000000000",
+    branch: "الفرع الرئيسي",
+    visit_type: "كشف جديد",
+    preferred_date: "2030-01-15",
+    preferred_time: "17:00",
+    consent_at: "2030-01-01T10:00:00.000Z",
+    status: "pending",
+    created_at: "2030-01-01T10:00:00.000Z",
+    updated_at: "2030-01-01T10:00:00.000Z",
+    status_updated_by: null,
+    ...overrides,
+  };
+  db.prepare(`
+    INSERT INTO booking_requests (
+      request_id, patient_name, phone, branch, visit_type, preferred_date,
+      preferred_time, consent_at, status, created_at, updated_at, status_updated_by
+    ) VALUES (
+      $request_id, $patient_name, $phone, $branch, $visit_type, $preferred_date,
+      $preferred_time, $consent_at, $status, $created_at, $updated_at, $status_updated_by
+    )
+  `).run(booking);
+}
+
+test("D1 schema creates tables and accepts a synthetic pending request", () => {
+  const db = setup();
+  try {
+    insertBooking(db);
+    const row = db.prepare("SELECT status, branch, visit_type FROM booking_requests WHERE request_id = ?")
+      .get("SYNTH-REQ-001");
+    assert.deepEqual(row, {
+      status: "pending",
+      branch: "الفرع الرئيسي",
+      visit_type: "كشف جديد",
+    });
+  } finally {
+    db.close();
+  }
+});
+
+test("D1 schema rejects unsupported branch, visit type, time, and status", () => {
+  const cases = [
+    { branch: "غير معروف" },
+    { visit_type: "تشخيص طبي" },
+    { preferred_time: "03:00" },
+    { status: "approved" },
+  ];
+  for (const [index, override] of cases.entries()) {
+    const db = setup();
+    try {
+      assert.throws(() => insertBooking(db, {
+        request_id: `SYNTH-REQ-${index + 2}`,
+        ...override,
+      }), /constraint failed/i);
+    } finally {
+      db.close();
+    }
+  }
+});
+
+test("status audit requires an existing request and a real status transition", () => {
+  const db = setup();
+  try {
+    assert.throws(() => db.prepare(`
+      INSERT INTO booking_status_audit
+        (audit_id, request_id, previous_status, new_status, changed_by_subject, changed_at)
+      VALUES ('AUDIT-1', 'MISSING', 'pending', 'confirmed', 'staff-test-subject', '2030-01-01T10:00:00.000Z')
+    `).run(), /FOREIGN KEY constraint failed/i);
+
+    insertBooking(db);
+    assert.throws(() => db.prepare(`
+      INSERT INTO booking_status_audit
+        (audit_id, request_id, previous_status, new_status, changed_by_subject, changed_at)
+      VALUES ('AUDIT-2', 'SYNTH-REQ-001', 'pending', 'pending', 'staff-test-subject', '2030-01-01T10:00:00.000Z')
+    `).run(), /constraint failed/i);
+
+    db.prepare(`
+      INSERT INTO booking_status_audit
+        (audit_id, request_id, previous_status, new_status, changed_by_subject, changed_at)
+      VALUES ('AUDIT-3', 'SYNTH-REQ-001', 'pending', 'confirmed', 'staff-test-subject', '2030-01-01T10:01:00.000Z')
+    `).run();
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM booking_status_audit").get().count, 1);
+  } finally {
+    db.close();
+  }
+});
