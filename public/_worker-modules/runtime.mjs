@@ -1,0 +1,287 @@
+import { createBookingApi } from "./route-handler.mjs";
+import { createD1BookingStore } from "./d1-booking-store.mjs";
+import { verifyFirebaseIdToken } from "./firebase-id-token.mjs";
+
+const FIREBASE_PROJECT_ID = "ram-clinics-f55dd";
+const TURNSTILE_SITEVERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
+const RATE_WINDOW_MS = 10 * 60 * 1000;
+const RATE_LIMIT_MAX = 5;
+const REQUIRED_SCHEMA_OBJECTS = [
+  "booking_requests",
+  "booking_status_audit",
+  "clinic_staff_roles",
+  "public_booking_rate_limits",
+  "validate_booking_initial_state",
+  "validate_booking_status_transition",
+  "audit_booking_status_transition",
+];
+
+const json = (status, body) => new Response(JSON.stringify(body), {
+  status,
+  headers: {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+  },
+});
+const unavailable = () => json(503, { error: "service_unavailable" });
+
+function validHttpsOrigin(value) {
+  if (typeof value !== "string" || value.length > 300) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.origin !== value || url.username || url.password
+        || url.pathname !== "/" || url.search || url.hash) return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
+async function schemaReady(db) {
+  if (!db || typeof db.prepare !== "function") return false;
+  try {
+    const placeholders = REQUIRED_SCHEMA_OBJECTS.map(() => "?").join(", ");
+    const result = await db.prepare(
+      "SELECT name FROM sqlite_master WHERE name IN (" + placeholders + ")"
+    ).bind(...REQUIRED_SCHEMA_OBJECTS).all();
+    const names = new Set((result && Array.isArray(result.results) ? result.results : []).map((row) => row.name));
+    return REQUIRED_SCHEMA_OBJECTS.every((name) => names.has(name));
+  } catch {
+    return false;
+  }
+}
+
+async function hmacHex(secret, value) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function consumeRateLimit(env, rawKey) {
+  if (!env.DB || !env.RAM_CLINICS_RATE_LIMIT_HASH_SECRET
+      || typeof rawKey !== "string" || rawKey.length < 1 || rawKey.length > 300 || rawKey === "unknown") {
+    throw new Error("Rate limiter is not configured");
+  }
+  const keyHash = await hmacHex(env.RAM_CLINICS_RATE_LIMIT_HASH_SECRET, rawKey);
+  const now = Date.now();
+  const windowStart = Math.floor(now / RATE_WINDOW_MS) * RATE_WINDOW_MS;
+  const row = await env.DB.prepare(
+    "INSERT INTO public_booking_rate_limits (key_hash, window_start_ms, request_count, updated_at) " +
+    "VALUES (?, ?, 1, ?) " +
+    "ON CONFLICT(key_hash, window_start_ms) DO UPDATE " +
+    "SET request_count = request_count + 1, updated_at = excluded.updated_at " +
+    "WHERE request_count < ? RETURNING request_count"
+  ).bind(keyHash, windowStart, new Date(now).toISOString(), RATE_LIMIT_MAX).first();
+  return Boolean(row);
+}
+
+async function verifyTurnstile(request, env) {
+  const secret = env.RAM_CLINICS_TURNSTILE_SECRET_KEY;
+  const token = request.headers.get("x-turnstile-token") || "";
+  const expectedOrigin = validHttpsOrigin(env.RAM_CLINICS_PUBLIC_ORIGIN);
+  if (!secret || !token || token.length > 4096 || !expectedOrigin) return false;
+
+  const form = new URLSearchParams({ secret, response: token });
+  const ip = request.headers.get("cf-connecting-ip");
+  if (ip && ip.length <= 100) form.set("remoteip", ip);
+
+  const response = await fetch(TURNSTILE_SITEVERIFY, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: form.toString(),
+  });
+  if (!response.ok) throw new Error("Turnstile verification unavailable");
+  const result = await response.json();
+  return result?.success === true
+    && result.hostname === new URL(expectedOrigin).hostname
+    && result.action === "ram_clinics_public_booking";
+}
+
+async function resolveActiveRole(env, subject) {
+  if (!env.DB || typeof subject !== "string" || !subject) throw new Error("Role registry unavailable");
+  const row = await env.DB.prepare(
+    "SELECT role, active FROM clinic_staff_roles WHERE subject_uid = ? LIMIT 1"
+  ).bind(subject).first();
+  if (!row) return null;
+  return { role: row.role, active: Number(row.active) === 1 };
+}
+
+function bearerToken(request) {
+  const value = request.headers.get("authorization") || "";
+  const match = /^Bearer ([^\s]+)$/.exec(value);
+  return match?.[1] || null;
+}
+
+async function readLimitedText(request, maxBytes) {
+  const declared = request.headers.get("content-length");
+  if (declared !== null) {
+    const length = Number(declared);
+    if (!Number.isSafeInteger(length) || length < 0) return { error: "invalid" };
+    if (length > maxBytes) return { error: "too_large" };
+  }
+  if (!request.body) return { text: "" };
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let byteLength = 0;
+  let text = "";
+  try {
+    while (true) {
+      const next = await reader.read();
+      if (next.done) break;
+      byteLength += next.value.byteLength;
+      if (byteLength > maxBytes) {
+        await reader.cancel();
+        return { error: "too_large" };
+      }
+      text += decoder.decode(next.value, { stream: true });
+    }
+    text += decoder.decode();
+    return { text };
+  } catch {
+    return { error: "invalid" };
+  }
+}
+
+async function constantTimeSecretEquals(left, right) {
+  if (typeof left !== "string" || typeof right !== "string" || !left || !right) return false;
+  const encoder = new TextEncoder();
+  const leftDigest = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(left)));
+  const rightDigest = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(right)));
+  let difference = 0;
+  for (let index = 0; index < leftDigest.length; index++) difference |= leftDigest[index] ^ rightDigest[index];
+  return difference === 0;
+}
+
+async function activateFirstManager(request, env) {
+  if (request.method !== "POST") return json(405, { error: "method_not_allowed" });
+  const origin = validHttpsOrigin(env.RAM_CLINICS_PUBLIC_ORIGIN);
+  const requestOrigin = new URL(request.url).origin;
+  if (!origin || requestOrigin !== origin || request.headers.get("origin") !== origin) {
+    return json(403, { error: "origin_not_allowed" });
+  }
+  if (env.RAM_CLINICS_MANAGER_BOOTSTRAP_ENABLED !== "true"
+      || !env.RAM_CLINICS_OWNER_BOOTSTRAP_SECRET
+      || !env.DB
+      || !(await schemaReady(env.DB))) return unavailable();
+
+  const token = bearerToken(request);
+  if (!token) return json(401, { error: "unauthorized" });
+
+  const ip = request.headers.get("cf-connecting-ip") || "";
+  try {
+    if (!(await consumeRateLimit(env, "manager-bootstrap:" + ip))) {
+      return json(429, { error: "request_not_accepted" });
+    }
+  } catch {
+    return unavailable();
+  }
+
+  const read = await readLimitedText(request, 1024);
+  if (read.error) return json(read.error === "too_large" ? 413 : 400, { error: "invalid_request" });
+  if (!/^application\/json(?:\s*;|\s*$)/i.test(request.headers.get("content-type") || "")) {
+    return json(415, { error: "unsupported_media_type" });
+  }
+  let body;
+  try { body = JSON.parse(read.text); } catch { return json(400, { error: "invalid_request" }); }
+  if (!body || typeof body !== "object" || Array.isArray(body)
+      || Object.keys(body).length !== 1 || typeof body.bootstrapToken !== "string"
+      || body.bootstrapToken.length > 512) return json(400, { error: "invalid_request" });
+
+  let identity;
+  try { identity = await verifyFirebaseIdToken(token, FIREBASE_PROJECT_ID); }
+  catch { return unavailable(); }
+  if (!identity || !identity.emailVerified) return json(401, { error: "unauthorized" });
+  if (!(await constantTimeSecretEquals(body.bootstrapToken, env.RAM_CLINICS_OWNER_BOOTSTRAP_SECRET))) {
+    return json(403, { error: "request_not_accepted" });
+  }
+
+  const now = new Date().toISOString();
+  try {
+    const result = await env.DB.prepare(
+      "INSERT INTO clinic_staff_roles (subject_uid, role, active, created_at, updated_at) " +
+      "SELECT ?, 'manager', 1, ?, ? " +
+      "WHERE NOT EXISTS (SELECT 1 FROM clinic_staff_roles WHERE role = 'manager' AND active = 1)"
+    ).bind(identity.sub, now, now).run();
+    if (Number(result?.meta?.changes) === 1) {
+      return json(201, { activated: true, message: "تم تفعيل مالك العيادة بنجاح. أعيدي تسجيل الدخول لتحديث الصلاحيات." });
+    }
+    return json(409, { error: "owner_already_initialized" });
+  } catch {
+    // A concurrent first-owner request may hit the unique active-manager index.
+    try {
+      const active = await env.DB.prepare(
+        "SELECT subject_uid FROM clinic_staff_roles WHERE role = 'manager' AND active = 1 LIMIT 1"
+      ).first();
+      if (active) return json(409, { error: "owner_already_initialized" });
+    } catch {}
+    return unavailable();
+  }
+}
+
+export async function publicBookingConfig(request, env) {
+  if (request.method !== "GET") return json(405, { error: "method_not_allowed" });
+  const expectedOrigin = validHttpsOrigin(env.RAM_CLINICS_PUBLIC_ORIGIN);
+  const requestOrigin = new URL(request.url).origin;
+  const enabledFlags = env.RAM_CLINICS_PUBLIC_BOOKING_ENABLED === "true"
+    && env.RAM_CLINICS_RECEPTION_D1_READY === "true";
+  let ready = false;
+  if (enabledFlags && expectedOrigin && requestOrigin === expectedOrigin
+      && env.RAM_CLINICS_TURNSTILE_SITE_KEY && env.RAM_CLINICS_TURNSTILE_SECRET_KEY
+      && env.RAM_CLINICS_RATE_LIMIT_HASH_SECRET && env.DB) {
+    ready = await schemaReady(env.DB);
+  }
+  const enabled = Boolean(ready && env.RAM_CLINICS_TURNSTILE_SITE_KEY);
+  return json(200, enabled
+    ? { enabled: true, siteKey: env.RAM_CLINICS_TURNSTILE_SITE_KEY }
+    : { enabled: false, message: "الحجز غير متاح مؤقتًا. لم يتم إرسال أي طلب." });
+}
+
+export async function handleD1ApiRequest(request, env) {
+  const path = new URL(request.url).pathname;
+  if (path === "/api/manager/bootstrap") {
+    return activateFirstManager(request, env || {});
+  }
+  const isPublicBooking = path === "/api/bookings";
+  const isStaffBooking = path === "/api/staff/bookings"
+    || /^\/api\/staff\/bookings\/[A-Za-z0-9_-]{1,100}\/status$/.test(path);
+  if (!isPublicBooking && !isStaffBooking) return json(404, { error: "not_found" });
+
+  const origin = validHttpsOrigin(env?.RAM_CLINICS_PUBLIC_ORIGIN);
+  const urlOrigin = new URL(request.url).origin;
+  const hasSchema = await schemaReady(env?.DB);
+  const publicEnabled = env?.RAM_CLINICS_PUBLIC_BOOKING_ENABLED === "true"
+    && env?.RAM_CLINICS_RECEPTION_D1_READY === "true"
+    && origin !== null
+    && urlOrigin === origin
+    && hasSchema
+    && Boolean(env?.RAM_CLINICS_TURNSTILE_SITE_KEY)
+    && Boolean(env?.RAM_CLINICS_TURNSTILE_SECRET_KEY)
+    && Boolean(env?.RAM_CLINICS_RATE_LIMIT_HASH_SECRET);
+  const staffEnabled = env?.RAM_CLINICS_D1_STAFF_API_ENABLED === "true"
+    && env?.RAM_CLINICS_RECEPTION_D1_READY === "true"
+    && origin !== null
+    && urlOrigin === origin
+    && hasSchema;
+  if (isPublicBooking && !publicEnabled) return unavailable();
+  if (isStaffBooking && !staffEnabled) return unavailable();
+
+  const db = hasSchema ? createD1BookingStore(env.DB) : null;
+  const api = createBookingApi({
+    bookingEnabled: publicEnabled,
+    expectedOrigin: env.RAM_CLINICS_PUBLIC_ORIGIN || "",
+    clinicTimeZone: "Africa/Cairo",
+    db,
+    consumeRateLimit: (key) => consumeRateLimit(env, key),
+    verifyAbuseChallenge: (req) => verifyTurnstile(req, env),
+    verifyFirebaseIdToken: (token) => verifyFirebaseIdToken(token, FIREBASE_PROJECT_ID),
+    resolveActiveRole: (subject) => resolveActiveRole(env, subject),
+  });
+  return api(request);
+}
