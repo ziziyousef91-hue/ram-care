@@ -70,6 +70,12 @@ test("validator rejects impossible/past dates and disallowed booking values", ()
   }
 });
 
+test("validator accepts an empty browser honeypot but rejects attempts that fill it", () => {
+  assert.equal(request({ website: "" }).ok, true);
+  assert.equal(request({ website: "https://attacker.example" }).ok, false);
+  assert.equal(request({ website: "x".repeat(201) }).ok, false);
+});
+
 test("validator requires explicit consent", () => {
   assert.equal(request({ consent: false }).error, "consent_required");
   assert.equal(request({ consent: "yes" }).error, "consent_required");
