@@ -80,7 +80,7 @@ test("D1 schema rejects unsupported fields and impossible calendar dates", () =>
       assert.throws(() => insertBooking(db, {
         request_id: `SYNTH-REQ-${index + 2}`,
         ...override,
-      }), /constraint failed/i, `Expected constraint rejection for ${JSON.stringify(override)}`);
+      }), /constraint failed|new_booking_must_start_pending/i, `Expected constraint rejection for ${JSON.stringify(override)}`);
     } finally {
       db.close();
     }
