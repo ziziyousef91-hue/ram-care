@@ -69,6 +69,32 @@ export async function onRequest(context) {
     // Booking checks fail closed if its published asset cannot be read.
   }
 
+  let cleanBookingResponse = null;
+  let cleanBookingHtml = "";
+  let cleanBookingContentType = "";
+  try {
+    cleanBookingResponse = await context.next(new URL("/booking", context.request.url).toString());
+    cleanBookingContentType = cleanBookingResponse.headers.get("content-type") || "";
+    cleanBookingHtml = await cleanBookingResponse.text();
+  } catch {
+    // The extensionless route must be checked independently; failure stays closed.
+  }
+
+  const cleanBookingHasReviewedSafety = Boolean(cleanBookingResponse?.ok)
+    && /^text\/html(?:\s*;|$)/i.test(cleanBookingContentType)
+    && cleanBookingHtml.includes("<title>RAM CLINICS | حجز موعد</title>")
+    && includesTag(cleanBookingHtml, "button", "bookingSubmit", [
+      "\\btype=\"submit\"",
+      "\\bdisabled(?:\\s|=|>)",
+    ])
+    && cleanBookingHtml.includes("button:disabled")
+    && cleanBookingHtml.includes("cursor:not-allowed")
+    && cleanBookingHtml.includes("background:#475569")
+    && cleanBookingHtml.includes('form.addEventListener("submit", function (event) {')
+    && cleanBookingHtml.includes("event.preventDefault();")
+    && /const APPROVED_PUBLIC_BOOKING_PROJECT_ID = ""/.test(cleanBookingHtml)
+    && cleanBookingHtml.includes("if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject)");
+
   const bookingFailSafeIndex = bookingHtml.indexOf(
     'form.addEventListener("submit", function (event) {',
   );
@@ -96,6 +122,8 @@ export async function onRequest(context) {
       "\\baria-hidden=\"true\"",
     ]),
     bookingAssetIsHtml: Boolean(bookingResponse?.ok) && /^text\/html(?:\s*;|$)/i.test(bookingContentType),
+    cleanBookingRouteIsHtml: Boolean(cleanBookingResponse?.ok) && /^text\/html(?:\s*;|$)/i.test(cleanBookingContentType),
+    cleanBookingRouteMatchesReviewedSafety: cleanBookingHasReviewedSafety,
     bookingDisabledByDefault: includesTag(bookingHtml, "button", "bookingSubmit", [
       "\\btype=\"submit\"",
       "\\bdisabled(?:\\s|=|>)",
@@ -123,6 +151,10 @@ export async function onRequest(context) {
     bookingAsset: bookingResponse ? {
       status: bookingResponse.status,
       contentType: bookingContentType,
+    } : null,
+    cleanBookingAsset: cleanBookingResponse ? {
+      status: cleanBookingResponse.status,
+      contentType: cleanBookingContentType,
     } : null,
     checks,
     verified: Object.values(checks).every(Boolean),
