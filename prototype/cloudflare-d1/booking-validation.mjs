@@ -1,0 +1,112 @@
+// RAM CLINICS D1 booking prototype: pure request validation only.
+// Not wired to a Pages route. All checks must also be enforced server-side
+// by the eventual route; database constraints are a second line of defense.
+
+export const MAX_BOOKING_BODY_BYTES = 8 * 1024;
+
+export const ALLOWED_BRANCHES = Object.freeze([
+  "الفرع الرئيسي",
+  "فرع التغذية العلاجية",
+  "فرع العلاج الطبيعي",
+]);
+
+export const ALLOWED_VISIT_TYPES = Object.freeze([
+  "كشف جديد",
+  "متابعة",
+  "جلسة علاج طبيعي",
+]);
+
+export const ALLOWED_TIMES = Object.freeze([
+  "16:00", "16:30", "17:00", "17:30", "18:00", "18:30",
+  "19:00", "19:30", "20:00", "20:30", "21:00",
+]);
+
+const VALID_KEYS = new Set([
+  "patientName", "phone", "branch", "visitType",
+  "preferredDate", "preferredTime", "consent",
+]);
+
+function isRealCalendarDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year
+    && date.getUTCMonth() === month - 1
+    && date.getUTCDate() === day;
+}
+
+function normalizedString(value, maxLength) {
+  return typeof value === "string" && value.length <= maxLength
+    ? value.trim()
+    : "";
+}
+
+export function validateBookingRequest({ method, contentType, contentLength, origin, expectedOrigin, rawBody, now = new Date() }) {
+  if (method !== "POST") return { ok: false, status: 405, error: "method_not_allowed" };
+  if (typeof origin !== "string" || origin !== expectedOrigin) {
+    return { ok: false, status: 403, error: "origin_not_allowed" };
+  }
+  if (typeof contentType !== "string" || !/^application\/json(?:\s*;|\s*$)/i.test(contentType)) {
+    return { ok: false, status: 415, error: "unsupported_media_type" };
+  }
+  const declaredLength = contentLength === null || contentLength === undefined ? null : Number(contentLength);
+  if (declaredLength !== null && (!Number.isSafeInteger(declaredLength) || declaredLength < 0 || declaredLength > MAX_BOOKING_BODY_BYTES)) {
+    return { ok: false, status: 413, error: "request_too_large" };
+  }
+  if (typeof rawBody !== "string" || new TextEncoder().encode(rawBody).byteLength > MAX_BOOKING_BODY_BYTES) {
+    return { ok: false, status: 413, error: "request_too_large" };
+  }
+
+  let body;
+  try {
+    body = JSON.parse(rawBody);
+  } catch {
+    return { ok: false, status: 400, error: "invalid_request" };
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return { ok: false, status: 400, error: "invalid_request" };
+  }
+  if (Object.keys(body).some((key) => !VALID_KEYS.has(key))) {
+    return { ok: false, status: 400, error: "invalid_request" };
+  }
+
+  const patientName = normalizedString(body.patientName, 120);
+  const phone = normalizedString(body.phone, 30);
+  const branch = body.branch;
+  const visitType = body.visitType;
+  const preferredDate = body.preferredDate;
+  const preferredTime = body.preferredTime;
+
+  if (patientName.length < 2 || /[<>\u0000-\u001f]/.test(patientName)) {
+    return { ok: false, status: 400, error: "invalid_request" };
+  }
+  if (phone.length < 7 || !/^[+()\d\s.-]{7,30}$/.test(phone)) {
+    return { ok: false, status: 400, error: "invalid_request" };
+  }
+  if (!ALLOWED_BRANCHES.includes(branch) || !ALLOWED_VISIT_TYPES.includes(visitType)
+      || !ALLOWED_TIMES.includes(preferredTime) || !isRealCalendarDate(preferredDate)) {
+    return { ok: false, status: 400, error: "invalid_request" };
+  }
+  if (body.consent !== true) {
+    return { ok: false, status: 400, error: "consent_required" };
+  }
+
+  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const selected = new Date(preferredDate + "T00:00:00.000Z");
+  if (selected < today) {
+    return { ok: false, status: 400, error: "invalid_request" };
+  }
+
+  return {
+    ok: true,
+    value: Object.freeze({
+      patientName,
+      phone,
+      branch,
+      visitType,
+      preferredDate,
+      preferredTime,
+      consent: true,
+    }),
+  };
+}
