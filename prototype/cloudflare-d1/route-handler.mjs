@@ -127,7 +127,8 @@ export function createBookingApi(deps = {}) {
       });
     }
 
-    if (path === "/api/staff/bookings" && request.method === "GET") {
+    if (path === "/api/staff/bookings") {
+      if (request.method !== "GET") return json(405, { error: "method_not_allowed" });
       if (!deps.verifyFirebaseIdToken || !deps.resolveActiveRole || !deps.db?.listBookings) {
         return unavailable();
       }
@@ -177,6 +178,10 @@ export function createBookingApi(deps = {}) {
         return json(403, { error: "forbidden" });
       }
 
+      const contentType = request.headers.get("content-type") || "";
+      if (!/^application\\/json(?:\\s*;|\\s*$)/i.test(contentType)) {
+        return json(415, { error: "unsupported_media_type" });
+      }
       const read = await readBoundedText(request, MAX_STATUS_BODY_BYTES);
       if (read.error === "too_large") return json(413, { error: "invalid_request" });
       if (read.error) return json(400, { error: "invalid_request" });
