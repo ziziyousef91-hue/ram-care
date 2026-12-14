@@ -68,3 +68,35 @@ CREATE TABLE IF NOT EXISTS booking_status_audit (
 
 CREATE INDEX IF NOT EXISTS idx_booking_status_audit_request_changed
   ON booking_status_audit(request_id, changed_at DESC);
+
+
+-- Enforce the transition graph and create the audit record inside the same
+-- SQLite statement/transaction as the status change.
+CREATE TRIGGER IF NOT EXISTS validate_booking_status_transition
+BEFORE UPDATE OF status ON booking_requests
+WHEN OLD.status <> NEW.status
+BEGIN
+  SELECT CASE
+    WHEN NEW.status_updated_by IS NULL OR length(trim(NEW.status_updated_by)) = 0
+      THEN RAISE(ABORT, 'status_change_requires_staff_subject')
+    WHEN OLD.status = 'pending' AND NEW.status = 'confirmed' THEN NULL
+    WHEN OLD.status IN ('pending', 'confirmed') AND NEW.status = 'cancelled' THEN NULL
+    ELSE RAISE(ABORT, 'invalid_status_transition')
+  END;
+END;
+
+CREATE TRIGGER IF NOT EXISTS audit_booking_status_transition
+AFTER UPDATE OF status ON booking_requests
+WHEN OLD.status <> NEW.status
+BEGIN
+  INSERT INTO booking_status_audit (
+    audit_id, request_id, previous_status, new_status, changed_by_subject, changed_at
+  ) VALUES (
+    lower(hex(randomblob(16))),
+    OLD.request_id,
+    OLD.status,
+    NEW.status,
+    NEW.status_updated_by,
+    NEW.updated_at
+  );
+END;
