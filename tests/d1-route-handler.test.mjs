@@ -255,3 +255,21 @@ test("public booking rejects an unapproved origin without writing", async () => 
   assert.equal(response.status, 403);
   assert.equal(calls.creates.length, 0);
 });
+
+
+test("public booking rejects an oversized streamed body even without Content-Length", async () => {
+  const { options, calls } = deps();
+  const oversized = JSON.stringify({ ...booking, patientName: "A".repeat(9000) });
+  const request = new Request("https://ram-clinics-ui.pages.dev/api/bookings", {
+    method: "POST",
+    headers: {
+      origin: "https://ram-clinics-ui.pages.dev",
+      "content-type": "application/json",
+    },
+    body: oversized,
+  });
+  assert.equal(request.headers.has("content-length"), false);
+  const response = await createBookingApi(options)(request);
+  assert.equal(response.status, 413);
+  assert.equal(calls.creates.length, 0);
+});
