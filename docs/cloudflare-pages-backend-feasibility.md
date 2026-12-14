@@ -10,6 +10,24 @@ Do not deploy the current Firebase Functions source as Cloudflare Pages Function
 
 The current no-billing preference makes a Cloudflare-hosted adapter worth evaluating as an isolated prototype. It is not yet a release recommendation.
 
+## Cloudflare Pages settings confirmed by the project owner on 2026-12-14
+
+The dashboard screenshot confirms the current project configuration:
+
+- Git repository: `ziziyousef91-hue/ram-care`
+- Production branch: `ram-care-security-launch-2026-12-09`
+- Build command: blank
+- Build output directory: `public`
+- Root directory: blank (repository root)
+- Automatic production deployments: enabled
+- Preview deployments: all non-production branches; preview access restricted by Cloudflare Access
+- No environment variables/secrets are currently listed in the screenshot
+- Pages Functions bindings/runtime are visible, but no bindings or compatibility date are configured in the screenshot
+
+This confirms that the deployed static assets come from `public/`, while the repository-root `functions/` directory remains Firebase Functions source. Do not change the Pages root/output settings yet: switching the root to `public` changes how the repository is built and could affect asset paths and deployment behavior. The existing branch preview deployment is not evidence that production has switched to the reviewed Firebase project.
+
+Recommended next implementation step is to keep the current Pages build settings unchanged and prepare an isolated code-only prototype branch that places Pages Functions under `public/functions/` (if the Pages project root is later intentionally set to `public/`) or uses a separately reviewed Pages Advanced Mode entrypoint. Pick exactly one layout and test its routing locally before any dashboard change. Do not add service-account credentials or production secrets during this prototype.
+
 ## Concrete constraints found in this repository
 
 1. `firebase.json` declares `functions` as the Firebase Functions source directory, and CI installs/tests it with `npm --prefix functions ...`.
