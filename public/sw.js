@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "ram-care-cache-v17";
+const CACHE_NAME = "ram-care-cache-v18";
 
 const FILES_TO_CACHE = [
   "./",
@@ -8,9 +8,8 @@ const FILES_TO_CACHE = [
   "./staff-request.html",
   "./manager-signup.html",
   "./booking.html",
-  "./icon.svg",
-  "./icon-192.png",
-  "./icon-512.png",
+  "./icon.svg?v=ram-gold-r-20261214",
+  "./icon-192.png?v=ram-gold-r-20261214",
   "./offline-queue-security.js",
   "./patient-data-model.js",
   "./patient-payment-browser.js",
