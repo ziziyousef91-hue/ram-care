@@ -59,6 +59,9 @@ test("D1 schema rejects unsupported branch, visit type, time, and status", () =>
     { branch: "غير معروف" },
     { visit_type: "تشخيص طبي" },
     { preferred_time: "03:00" },
+    { preferred_date: "2030/01/15" },
+    { patient_name: " " },
+    { phone: "" },
     { status: "approved" },
   ];
   for (const [index, override] of cases.entries()) {
