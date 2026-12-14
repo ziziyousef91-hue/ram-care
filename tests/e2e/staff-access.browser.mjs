@@ -24,7 +24,7 @@ function buildEmulatorHtml() {
     [/authDomain: "[^"]+"/, 'authDomain: "' + PROJECT_ID + '.firebaseapp.com"'],
     [/projectId: "[^"]+"/, 'projectId: "' + PROJECT_ID + '"'],
     [
-      'const approvedProductionFirebaseProjectId = "";',
+      /const approvedProductionFirebaseProjectId = "[^"]*";/,
       'const approvedProductionFirebaseProjectId = "' + PROJECT_ID + '";'
     ],
     [
