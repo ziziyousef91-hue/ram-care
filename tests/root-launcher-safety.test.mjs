@@ -116,11 +116,11 @@ test("public booking remains disabled until its Cloud Functions project matches 
 test("Cloudflare Pages serves standalone clinic portals directly from the configured public output", () => {
   const publicIndex = readFileSync(resolve(root, "public/index.html"), "utf8");
   const routeChecks = [
-    ["manager-signup.html", /<title>إنشاء حساب مالك العيادة \\| RAM CLINICS<\\/title>/i, /id="ownerSignupForm"/],
-    ["patient.html", /<title>بوابة المريض \\| RAM CLINICS<\\/title>/i, /id="loginForm"/],
-    ["staff-request.html", /<title>طلب حساب موظف \\| RAM CLINICS<\\/title>/i, /id="staffRegisterForm"/],
-    ["booking.html", /<title>RAM CLINICS \\| حجز موعد<\\/title>/i, /id="publicBookingForm"/],
-    ["privacy.html", /<title>سياسة الخصوصية - RAM CLINICS<\\/title>/i, /سياسة الخصوصية لتطبيق RAM CLINICS/],
+    ["manager-signup.html", "<title>إنشاء حساب مالك العيادة | RAM CLINICS</title>", "id=\"ownerSignupForm\""],
+    ["patient.html", "<title>بوابة المريض | RAM CLINICS</title>", "id=\"loginForm\""],
+    ["staff-request.html", "<title>طلب حساب موظف | RAM CLINICS</title>", "id=\"staffRegisterForm\""],
+    ["booking.html", "<title>RAM CLINICS | حجز موعد</title>", "id=\"publicBookingForm\""],
+    ["privacy.html", "<title>سياسة الخصوصية - RAM CLINICS</title>", "سياسة الخصوصية لتطبيق RAM CLINICS"],
   ];
 
   assert.equal(
@@ -129,11 +129,11 @@ test("Cloudflare Pages serves standalone clinic portals directly from the config
     "do not keep a repository-root redirects file that points to /public/... when Pages publishes public/ directly",
   );
 
-  for (const [filename, titlePattern, uniqueMarker] of routeChecks) {
+  for (const [filename, expectedTitle, uniqueMarker] of routeChecks) {
     const html = readFileSync(resolve(root, "public", filename), "utf8");
-    assert.match(html, /<!doctype html>/i, `public/${filename} must be a standalone document`);
-    assert.match(html, titlePattern, `public/${filename} must have its own page title`);
-    assert.match(html, uniqueMarker, `public/${filename} must contain its own page marker`);
-    assert.notEqual(html, publicIndex, `public/${filename} must not be the dashboard fallback document`);
+    assert.ok(html.toLowerCase().includes("<!doctype html"), "public/" + filename + " must be a standalone document");
+    assert.ok(html.includes(expectedTitle), "public/" + filename + " must have its own page title");
+    assert.ok(html.includes(uniqueMarker), "public/" + filename + " must contain its own page marker");
+    assert.notEqual(html, publicIndex, "public/" + filename + " must not be the dashboard fallback document");
   }
 });
