@@ -73,3 +73,14 @@ test("validator requires explicit consent", () => {
   assert.equal(request({ consent: false }).error, "consent_required");
   assert.equal(request({ consent: "yes" }).error, "consent_required");
 });
+
+
+test("validator compares the requested date against the clinic-local calendar day", () => {
+  const afterCairoMidnight = new Date("2026-12-14T22:30:00.000Z");
+  assert.equal(request({ preferredDate: "2026-12-14" }, { now: afterCairoMidnight }).ok, false);
+  assert.equal(request({ preferredDate: "2026-12-15" }, { now: afterCairoMidnight }).ok, true);
+});
+
+test("validator fails closed when the configured clinic timezone is invalid", () => {
+  assert.equal(request({}, { clinicTimeZone: "Not/A_Timezone" }).error, "booking_not_configured");
+});
