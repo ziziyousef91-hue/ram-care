@@ -120,7 +120,7 @@ export function validateBookingRequest({
   if (patientName.length < 2 || /[<>\u0000-\u001f]/.test(patientName)) {
     return { ok: false, status: 400, error: "invalid_request" };
   }
-  if (phone.length < 7 || !/^[+()\d\s.-]{7,30}$/.test(phone)) {
+  if (phone.length < 7 || !/^[+()\d\s.-]{7,30}$/.test(phone) || !/\d/.test(phone)) {
     return { ok: false, status: 400, error: "invalid_request" };
   }
   if (!ALLOWED_BRANCHES.includes(branch) || !ALLOWED_VISIT_TYPES.includes(visitType)
