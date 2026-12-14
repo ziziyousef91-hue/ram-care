@@ -4,13 +4,27 @@ on:
   push:
     branches:
       - 'prototype/cloudflare-d1-*'
+      - 'work/ram-clinics-d1-*'
     paths:
       - 'prototype/cloudflare-d1/**'
+      - 'public/_worker.js'
+      - 'public/booking.html'
+      - 'public/_worker-modules/**'
+      - 'migrations/0001_d1_booking.sql'
+      - 'tests/d1-runtime.test.mjs'
+      - 'tests/cloudflare-pages-advanced-worker.test.mjs'
       - 'tests/d1-schema.test.mjs'
       - 'tests/d1-booking-validation.test.mjs'
       - 'tests/d1-route-handler.test.mjs'
       - 'tests/d1-booking-store.test.mjs'
       - 'tests/d1-dashboard-booking-adapter.test.mjs'
+      - 'tests/d1-runtime.test.mjs'
+      - 'tests/cloudflare-pages-advanced-worker.test.mjs'
+      - 'tests/e2e/public-pages.browser.mjs'
+      - 'public/_worker.js'
+      - 'public/booking.html'
+      - 'public/_worker-modules/**'
+      - 'migrations/0001_d1_booking.sql'
       - '.github/workflows/d1-schema-tests.yml'
   pull_request:
     paths:
@@ -44,4 +58,4 @@ jobs:
           node-version: '24'
 
       - name: Run isolated SQLite/D1 schema and booking validation tests
-        run: node --test tests/d1-schema.test.mjs tests/d1-booking-validation.test.mjs tests/d1-route-handler.test.mjs tests/d1-booking-store.test.mjs tests/d1-dashboard-booking-adapter.test.mjs
+        run: node --test tests/d1-schema.test.mjs tests/d1-booking-validation.test.mjs tests/d1-route-handler.test.mjs tests/d1-booking-store.test.mjs tests/d1-dashboard-booking-adapter.test.mjs tests/d1-runtime.test.mjs tests/cloudflare-pages-advanced-worker.test.mjs
