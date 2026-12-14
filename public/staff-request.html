@@ -11,7 +11,7 @@
     body { margin:0; min-height:100vh; padding:24px 14px calc(24px + env(safe-area-inset-bottom)); font-family:system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--page); color:var(--ink); line-height:1.65; }
     main { width:min(100%,600px); margin:0 auto; }
     header { text-align:center; margin:8px auto 22px; }
-    .mark { width:52px; height:52px; margin:auto; display:grid; place-items:center; border-radius:16px; color:white; background:var(--teal); font-size:27px; font-weight:800; }
+    .mark { width:64px; height:64px; margin:auto; display:block; object-fit:contain; border-radius:14px; }
     h1 { margin:10px 0 4px; font-size:1.55rem; }
     .muted { color:var(--muted); margin:0; }
     .card { background:white; border:1px solid var(--line); border-radius:18px; padding:22px; margin:14px 0; box-shadow:0 6px 18px rgba(15,23,42,.04); }
@@ -31,7 +31,7 @@
 <body>
   <main>
     <header>
-      <div class="mark" aria-hidden="true">R</div>
+      <img class="mark" src="./icon.svg?v=ram-gold-r-20261214" alt="RAM CLINICS" width="64" height="64" />
       <h1>RAM CLINICS</h1>
       <p class="muted">طلب حساب موظف — صلاحياتك لا تُفعّل تلقائيًا</p>
     </header>
