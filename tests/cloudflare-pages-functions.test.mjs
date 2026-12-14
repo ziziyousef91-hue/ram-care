@@ -3,9 +3,12 @@ import assert from "node:assert/strict";
 import { onRequest as health } from "../functions/api/prototype/health.js";
 import { onRequest as appointments } from "../functions/api/prototype/synthetic-appointments.js";
 import { onRequest as buildInfo } from "../functions/api/prototype/build-info.js";
+import { onRequest as staticCheck } from "../functions/api/prototype/static-check.js";
 
-function context(method = "GET", path = "/api/prototype/health", env = {}) {
-  return { request: new Request(`https://ram-clinics.example${path}`, { method }), env };
+function context(method = "GET", path = "/api/prototype/health", env = {}, next) {
+  const value = { request: new Request(`https://ram-clinics.example${path}`, { method }), env };
+  if (typeof next === "function") value.next = next;
+  return value;
 }
 
 test("prototype health route is explicit that production and clinic data access are disabled", async () => {
@@ -95,6 +98,81 @@ test("build info omits malformed, unsafe, or absent build metadata", async () =>
 
 test("build info rejects non-GET requests", async () => {
   const response = await buildInfo(context("POST", "/api/prototype/build-info"));
+  const body = await response.json();
+
+  assert.equal(response.status, 405);
+  assert.equal(response.headers.get("allow"), "GET");
+  assert.equal(body.error, "method_not_allowed");
+  assert.equal(body.prototypeOnly, true);
+});
+
+test("static check inspects the actual Pages asset through context.next without returning its HTML", async () => {
+  const html = `<!doctype html><html><head><title>RAM CLINICS | إدارة العيادات</title></head><body>
+    <button id="ramLoginSubmit" type="submit" disabled>تسجيل الدخول</button>
+    <div id="ramAppShell" class="container" inert aria-hidden="true"></div>
+    <div id="drawerBackdrop" class="drawer-backdrop" inert aria-hidden="true"></div>
+    <aside id="sideDrawer" class="side-drawer" inert aria-hidden="true"></aside>
+  </body></html>`;
+  let requestedPath = "";
+
+  const response = await staticCheck(context(
+    "GET",
+    "/api/prototype/static-check",
+    {},
+    async (input) => {
+      requestedPath = new URL(input).pathname;
+      return new Response(html, {
+        status: 200,
+        headers: { "content-type": "text/html; charset=utf-8" },
+      });
+    },
+  ));
+  const raw = await response.text();
+  const body = JSON.parse(raw);
+
+  assert.equal(requestedPath, "/index.html");
+  assert.equal(response.status, 200);
+  assert.equal(body.endpoint, "prototype-static-check");
+  assert.equal(body.mode, "prototype-only");
+  assert.equal(body.productionReady, false);
+  assert.equal(body.clinicDataAccess, "disabled");
+  assert.equal(body.asset.status, 200);
+  assert.equal(body.verified, true);
+  assert.deepEqual(body.checks, {
+    assetIsHtml: true,
+    pageTitle: true,
+    loginDisabledByDefault: true,
+    dashboardLockedByDefault: true,
+    drawerLockedByDefault: true,
+  });
+  assert.equal(raw.includes("تسجيل الدخول"), false,
+    "the endpoint must not return raw HTML content");
+});
+
+test("static check fails closed when the served markup does not have the expected login lock", async () => {
+  const html = '<!doctype html><html><head><title>RAM CLINICS | إدارة العيادات</title></head><body>'
+    + '<button id="ramLoginSubmit" type="submit">تسجيل الدخول</button>'
+    + '<div id="ramAppShell" class="container" inert aria-hidden="true"></div>'
+    + '<aside id="sideDrawer" inert aria-hidden="true"></aside></body></html>';
+
+  const response = await staticCheck(context(
+    "GET",
+    "/api/prototype/static-check",
+    {},
+    async () => new Response(html, {
+      status: 200,
+      headers: { "content-type": "text/html; charset=utf-8" },
+    }),
+  ));
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(body.checks.loginDisabledByDefault, false);
+  assert.equal(body.verified, false);
+});
+
+test("static check rejects non-GET requests", async () => {
+  const response = await staticCheck(context("POST", "/api/prototype/static-check"));
   const body = await response.json();
 
   assert.equal(response.status, 405);
