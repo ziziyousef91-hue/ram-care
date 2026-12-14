@@ -23,7 +23,7 @@ export const ALLOWED_TIMES = Object.freeze([
 
 const VALID_KEYS = new Set([
   "patientName", "phone", "branch", "visitType",
-  "preferredDate", "preferredTime", "consent",
+  "preferredDate", "preferredTime", "consent", "website",
 ]);
 
 function isRealCalendarDate(value) {
@@ -107,6 +107,11 @@ export function validateBookingRequest({
     return { ok: false, status: 400, error: "invalid_request" };
   }
   if (Object.keys(body).some((key) => !VALID_KEYS.has(key))) {
+    return { ok: false, status: 400, error: "invalid_request" };
+  }
+
+  // The browser honeypot is optional, must remain empty, and is never persisted.
+  if (body.website !== undefined && (typeof body.website !== "string" || body.website.length > 200 || body.website.trim() !== "")) {
     return { ok: false, status: 400, error: "invalid_request" };
   }
 
