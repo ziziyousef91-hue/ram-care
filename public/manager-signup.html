@@ -39,7 +39,7 @@
     <section class="card">
       <h2>الحساب باسم صاحبه</h2>
       <p class="muted">استخدمي جهازك الشخصي وبريدًا تتحكمين به. ستُرسل رسالة تأكيد إلى هذا البريد. لا تشاركي كلمة المرور مع المطوّر أو البائع.</p>
-      <p class="notice warning">إنشاء الحساب لا يمنح صلاحية المدير ولا يفتح ملفات العيادة. بعد تأكيد البريد، يجب على المدير الحالي التحقق من الحساب وترشيحه ثم منحه الصلاحية صراحةً. لا تستخدمي هذه الصفحة من معاينة أو مشروع Firebase اختباري.</p>
+      <p class="notice warning">إنشاء الحساب وتأكيد البريد لا يمنحان صلاحية المدير ولا يفتحان ملفات العيادة. هذا تثبيت جديد بلا مدير سابق؛ لن تُفعّل صلاحية المالك إلا بعد مراجعة وربط خدمات الخادم وقواعد Firestore وتشغيل إجراء تهيئة أول مدير المعتمد. لا تستخدمي هذه الصفحة من معاينة أو مشروع Firebase اختباري.</p>
       <form id="ownerSignupForm" autocomplete="on">
         <label for="ownerEmail">بريد مالك العيادة</label>
         <input id="ownerEmail" type="email" autocomplete="email" required maxlength="254" />
@@ -58,7 +58,7 @@
         <button class="primary" id="ownerExistingSubmit" type="submit" disabled>تسجيل الدخول وإعادة إرسال رسالة التحقق عند الحاجة</button>
         <button class="secondary" id="backToOwnerSignupButton" type="button">العودة إلى إنشاء حساب جديد</button>
       </form>
-      <div id="ownerSignupNotice" class="notice" role="status" aria-live="polite">الحساب لا يتفعّل كمدير تلقائيًا؛ يجب تأكيد البريد ثم اعتماد المدير الحالي.</div>
+      <div id="ownerSignupNotice" class="notice" role="status" aria-live="polite">الحساب لا يتفعّل كمدير تلقائيًا. في هذا التثبيت الجديد، تفعيل المالك يتطلب مراجعة وربط الخادم وقواعد البيانات ثم تهيئة أول مدير بأمان.</div>
     </section>
     <p class="footer"><a href="./index.html">العودة إلى تسجيل الدخول</a> · <a href="./privacy.html">سياسة الخصوصية</a></p>
   </main>
@@ -77,8 +77,8 @@
       messagingSenderId: "571061190162",
       appId: "1:571061190162:web:4852879f37c6601861a2cb"
     };
-    // Keep empty until a clinic-owned production Firebase project is approved.
-    const approvedFirebaseProjectId = "";
+    // Auth-only signup is approved for the selected clinic project. Staff, patient, and manager data access remain guarded separately.
+    const approvedFirebaseProjectId = "ram-clinics-f55dd";
     const approvedHosts = new Set(["ram-clinics-ui.pages.dev"]);
     const isApprovedNativeShell = typeof window.Capacitor?.isNativePlatform === "function"
       && window.Capacitor.isNativePlatform()
@@ -140,13 +140,13 @@
           signedInUser = credential.user;
           await reload(signedInUser);
           if (signedInUser.emailVerified) {
-            showMessage("بريدك مؤكّد بالفعل. تسجيل الدخول هنا لا يمنح صلاحية المدير؛ تواصلي مع مسؤول العيادة لترشيح حسابك.", "success");
+            showMessage("بريدك مؤكّد بالفعل. لم تُمنح صلاحية المدير؛ هذا التثبيت الجديد يحتاج إلى تهيئة أول مدير بعد اكتمال ربط الخادم وقواعد البيانات.", "success");
           } else {
             await sendEmailVerification(signedInUser, {
-              url: "https://ram-clinics-ui.pages.dev/index.html",
+              url: "https://ram-clinics-ui.pages.dev/manager-signup.html",
               handleCodeInApp: false
             });
-            showMessage("تم إرسال رسالة تأكيد جديدة إلى بريدك. افتحي الرسالة ثم تواصلي مع مسؤول العيادة لترشيح حسابك. لم تُمنح صلاحية المدير.", "success");
+            showMessage("تم إرسال رسالة تأكيد جديدة إلى بريدك. افتحي الرسالة لتأكيد البريد. لم تُمنح صلاحية المدير؛ تهيئة المالك ستتم بعد استكمال مراجعة وربط الخادم وقواعد البيانات.", "success");
           }
           existingForm.reset();
         } catch (error) {
@@ -201,7 +201,7 @@
             console.error("Owner signup sign-out failed:", error);
           }
           form.reset();
-          showMessage("تم إنشاء الحساب وإرسال رسالة تأكيد إلى بريدك. لم تُمنح صلاحية المدير. افتحي رسالة التأكيد من بريدك، ثم تواصلي مع مسؤول العيادة لترشيح حسابك بعد التحقق.", "success");
+          showMessage("تم إنشاء حساب الدخول وإرسال رسالة تأكيد إلى بريدك. لم تُمنح صلاحية المدير أو الوصول إلى بيانات العيادة. بعد تأكيد البريد، يلزم إكمال تهيئة أول مدير بأمان عقب ربط الخادم وقواعد البيانات.", "success");
         } catch (error) {
           if (auth.currentUser) {
             try { await signOut(auth); } catch (signOutError) {
