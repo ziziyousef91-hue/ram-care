@@ -41,15 +41,21 @@ function normalizedString(value, maxLength) {
     : "";
 }
 
-function dateInTimeZone(date, timeZone) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
+function dateTimeInTimeZone(date, timeZone) {
+  const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
   }).formatToParts(date);
   const get = (type) => parts.find((part) => part.type === type)?.value;
-  return `${get("year")}-${get("month")}-${get("day")}`;
+  return {
+    date: `${get("year")}-${get("month")}-${get("day")}`,
+    minutes: Number(get("hour")) * 60 + Number(get("minute")),
+  };
 }
 
 export function validateBookingRequest({
@@ -125,15 +131,22 @@ export function validateBookingRequest({
     return { ok: false, status: 400, error: "consent_required" };
   }
 
-  let todayInClinic;
+  let clinicNow;
   try {
     if (typeof clinicTimeZone !== "string" || clinicTimeZone.length > 100) throw new Error("invalid timezone");
-    todayInClinic = dateInTimeZone(now, clinicTimeZone);
+    clinicNow = dateTimeInTimeZone(now, clinicTimeZone);
   } catch {
     return { ok: false, status: 503, error: "booking_not_configured" };
   }
-  if (preferredDate < todayInClinic) {
+  if (preferredDate < clinicNow.date) {
     return { ok: false, status: 400, error: "invalid_request" };
+  }
+  // A same-day request must target a future slot in the clinic's local time.
+  if (preferredDate === clinicNow.date) {
+    const [hour, minute] = preferredTime.split(":").map(Number);
+    if (hour * 60 + minute <= clinicNow.minutes) {
+      return { ok: false, status: 400, error: "invalid_request" };
+    }
   }
 
   return {
