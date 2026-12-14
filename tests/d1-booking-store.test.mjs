@@ -98,3 +98,18 @@ test("D1 store uses conditional status update and verified subject, then disting
   });
   assert.deepEqual(missing, { kind: "not_found" });
 });
+
+
+test("D1 store refuses missing consent or a non-pending initial status before SQL", async () => {
+  for (const invalid of [
+    { ...validBooking, consent: false },
+    { ...validBooking, consent: undefined },
+    { ...validBooking, status: "confirmed" },
+    { ...validBooking, status: "cancelled" },
+  ]) {
+    const db = fakeD1();
+    const store = createD1BookingStore(db);
+    await assert.rejects(() => store.createBooking(invalid), TypeError);
+    assert.equal(db.calls.length, 0);
+  }
+});
