@@ -16,27 +16,34 @@ test("the published Pages root links to distinct portal pages in the public outp
   }
 });
 
-test("the public booking page is a separate no-password form and fails closed on unapproved hosts/projects", async () => {
+test("the public booking page is a separate no-password form and stays fail-closed until D1 and Turnstile are ready", async () => {
   const html = await page("booking.html");
 
   assert.match(html, /id="publicBookingForm"/);
   assert.match(html, /id="bookingSubmit" type="submit" disabled/,
-    "public booking must default to disabled before JavaScript has validated the host/project");
-  assert.match(html, /button:disabled\s*\{[^}]*cursor:not-allowed[^}]*background:#475569/,
+    "public booking must default to disabled before runtime configuration and Turnstile verification");
+  assert.match(html, /button:disabled\\s*\\{[^}]*cursor:not-allowed[^}]*background:#475569/,
     "blocked booking must look visibly disabled, not like an active primary action");
   assert.doesNotMatch(html, /id="ramLoginGate"/);
-  assert.match(html, /const APPROVED_PUBLIC_BOOKING_PROJECT_ID = ""/);
-  assert.match(html, /مشروع Firebase الخاص بالعيادة محدد بالفعل، لكن خدمة الحجز لم تُنشر وتُختبر بعد عليه/);
-  assert.match(html, /form\.addEventListener\("submit", function \(event\) \{\s*event\.preventDefault\(\);\s*\}, true\)/,
-    "preview must block native form navigation before the host/project guard returns");
-  assert.match(html, /if \(!approvedHost \|\| endpointIsTestOnly \|\| !endpointMatchesApprovedProject\)/);
+  assert.doesNotMatch(html, /submitPublicBooking|APPROVED_PUBLIC_BOOKING_PROJECT_ID/);
+  assert.match(html, /const CONFIG_ENDPOINT = new URL\\("\\/api\\/booking-config", location\\.origin\\)\\.toString\\(\\);/);
+  assert.match(html, /const ENDPOINT = new URL\\("\\/api\\/bookings", location\\.origin\\)\\.toString\\(\\);/);
+  assert.match(html, /form\\.addEventListener\\("submit", function \\(event\\) \\{\\s*event\\.preventDefault\\(\\);\\s*\\}, true\\)/,
+    "form navigation must be blocked before asynchronous configuration checks");
+  assert.match(html, /if \\(!config \\|\\| config\\.enabled !== true \\|\\| !config\\.siteKey\\)/);
+  assert.match(html, /window\\.turnstile\\.getResponse\\(widgetId\\)/);
+  assert.match(html, /"x-turnstile-token": challengeToken/);
   assert.match(html, /credentials: "omit"/);
 
-  const guardIndex = html.indexOf("if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject)");
-  const handlerIndex = html.indexOf('form.addEventListener("submit", async function (event) {');
-  const enableAfterSetupIndex = html.lastIndexOf("submitButton.disabled = false;");
-  assert.ok(guardIndex >= 0 && handlerIndex > guardIndex && enableAfterSetupIndex > handlerIndex,
-    "booking must enable submission only after its guard passes and submit handler is attached");
+  const configGuardIndex = html.indexOf("if (!config || config.enabled !== true || !config.siteKey)");
+  const bookingRequestIndex = html.indexOf("const response = await fetch(ENDPOINT");
+  assert.ok(configGuardIndex >= 0 && bookingRequestIndex > configGuardIndex,
+    "runtime configuration guard must precede any booking API submission");
+
+  const turnstileCallbackIndex = html.indexOf("callback: function () {");
+  const enableButtonIndex = html.indexOf("setButtonEnabled(true);", turnstileCallbackIndex);
+  assert.ok(turnstileCallbackIndex >= 0 && enableButtonIndex > turnstileCallbackIndex,
+    "only a successful Turnstile callback may enable submission");
 });
 
 test("patient portal requires a verified linked patient profile before showing records", async () => {
