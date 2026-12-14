@@ -4151,7 +4151,9 @@
     // ========== تحديث الإحصائيات والواجهة ==========
     function renderStats() {
       document.getElementById("statTotalPatients").textContent = state.patients.length;
-      document.getElementById("statPendingBookings").textContent = state.bookings.filter(b => !b.arrived && b.status !== "ملغي").length;
+      const firestorePendingBookings = state.bookings.filter(b => !b.arrived && b.status !== "ملغي").length;
+      const d1PendingBookings = d1Bookings.filter(b => !b.arrived && b.d1Status !== "cancelled").length;
+      document.getElementById("statPendingBookings").textContent = firestorePendingBookings + d1PendingBookings;
 
       const doneSes = state.sessions.filter(s => s.status === "تمت").length;
       const doneSubSlots = state.subs.reduce((acc, sub) => acc + (sub.slots || []).filter(x => x.done).length, 0);
