@@ -1958,6 +1958,7 @@
       const notice = reason || "تم تعطيل الحساب أو تغيير صلاحياته أثناء الجلسة. تم إخفاء البيانات وتسجيل الخروج؛ تواصلي مع مسؤول النظام.";
       pendingAuthNotice = notice;
       clearSensitiveLocalData(uid, false);
+      setDashboardLocked(true);
       loginGate.style.display = "flex";
       logoutBtn.hidden = true;
       try {
@@ -2397,6 +2398,7 @@
       staffData = { contacts: [], medical: [], treatment: [] };
       renderAll();
       roleSelect.disabled = true;
+      setDashboardLocked(true);
       loginGate.style.display = "flex";
       logoutBtn.hidden = true;
       loginMessage.textContent = "جاري التحقق من صلاحيات الموظف...";
@@ -2447,6 +2449,7 @@
       const notice = "تم تسجيل خروج هذا الحساب من تبويب آخر. تم إخفاء بياناته المحلية مع الاحتفاظ بأي تعديلات أوفلاين للمراجعة.";
       pendingAuthNotice = notice;
       clearSensitiveLocalData(signOutUid, false);
+      setDashboardLocked(true);
       loginGate.style.display = "flex";
       logoutBtn.hidden = true;
       loginMessage.textContent = notice;
