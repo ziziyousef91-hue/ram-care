@@ -41,7 +41,7 @@ test("manager bootstrap is inert unless explicitly enabled with configured prere
     headers: { origin: ORIGIN, "content-type": "application/json" },
     body: JSON.stringify({ bootstrapToken: "synthetic-only" }),
   });
-  const response = await handleD1ApiRequest(request, {});
+  const response = await handleD1ApiRequest(request, { RAM_CLINICS_PUBLIC_ORIGIN: ORIGIN });
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { error: "service_unavailable" });
 });
