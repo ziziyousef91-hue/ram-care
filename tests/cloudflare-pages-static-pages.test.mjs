@@ -64,6 +64,14 @@ test("main dashboard login remains fail-closed until a production Firebase proje
   assert.match(html, /const approvedProductionFirebaseProjectId = ""/);
   assert.match(html, /firebaseConfig\.projectId !== approvedProductionFirebaseProjectId/);
   assert.match(html, /Blocked app initialization: Firebase project is not explicitly approved/);
+  assert.match(html, /id="ramLoginSubmit" type="submit" disabled/,
+    "the login button must default to disabled in static HTML, before any scripts load");
+
+  const projectGuardIndex = html.indexOf("firebaseConfig.projectId !== approvedProductionFirebaseProjectId");
+  const enableLoginIndex = html.indexOf("loginSubmit.disabled = false;");
+  const loginHandlerIndex = html.indexOf('loginForm.addEventListener("submit", async e => {');
+  assert.ok(projectGuardIndex >= 0 && enableLoginIndex > projectGuardIndex && enableLoginIndex < loginHandlerIndex,
+    "login should only be enabled after the project guard and immediately before the configured submit handler");
 });
 
 test("the staff dashboard is inert and hidden from assistive technology until authorization succeeds", async () => {
