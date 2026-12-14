@@ -64,6 +64,7 @@ test("validator rejects impossible/past dates and disallowed booking values", ()
     { preferredTime: "03:00" },
     { patientName: " " },
     { phone: "" },
+    { phone: "....... " },
   ]) {
     assert.equal(request(overrides).ok, false, JSON.stringify(overrides));
   }
