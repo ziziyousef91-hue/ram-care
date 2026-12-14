@@ -9,6 +9,7 @@ on:
       - 'tests/d1-schema.test.mjs'
       - 'tests/d1-booking-validation.test.mjs'
       - 'tests/d1-route-handler.test.mjs'
+      - 'tests/d1-booking-store.test.mjs'
       - '.github/workflows/d1-schema-tests.yml'
   pull_request:
     paths:
@@ -39,4 +40,4 @@ jobs:
           node-version: '24'
 
       - name: Run isolated SQLite/D1 schema and booking validation tests
-        run: node --test tests/d1-schema.test.mjs tests/d1-booking-validation.test.mjs tests/d1-route-handler.test.mjs
+        run: node --test tests/d1-schema.test.mjs tests/d1-booking-validation.test.mjs tests/d1-route-handler.test.mjs tests/d1-booking-store.test.mjs
