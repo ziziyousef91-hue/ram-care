@@ -24,6 +24,8 @@ test("the public booking page is a separate no-password form and fails closed on
     "public booking must default to disabled before JavaScript has validated the host/project");
   assert.doesNotMatch(html, /id="ramLoginGate"/);
   assert.match(html, /const APPROVED_PUBLIC_BOOKING_PROJECT_ID = ""/);
+  assert.match(html, /form\.addEventListener\("submit", function \(event\) \{\s*event\.preventDefault\(\);\s*\}, true\)/,
+    "preview must block native form navigation before the host/project guard returns");
   assert.match(html, /if \(!approvedHost \|\| endpointIsTestOnly \|\| !endpointMatchesApprovedProject\)/);
   assert.match(html, /credentials: "omit"/);
 
