@@ -39,7 +39,7 @@ Do not set the three feature flags to true as part of initial deployment. If any
 ## Release gates
 
 1. Apply the migration to a **disposable clinic-owned staging D1 database**, not a database containing real patient information, and verify all required tables and triggers.
-2. Set up \`RAM_CLINICS_PUBLIC_ORIGIN\`, Turnstile site/secret keys and the long random \`RAM_CLINICS_RATE_LIMIT_HASH_SECRET\` as the correct Cloudflare Pages variables/secrets; keep all feature flags false until the staged end-to-end path passes.
+2. Set up `RAM_CLINICS_PUBLIC_ORIGIN`, Turnstile site/secret keys and the long random `RAM_CLINICS_RATE_LIMIT_HASH_SECRET` as the correct Cloudflare Pages variables/secrets; keep all feature flags false until the staged end-to-end path passes.
 3. Verify the full public request → D1 → reception panel → status/arrival/patient-link audit → linked patient portal read, including disabled-feature behavior and inactive/wrong-role accounts.
 4. Test wrong origins, oversized input, rate-limit exhaustion, Turnstile failure, conflicting status changes, anonymous staff/patient requests and manager-takeover safety.
 5. Review the staged dual-store behavior and buyer-owned manager handoff; test a protected Pages preview.
