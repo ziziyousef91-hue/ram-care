@@ -105,3 +105,52 @@ test("status audit requires an existing request and a real status transition", (
     db.close();
   }
 });
+
+
+test("status transitions are constrained and audit is written atomically by trigger", () => {
+  const db = setup();
+  try {
+    insertBooking(db);
+    const result = db.prepare(`
+      UPDATE booking_requests
+      SET status = 'confirmed', status_updated_by = 'staff-test-subject',
+          updated_at = '2030-01-01T10:01:00.000Z'
+      WHERE request_id = 'SYNTH-REQ-001' AND status = 'pending'
+    `).run();
+    assert.equal(result.changes, 1);
+    assert.deepEqual({ ...db.prepare(`
+      SELECT previous_status, new_status, changed_by_subject, changed_at
+      FROM booking_status_audit WHERE request_id = 'SYNTH-REQ-001'
+    `).get() }, {
+      previous_status: "pending",
+      new_status: "confirmed",
+      changed_by_subject: "staff-test-subject",
+      changed_at: "2030-01-01T10:01:00.000Z",
+    });
+
+    assert.throws(() => db.prepare(`
+      UPDATE booking_requests SET status = 'pending', status_updated_by = 'staff-test-subject',
+        updated_at = '2030-01-01T10:02:00.000Z'
+      WHERE request_id = 'SYNTH-REQ-001'
+    `).run(), /invalid_status_transition/i);
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM booking_status_audit").get().count, 1);
+  } finally {
+    db.close();
+  }
+});
+
+test("status change without verified staff subject is rejected and creates no audit", () => {
+  const db = setup();
+  try {
+    insertBooking(db);
+    assert.throws(() => db.prepare(`
+      UPDATE booking_requests SET status = 'confirmed', status_updated_by = NULL,
+        updated_at = '2030-01-01T10:02:00.000Z'
+      WHERE request_id = 'SYNTH-REQ-001'
+    `).run(), /status_change_requires_staff_subject/i);
+    assert.equal(db.prepare("SELECT status FROM booking_requests").get().status, "pending");
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM booking_status_audit").get().count, 0);
+  } finally {
+    db.close();
+  }
+});
