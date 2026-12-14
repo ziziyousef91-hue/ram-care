@@ -8,7 +8,10 @@ PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS booking_requests (
   request_id TEXT PRIMARY KEY NOT NULL,
   patient_name TEXT NOT NULL CHECK (length(trim(patient_name)) BETWEEN 2 AND 120),
-  phone TEXT NOT NULL CHECK (length(trim(phone)) BETWEEN 7 AND 30),
+  phone TEXT NOT NULL CHECK (
+    length(trim(phone)) BETWEEN 7 AND 30
+    AND phone GLOB '*[0-9]*'
+  ),
   branch TEXT NOT NULL CHECK (branch IN (
     'الفرع الرئيسي',
     'فرع التغذية العلاجية',
