@@ -103,13 +103,13 @@ test("public booking remains disabled until its Cloud Functions project matches 
   const allowlist = html.indexOf('const APPROVED_PUBLIC_BOOKING_PROJECT_ID = ""');
   const endpointProjectParse = html.indexOf("const endpointProjectId = ENDPOINT.match");
   const guard = html.indexOf("if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject)");
-  const submitListener = html.indexOf('form.addEventListener("submit"');
+  const submitListener = html.indexOf('form.addEventListener("submit", async function (event) {');
 
   assert.ok(endpoint >= 0, "booking endpoint is explicit and reviewable");
   assert.ok(allowlist > endpoint, "booking allowlist is present and stays empty until approval");
   assert.ok(endpointProjectParse > allowlist, "the project ID is extracted from the endpoint hostname");
   assert.ok(guard > endpointProjectParse, "booking requires an approved host and matching project");
-  assert.ok(submitListener > guard, "no booking submission handler is enabled before the project gate");
+  assert.ok(submitListener > guard, "the actual booking network submission handler is not attached before the project gate");
   assert.match(html.slice(guard, submitListener), /return;/);
 });
 

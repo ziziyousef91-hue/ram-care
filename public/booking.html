@@ -27,7 +27,8 @@
     .consent input { width:20px; min-height:20px; margin-top:4px; flex:0 0 auto; accent-color:var(--primary); }
     button { width:100%; margin-top:20px; border:0; border-radius:12px; min-height:48px; padding:12px 16px; background:var(--primary); color:white; font:inherit; font-weight:750; cursor:pointer; }
     button:hover { background:var(--primary2); }
-    button:disabled { opacity:.65; cursor:wait; }
+    button:disabled { opacity:.62; cursor:not-allowed; background:#475569; color:#e2e8f0; filter:grayscale(.55); }
+    button:disabled:hover { background:#475569; }
     .notice { margin-top:16px; padding:12px 14px; border-radius:12px; background:var(--field); border:1px solid var(--line); color:var(--muted); font-size:.9rem; }
     .notice.success { border-color:#34d399; color:#a7f3d0; }
     .notice.error { border-color:#f87171; color:var(--danger); }
@@ -107,7 +108,7 @@
         </label>
         <p class="privacy">راجعي <a href="./privacy.html">سياسة الخصوصية</a> قبل إرسال الطلب.</p>
 
-        <button id="bookingSubmit" type="submit">إرسال طلب الحجز</button>
+        <button id="bookingSubmit" type="submit" disabled>إرسال طلب الحجز</button>
         <div id="bookingResult" class="notice" role="status" aria-live="polite">لن تُطلب منك كلمة مرور أو بيانات دخول.</div>
       </form>
     </section>
@@ -157,6 +158,13 @@
         result.className = "notice" + (kind ? " " + kind : "");
       }
 
+      // Always suppress native form navigation first. If the approval guard
+      // returns early or later scripts fail, user-entered data must never be
+      // appended to the page URL as a default GET submission.
+      form.addEventListener("submit", function (event) {
+        event.preventDefault();
+      }, true);
+
       const approvedHost = location.hostname === "ram-clinics-ui.pages.dev";
       const endpointIsTestOnly = endpointProjectId === "ram-care-security-test";
       const endpointMatchesApprovedProject = Boolean(APPROVED_PUBLIC_BOOKING_PROJECT_ID)
@@ -176,7 +184,9 @@
 
       setDateLimits();
 
+      // Keep the button disabled until the host/project guard passed and the safe handler is attached.
       form.addEventListener("submit", async function (event) {
+
         event.preventDefault();
         if (!form.reportValidity()) return;
 
@@ -225,6 +235,7 @@
           submitButton.textContent = "إرسال طلب الحجز";
         }
       });
+      submitButton.disabled = false;
     })();
   </script>
 </body>
