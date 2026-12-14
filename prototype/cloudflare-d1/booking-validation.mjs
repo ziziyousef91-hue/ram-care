@@ -43,7 +43,20 @@ function normalizedString(value, maxLength) {
 
 export function validateBookingRequest({ method, contentType, contentLength, origin, expectedOrigin, rawBody, now = new Date() }) {
   if (method !== "POST") return { ok: false, status: 405, error: "method_not_allowed" };
-  if (typeof origin !== "string" || origin !== expectedOrigin) {
+  // expectedOrigin must come from trusted server configuration, never from the request.
+  let configuredOrigin;
+  try {
+    const parsed = new URL(expectedOrigin);
+    if (parsed.protocol !== "https:" || parsed.origin !== expectedOrigin
+        || parsed.username || parsed.password || parsed.pathname !== "/"
+        || parsed.search || parsed.hash) {
+      return { ok: false, status: 503, error: "booking_not_configured" };
+    }
+    configuredOrigin = parsed.origin;
+  } catch {
+    return { ok: false, status: 503, error: "booking_not_configured" };
+  }
+  if (typeof origin !== "string" || origin !== configuredOrigin) {
     return { ok: false, status: 403, error: "origin_not_allowed" };
   }
   if (typeof contentType !== "string" || !/^application\/json(?:\s*;|\s*$)/i.test(contentType)) {
@@ -53,8 +66,15 @@ export function validateBookingRequest({ method, contentType, contentLength, ori
   if (declaredLength !== null && (!Number.isSafeInteger(declaredLength) || declaredLength < 0 || declaredLength > MAX_BOOKING_BODY_BYTES)) {
     return { ok: false, status: 413, error: "request_too_large" };
   }
-  if (typeof rawBody !== "string" || new TextEncoder().encode(rawBody).byteLength > MAX_BOOKING_BODY_BYTES) {
+  if (typeof rawBody !== "string") {
+    return { ok: false, status: 400, error: "invalid_request" };
+  }
+  const actualLength = new TextEncoder().encode(rawBody).byteLength;
+  if (actualLength > MAX_BOOKING_BODY_BYTES) {
     return { ok: false, status: 413, error: "request_too_large" };
+  }
+  if (declaredLength !== null && declaredLength !== actualLength) {
+    return { ok: false, status: 400, error: "invalid_request" };
   }
 
   let body;
