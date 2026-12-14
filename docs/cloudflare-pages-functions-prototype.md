@@ -14,7 +14,7 @@ All prototype routes return HTTP 405 for non-GET methods. They do not accept cre
 
 The Cloudflare Pages build output directory is configured as `public`, so that directory is the website root in a deployment. Open the main UI at `/` or `/index.html`; open standalone pages at `/booking.html`, `/patient.html`, `/staff-request.html`, `/manager-signup.html`, and `/privacy.html`. Do **not** prefix deployed URLs with `/public/`; that is a repository path, not a path in the published site.
 
-On preview hostnames, Firebase-dependent signup and booking actions are expected to remain disabled. Do not bypass those host/project approval guards merely to make a preview form submit. The static `/review-build.json` file is a non-production marker used to compare a deployed preview asset with the source branch; it explicitly reports `productionReady: false` and `clinicDataAccess: disabled`. It is not a release approval.
+On preview hostnames, Firebase-dependent signup and booking actions are expected to remain disabled. Do not bypass those host/project approval guards merely to make a preview form submit. The static `/review-build.json` file is a generic non-production safety marker; it does not identify a Git commit. Use `/api/prototype/build-info` to confirm the exact deployed branch, commit SHA, and Pages URL. That route returns only validated public metadata fields and never serializes the environment object. Both endpoints remain prototype-only and are not a release approval.
 
 ## Tests
 
