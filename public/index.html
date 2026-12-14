@@ -1049,8 +1049,8 @@
       appId: "1:571061190162:web:4852879f37c6601861a2cb"
     };
 
-    // Keep empty until the clinic-owned production Firebase project is explicitly approved.
-    const approvedProductionFirebaseProjectId = "";
+    // Explicitly approved clinic-owned Firebase project; the host and project checks still apply.
+    const approvedProductionFirebaseProjectId = "ram-clinics-f55dd";
 
     // Safety boundary: branch previews and alternate hosts must never connect to production Firebase.
     // Only the explicitly approved production hostname may initialize the live project.
