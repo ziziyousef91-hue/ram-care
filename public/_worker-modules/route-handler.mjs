@@ -127,6 +127,46 @@ export function createBookingApi(deps = {}) {
       });
     }
 
+    if (path === "/api/patient/bookings") {
+      if (request.method !== "GET") return json(405, { error: "method_not_allowed" });
+      if (deps.patientBookingsEnabled !== true || !deps.expectedOrigin
+          || !deps.verifyFirebaseIdToken || !deps.resolveActivePatient
+          || !deps.db?.listPatientBookings) return unavailable();
+      if (url.origin !== deps.expectedOrigin) return json(403, { error: "origin_not_allowed" });
+
+      const token = bearerToken(request);
+      if (!token) return json(401, { error: "unauthorized" });
+      try {
+        const identity = await deps.verifyFirebaseIdToken(token);
+        if (!identity || typeof identity.sub !== "string" || !identity.sub) {
+          return json(401, { error: "unauthorized" });
+        }
+        const profile = await deps.resolveActivePatient(identity.sub, token, identity);
+        if (!profile || profile.active !== true || profile.role !== "patient"
+            || typeof profile.patientId !== "string" || !profile.patientId
+            || profile.patientId.length > 512 || profile.patientId.includes("/")
+            || profile.patientId === "." || profile.patientId === "..") {
+          return json(403, { error: "forbidden" });
+        }
+        const rows = await deps.db.listPatientBookings(profile.patientId);
+        const bookings = Array.isArray(rows) ? rows.filter(row => row && typeof row === "object" && !Array.isArray(row)
+          && typeof row.branch === "string" && typeof row.visitType === "string"
+          && typeof row.preferredDate === "string" && typeof row.preferredTime === "string"
+          && ["pending", "confirmed", "cancelled"].includes(row.status))
+          .map(row => ({
+            branch: row.branch,
+            visitType: row.visitType,
+            date: row.preferredDate,
+            time: row.preferredTime,
+            status: row.status,
+            createdAt: typeof row.createdAt === "string" ? row.createdAt : ""
+          })) : [];
+        return json(200, { bookings });
+      } catch {
+        return unavailable();
+      }
+    }
+
     if (path === "/api/staff/bookings") {
       if (request.method !== "GET") return json(405, { error: "method_not_allowed" });
       if (!deps.verifyFirebaseIdToken || !deps.resolveActiveRole || !deps.db?.listBookings) {
