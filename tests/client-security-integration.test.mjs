@@ -94,7 +94,10 @@ test("public booking Cloud Function requires an explicitly approved non-test Fir
   const booking = readFileSync(new URL("../functions/public-booking.js", import.meta.url), "utf8");
   const projectGuard = readFileSync(new URL("../functions/project-guard.js", import.meta.url), "utf8");
 
-  assert.match(index, /const approvedProjectId = process\.env\.RAM_CLINICS_APPROVED_PROJECT_ID \|\| ""/);
+  assert.match(index, /const APPROVED_CLINIC_FIREBASE_PROJECT_ID = "ram-clinics-f55dd"/);
+  assert.match(index, /const configuredApproval = process\.env\.RAM_CLINICS_APPROVED_PROJECT_ID \|\| ""/);
+  assert.match(index, /const approvedProjectId = !configuredApproval \|\| configuredApproval === APPROVED_CLINIC_FIREBASE_PROJECT_ID/);
+  assert.match(index, /\? APPROVED_CLINIC_FIREBASE_PROJECT_ID\s*:\s*""/);
   assert.match(index, /createPublicBookingHandler\(\{[\s\S]*?projectId: runtimeProjectId,[\s\S]*?approvedProjectId/);
   const callableBlocks = [...index.matchAll(/export const [A-Za-z0-9_]+ = onCall\([\s\S]*?\n\);/g)]
     .map(match => match[0]);
