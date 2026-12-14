@@ -59,6 +59,35 @@ test("Firebase verifier rejects malformed or oversized tokens without contacting
   }
 });
 
+function schemaReadyFakeDb() {
+  return {
+    prepare() {
+      return {
+        bind(...names) {
+          return {
+            async all() { return { results: names.map((name) => ({ name })) }; },
+          };
+        },
+      };
+    },
+  };
+}
+
+test("public booking remains disabled when a configured HMAC secret is too short", async () => {
+  const response = await publicBookingConfig(new Request(ORIGIN + "/api/booking-config"), {
+    DB: schemaReadyFakeDb(),
+    RAM_CLINICS_PUBLIC_ORIGIN: ORIGIN,
+    RAM_CLINICS_PUBLIC_BOOKING_ENABLED: "true",
+    RAM_CLINICS_RECEPTION_D1_READY: "true",
+    RAM_CLINICS_TURNSTILE_SITE_KEY: "synthetic-site-key",
+    RAM_CLINICS_TURNSTILE_SECRET_KEY: "synthetic-secret",
+    RAM_CLINICS_RATE_LIMIT_HASH_SECRET: "too-short",
+  });
+  const body = await response.json();
+  assert.equal(body.enabled, false);
+  assert.equal(body.siteKey, undefined);
+});
+
 test("public D1 API does not accept unexpected paths", async () => {
   const request = new Request(ORIGIN + "/api/private/unrelated", { method: "GET" });
   const response = await handleD1ApiRequest(request, {});
