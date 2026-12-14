@@ -131,7 +131,6 @@
       const dateInput = document.getElementById("bookingDate");
       let config = null;
       let widgetId = null;
-      let turnstileReady = false;
       let submitting = false;
 
       function cairoToday() {
@@ -168,7 +167,7 @@
       }
 
       function resetChallenge() {
-        if (turnstileReady && widgetId !== null && window.turnstile) {
+        if (widgetId !== null && window.turnstile && typeof window.turnstile.reset === "function") {
           try { window.turnstile.reset(widgetId); } catch (_) {}
         }
         setButtonEnabled(false);
@@ -235,17 +234,14 @@
             sitekey: config.siteKey,
             action: "ram_clinics_public_booking",
             callback: function () {
-              turnstileReady = true;
               challengeNotice.textContent = "اكتمل فحص الحماية. يمكنك إرسال طلب الحجز.";
               setButtonEnabled(true);
             },
             "expired-callback": function () {
-              turnstileReady = false;
               challengeNotice.textContent = "انتهت صلاحية فحص الحماية. أعيدي الفحص للمتابعة.";
               setButtonEnabled(false);
             },
             "error-callback": function () {
-              turnstileReady = false;
               challengeNotice.textContent = "تعذر إكمال فحص الحماية. لم يتم إرسال أي طلب.";
               setButtonEnabled(false);
             }
@@ -268,7 +264,6 @@
           ? window.turnstile.getResponse(widgetId)
           : "";
         if (!challengeToken) {
-          turnstileReady = false;
           setButtonEnabled(false);
           showMessage("أكملي فحص الحماية قبل إرسال الطلب. لم يتم إرسال أي طلب.", "error");
           return;
@@ -321,7 +316,6 @@
           showMessage("تعذر إرسال الطلب. لم يتم تأكيد أي حجز؛ حاولي مرة أخرى لاحقًا.", "error");
         } finally {
           submitting = false;
-          turnstileReady = false;
           resetChallenge();
           submitButton.textContent = "إرسال طلب الحجز";
         }
