@@ -65,7 +65,8 @@ async function hmacHex(secret, value) {
 }
 
 async function consumeRateLimit(env, rawKey) {
-  if (!env.DB || !env.RAM_CLINICS_RATE_LIMIT_HASH_SECRET
+  if (!env.DB || typeof env.RAM_CLINICS_RATE_LIMIT_HASH_SECRET !== "string"
+      || env.RAM_CLINICS_RATE_LIMIT_HASH_SECRET.length < 32
       || typeof rawKey !== "string" || rawKey.length < 1 || rawKey.length > 300 || rawKey === "unknown") {
     throw new Error("Rate limiter is not configured");
   }
@@ -167,7 +168,8 @@ async function activateFirstManager(request, env) {
     return json(403, { error: "origin_not_allowed" });
   }
   if (env.RAM_CLINICS_MANAGER_BOOTSTRAP_ENABLED !== "true"
-      || !env.RAM_CLINICS_OWNER_BOOTSTRAP_SECRET
+      || typeof env.RAM_CLINICS_OWNER_BOOTSTRAP_SECRET !== "string"
+      || env.RAM_CLINICS_OWNER_BOOTSTRAP_SECRET.length < 32
       || !env.DB
       || !(await schemaReady(env.DB))) return unavailable();
 
@@ -234,7 +236,8 @@ export async function publicBookingConfig(request, env) {
   let ready = false;
   if (enabledFlags && expectedOrigin && requestOrigin === expectedOrigin
       && env.RAM_CLINICS_TURNSTILE_SITE_KEY && env.RAM_CLINICS_TURNSTILE_SECRET_KEY
-      && env.RAM_CLINICS_RATE_LIMIT_HASH_SECRET && env.DB) {
+      && typeof env.RAM_CLINICS_RATE_LIMIT_HASH_SECRET === "string"
+      && env.RAM_CLINICS_RATE_LIMIT_HASH_SECRET.length >= 32 && env.DB) {
     ready = await schemaReady(env.DB);
   }
   const enabled = Boolean(ready && env.RAM_CLINICS_TURNSTILE_SITE_KEY);
@@ -263,7 +266,8 @@ export async function handleD1ApiRequest(request, env) {
     && hasSchema
     && Boolean(env?.RAM_CLINICS_TURNSTILE_SITE_KEY)
     && Boolean(env?.RAM_CLINICS_TURNSTILE_SECRET_KEY)
-    && Boolean(env?.RAM_CLINICS_RATE_LIMIT_HASH_SECRET);
+    && typeof env?.RAM_CLINICS_RATE_LIMIT_HASH_SECRET === "string"
+    && env.RAM_CLINICS_RATE_LIMIT_HASH_SECRET.length >= 32;
   const staffEnabled = env?.RAM_CLINICS_D1_STAFF_API_ENABLED === "true"
     && env?.RAM_CLINICS_RECEPTION_D1_READY === "true"
     && origin !== null
