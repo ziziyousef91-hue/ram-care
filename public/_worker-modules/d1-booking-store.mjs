@@ -41,7 +41,8 @@ export function createD1BookingStore(db, options = {}) {
       const result = await db.prepare(`
         SELECT request_id AS id, patient_name AS patientName, phone, branch,
                visit_type AS visitType, preferred_date AS preferredDate,
-               preferred_time AS preferredTime, status, created_at AS createdAt
+               preferred_time AS preferredTime, status, created_at AS createdAt,
+               arrived, linked_patient_id AS patientId
         FROM booking_requests
         ORDER BY created_at DESC
         LIMIT ?
@@ -70,6 +71,46 @@ export function createD1BookingStore(db, options = {}) {
         "SELECT request_id FROM booking_requests WHERE request_id = ? LIMIT 1"
       ).bind(bookingId).first();
       return existing ? { kind: "conflict" } : { kind: "not_found" };
+    },
+
+    async updateArrivalWithAudit({ bookingId, arrived, changedBySubject }) {
+      if (typeof arrived !== "boolean" || typeof changedBySubject !== "string"
+          || !changedBySubject.trim() || changedBySubject.length > 128) {
+        return { kind: "invalid_transition" };
+      }
+      const updatedAt = now();
+      const result = await db.prepare(`
+        UPDATE booking_requests
+        SET arrived = ?, status_updated_by = ?, updated_at = ?
+        WHERE request_id = ?
+      `).bind(arrived ? 1 : 0, changedBySubject, updatedAt, bookingId).run();
+      if (Number(result?.meta?.changes) === 1) return { kind: "updated" };
+      const existing = await db.prepare(
+        "SELECT request_id FROM booking_requests WHERE request_id = ? LIMIT 1"
+      ).bind(bookingId).first();
+      return existing ? { kind: "updated" } : { kind: "not_found" };
+    },
+
+    async updatePatientLinkWithAudit({ bookingId, patientId, changedBySubject }) {
+      const validPatientId = patientId === null || (
+        typeof patientId === "string" && patientId.length >= 1 && patientId.length <= 512
+        && !patientId.includes("/") && patientId !== "." && patientId !== ".."
+      );
+      if (!validPatientId || typeof changedBySubject !== "string"
+          || !changedBySubject.trim() || changedBySubject.length > 128) {
+        return { kind: "invalid_transition" };
+      }
+      const updatedAt = now();
+      const result = await db.prepare(`
+        UPDATE booking_requests
+        SET linked_patient_id = ?, status_updated_by = ?, updated_at = ?
+        WHERE request_id = ?
+      `).bind(patientId, changedBySubject, updatedAt, bookingId).run();
+      if (Number(result?.meta?.changes) === 1) return { kind: "updated" };
+      const existing = await db.prepare(
+        "SELECT request_id FROM booking_requests WHERE request_id = ? LIMIT 1"
+      ).bind(bookingId).first();
+      return existing ? { kind: "updated" } : { kind: "not_found" };
     },
   };
 }
