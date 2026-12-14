@@ -1,4 +1,4 @@
-name: Cloudflare D1 Schema Tests
+name: Cloudflare D1 Schema and Runtime Tests
 
 on:
   push:
@@ -11,8 +11,21 @@ on:
       - 'public/booking.html'
       - 'public/_worker-modules/**'
       - 'migrations/0001_d1_booking.sql'
+      - 'tests/d1-schema.test.mjs'
+      - 'tests/d1-booking-validation.test.mjs'
+      - 'tests/d1-route-handler.test.mjs'
+      - 'tests/d1-booking-store.test.mjs'
+      - 'tests/d1-dashboard-booking-adapter.test.mjs'
       - 'tests/d1-runtime.test.mjs'
       - 'tests/cloudflare-pages-advanced-worker.test.mjs'
+      - '.github/workflows/d1-schema-tests.yml'
+  pull_request:
+    paths:
+      - 'prototype/cloudflare-d1/**'
+      - 'public/_worker.js'
+      - 'public/booking.html'
+      - 'public/_worker-modules/**'
+      - 'migrations/0001_d1_booking.sql'
       - 'tests/d1-schema.test.mjs'
       - 'tests/d1-booking-validation.test.mjs'
       - 'tests/d1-route-handler.test.mjs'
@@ -21,19 +34,6 @@ on:
       - 'tests/d1-runtime.test.mjs'
       - 'tests/cloudflare-pages-advanced-worker.test.mjs'
       - 'tests/e2e/public-pages.browser.mjs'
-      - 'public/_worker.js'
-      - 'public/booking.html'
-      - 'public/_worker-modules/**'
-      - 'migrations/0001_d1_booking.sql'
-      - '.github/workflows/d1-schema-tests.yml'
-  pull_request:
-    paths:
-      - 'prototype/cloudflare-d1/**'
-      - 'tests/d1-schema.test.mjs'
-      - 'tests/d1-booking-validation.test.mjs'
-      - 'tests/d1-route-handler.test.mjs'
-      - 'tests/d1-booking-store.test.mjs'
-      - 'tests/d1-dashboard-booking-adapter.test.mjs'
       - '.github/workflows/d1-schema-tests.yml'
   workflow_dispatch:
 
@@ -41,21 +41,25 @@ permissions:
   contents: read
 
 concurrency:
-  group: d1-schema-${{ github.ref }}
+  group: d1-runtime-\${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  test-d1-schema:
+  test-d1-runtime:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
 
-      - name: Set up Node.js 24
+      - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
           node-version: '24'
+          cache: 'npm'
 
-      - name: Run isolated SQLite/D1 schema and booking validation tests
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Run D1 schema, validation, handler, runtime, and Worker tests
         run: node --test tests/d1-schema.test.mjs tests/d1-booking-validation.test.mjs tests/d1-route-handler.test.mjs tests/d1-booking-store.test.mjs tests/d1-dashboard-booking-adapter.test.mjs tests/d1-runtime.test.mjs tests/cloudflare-pages-advanced-worker.test.mjs
