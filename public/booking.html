@@ -157,6 +157,13 @@
         result.className = "notice" + (kind ? " " + kind : "");
       }
 
+      // Always suppress native form navigation first. If the approval guard
+      // returns early or later scripts fail, user-entered data must never be
+      // appended to the page URL as a default GET submission.
+      form.addEventListener("submit", function (event) {
+        event.preventDefault();
+      }, true);
+
       const approvedHost = location.hostname === "ram-clinics-ui.pages.dev";
       const endpointIsTestOnly = endpointProjectId === "ram-care-security-test";
       const endpointMatchesApprovedProject = Boolean(APPROVED_PUBLIC_BOOKING_PROJECT_ID)
