@@ -163,3 +163,23 @@ test("public body is rejected when declared length exceeds the cap before readin
   assert.equal(response.status, 413);
   assert.equal(calls.creates.length, 0);
 });
+
+
+test("staff booking list rejects unsupported methods explicitly", async () => {
+  const api = createBookingApi(deps().options);
+  const response = await api(new Request("https://ram-clinics-ui.pages.dev/api/staff/bookings", { method: "POST" }));
+  assert.equal(response.status, 405);
+});
+
+test("status update requires JSON content type before reading a mutation", async () => {
+  const { options, calls } = deps();
+  const api = createBookingApi(options);
+  const request = new Request("https://ram-clinics-ui.pages.dev/api/staff/bookings/synthetic-id/status", {
+    method: "PATCH",
+    headers: { authorization: "Bearer synthetic-token", "content-type": "text/plain" },
+    body: JSON.stringify({ status: "confirmed" }),
+  });
+  const response = await api(request);
+  assert.equal(response.status, 415);
+  assert.equal(calls.updates.length, 0);
+});
