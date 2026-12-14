@@ -7,11 +7,13 @@ on:
     paths:
       - 'prototype/cloudflare-d1/**'
       - 'tests/d1-schema.test.mjs'
+      - 'tests/d1-booking-validation.test.mjs'
       - '.github/workflows/d1-schema-tests.yml'
   pull_request:
     paths:
       - 'prototype/cloudflare-d1/**'
       - 'tests/d1-schema.test.mjs'
+      - 'tests/d1-booking-validation.test.mjs'
       - '.github/workflows/d1-schema-tests.yml'
   workflow_dispatch:
 
@@ -35,5 +37,5 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Run isolated SQLite/D1 schema tests with synthetic data
-        run: node --test tests/d1-schema.test.mjs
+      - name: Run isolated SQLite/D1 schema and booking validation tests
+        run: node --test tests/d1-schema.test.mjs tests/d1-booking-validation.test.mjs
