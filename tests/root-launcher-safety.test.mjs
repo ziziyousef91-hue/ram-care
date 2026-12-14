@@ -70,7 +70,9 @@ test("owner signup uses the explicit clinic Firebase project for identity creati
   assert.ok(testProjectGuard > hostGuard, "the signup test-project guard follows the host guard");
   assert.ok(approvedProjectGuard > testProjectGuard, "signup also requires explicit project approval");
   assert.ok(initialize > approvedProjectGuard, "Auth cannot initialize before project approval");
-  assert.match(html, /const approvedFirebaseProjectId = "ram-clinics-f55dd"/);\n  assert.match(html, /لا يمنحان صلاحية المدير/);\n  assert.doesNotMatch(html, /setCustomUserClaims|grantManagerRole|managerRegistryV1/);
+  assert.match(html, /const approvedFirebaseProjectId = "ram-clinics-f55dd"/);
+  assert.match(html, /لا يمنحان صلاحية المدير/);
+  assert.doesNotMatch(html, /setCustomUserClaims|grantManagerRole|managerRegistryV1/);
   assert.match(html.slice(hostGuard, testProjectGuard), /نسخة معاينة غير متصلة/);
   assert.match(html.slice(testProjectGuard, approvedProjectGuard), /إعداد هذه النسخة ما زال يشير إلى مشروع Firebase اختباري/);
   assert.match(html.slice(approvedProjectGuard, initialize), /لم يتم اعتماد مشروع Firebase/);
