@@ -43,6 +43,8 @@ test("maps only the supported status vocabulary", () => {
 test("rejects missing fields, invalid dates, and unknown status values", () => {
   assert.throws(() => d1RowToDashboardBooking({ ...row, phone: "" }), /phone is required/);
   assert.throws(() => d1RowToDashboardBooking({ ...row, preferred_date: "2030-02-30" }), /invalid date/);
+  assert.throws(() => d1RowToDashboardBooking({ ...row, preferred_time: "25:90" }), /unsupported time/);
+  assert.throws(() => d1RowToDashboardBooking({ ...row, preferred_time: "15:00" }), /unsupported time/);
   assert.throws(() => d1RowToDashboardBooking({ ...row, status: "arrived" }), /unsupported status/);
 });
 
