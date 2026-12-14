@@ -23,8 +23,8 @@ function includesTag(source, tag, id, requiredAttributes) {
 
 /**
  * Read-only integration diagnostic. It asks Pages' next() pipeline for the
- * actual published /index.html asset and returns only boolean checks, never
- * the HTML itself. No Firebase or clinic data is touched.
+ * actual published /index.html and /booking.html assets and returns only
+ * boolean checks, never either HTML document. No Firebase or clinic data is touched.
  */
 export async function onRequest(context) {
   if (context.request.method !== "GET") {
@@ -37,8 +37,7 @@ export async function onRequest(context) {
 
   let assetResponse;
   try {
-    const assetUrl = new URL("/index.html", context.request.url);
-    assetResponse = await context.next(assetUrl.toString());
+    assetResponse = await context.next(new URL("/index.html", context.request.url).toString());
   } catch {
     return json({
       service: "RAM CLINICS",
@@ -59,21 +58,49 @@ export async function onRequest(context) {
     // A status/content-type result below makes the diagnostic fail closed.
   }
 
+  let bookingResponse = null;
+  let bookingHtml = "";
+  let bookingContentType = "";
+  try {
+    bookingResponse = await context.next(new URL("/booking.html", context.request.url).toString());
+    bookingContentType = bookingResponse.headers.get("content-type") || "";
+    bookingHtml = await bookingResponse.text();
+  } catch {
+    // Booking checks fail closed if its published asset cannot be read.
+  }
+
+  const bookingGuardIndex = bookingHtml.indexOf(
+    "if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject)",
+  );
+  const bookingHandlerIndex = bookingHtml.indexOf(
+    'form.addEventListener("submit", async function (event) {',
+  );
+  const bookingEnableAfterSetupIndex = bookingHtml.lastIndexOf("submitButton.disabled = false;");
+
   const checks = {
     assetIsHtml: assetResponse.ok && /^text\/html(?:\s*;|$)/i.test(contentType),
     pageTitle: /<title>RAM CLINICS\s*\|\s*إدارة العيادات<\/title>/i.test(html),
     loginDisabledByDefault: includesTag(html, "button", "ramLoginSubmit", [
       "\\btype=\"submit\"",
-      "\\bdisabled(?:\\s|=|>)",
+      "\\bdisabled(?:\s|=|>)",
     ]),
     dashboardLockedByDefault: includesTag(html, "div", "ramAppShell", [
-      "\\binert(?:\\s|=|>)",
+      "\\binert(?:\s|=|>)",
       "\\baria-hidden=\"true\"",
     ]),
     drawerLockedByDefault: includesTag(html, "aside", "sideDrawer", [
-      "\\binert(?:\\s|=|>)",
+      "\\binert(?:\s|=|>)",
       "\\baria-hidden=\"true\"",
     ]),
+    bookingAssetIsHtml: Boolean(bookingResponse?.ok) && /^text\/html(?:\s*;|$)/i.test(bookingContentType),
+    bookingDisabledByDefault: includesTag(bookingHtml, "button", "bookingSubmit", [
+      "\\btype=\"submit\"",
+      "\\bdisabled(?:\s|=|>)",
+    ]),
+    bookingProjectApprovalBlank: /const APPROVED_PUBLIC_BOOKING_PROJECT_ID = ""/.test(bookingHtml),
+    bookingProjectAndHostGuardPresent: bookingGuardIndex >= 0,
+    bookingEnableOccursOnlyAfterSafeHandlerSetup: bookingHandlerIndex > bookingGuardIndex
+      && bookingEnableAfterSetupIndex > bookingHandlerIndex,
   };
 
   return json({
@@ -86,8 +113,12 @@ export async function onRequest(context) {
       status: assetResponse.status,
       contentType,
     },
+    bookingAsset: bookingResponse ? {
+      status: bookingResponse.status,
+      contentType: bookingContentType,
+    } : null,
     checks,
     verified: Object.values(checks).every(Boolean),
-    note: "Only static markup checks are returned; no HTML, credentials, or clinic data are exposed.",
+    note: "Only boolean static-markup checks are returned; no HTML, credentials, or clinic data are exposed.",
   });
 }
