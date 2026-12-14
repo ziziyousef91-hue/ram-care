@@ -191,6 +191,32 @@
       const db = getFirestore(app);
       const functions = getFunctions(app, "us-central1");
       const listMyPatientBookings = httpsCallable(functions, "listMyPatientBookings");
+
+      async function loadD1PatientBookings(user) {
+        const token = await user.getIdToken();
+        const response = await fetch("/api/patient/bookings", {
+          method: "GET",
+          headers: { authorization: "Bearer " + token, accept: "application/json" },
+          credentials: "omit",
+          cache: "no-store"
+        });
+        if (!response.ok) throw new Error("D1 patient bookings unavailable");
+        const payload = await response.json();
+        if (!payload || !Array.isArray(payload.bookings)) throw new Error("Invalid D1 patient bookings response");
+        return payload.bookings.filter(booking => booking && typeof booking.branch === "string"
+          && typeof booking.visitType === "string" && typeof booking.date === "string"
+          && typeof booking.time === "string"
+          && ["pending", "confirmed", "cancelled"].includes(booking.status))
+          .map(booking => ({
+            branch: booking.branch,
+            visitType: booking.visitType,
+            date: booking.date,
+            time: booking.time,
+            status: booking.status === "pending" ? "طلب حجز — في انتظار تأكيد العيادة"
+              : booking.status === "confirmed" ? "مؤكد" : "ملغي"
+          }));
+      }
+
       await setPersistence(auth, browserLocalPersistence);
       document.getElementById("loginButton").disabled = false;
       document.getElementById("registerButton").disabled = false;
@@ -243,11 +269,12 @@
             return;
           }
 
-          const [contactResult, adminResult, treatmentResult, bookingResult] = await Promise.allSettled([
+          const [contactResult, adminResult, treatmentResult, bookingResult, d1BookingResult] = await Promise.allSettled([
             getDoc(doc(db, "ram_care_patient_contacts", patientId)),
             getDoc(doc(db, "ram_care_patient_admin", patientId)),
             getDoc(doc(db, "ram_care_patient_treatment", patientId)),
-            listMyPatientBookings({})
+            listMyPatientBookings({}),
+            loadD1PatientBookings(user)
           ]);
           if (generation !== sessionGeneration || auth.currentUser?.uid !== user.uid) return;
 
@@ -278,10 +305,12 @@
           document.getElementById("treatmentDetails").textContent =
             treatmentPieces.length ? treatmentPieces.join("\n\n") : "لا توجد خطة متابعة مسجلة حاليًا.";
 
-          const bookings = bookingResult.status === "fulfilled"
+          const firestoreBookings = bookingResult.status === "fulfilled"
             && Array.isArray(bookingResult.value.data?.bookings)
-            ? bookingResult.value.data.bookings
-            : [];
+            ? bookingResult.value.data.bookings : [];
+          const d1Bookings = d1BookingResult.status === "fulfilled" && Array.isArray(d1BookingResult.value)
+            ? d1BookingResult.value : [];
+          const bookings = firestoreBookings.concat(d1Bookings);
           bookings.sort((a, b) => (String(a.date) + String(a.time)).localeCompare(String(b.date) + String(b.time)));
           const bookingsContainer = document.getElementById("patientBookings");
           bookingsContainer.innerHTML = bookings.length ? bookings.map(booking =>
@@ -291,8 +320,8 @@
             + '<div><strong>الحالة: </strong>' + escapeHtml(booking.status || "في انتظار المراجعة") + '</div></article>'
           ).join("") : '<div class="notice">لا توجد مواعيد مرتبطة بحسابك حاليًا. يمكنك طلب موعد جديد أو التواصل مع الاستقبال لربط موعدك بملفك.</div>';
 
-          if (bookingResult.status === "rejected") {
-            bookingsContainer.innerHTML = '<div class="notice">تم تحميل ملفك، لكن تعذر تحميل المواعيد الآن.</div>';
+          if (bookingResult.status === "rejected" && d1BookingResult.status === "rejected") {
+            bookingsContainer.innerHTML = '<div class="notice">تم تحميل ملفك، لكن تعذر تحميل المواعيد الآن. حاولي تحديث البيانات لاحقًا.</div>';
           }
           authCard.classList.add("hidden");
           portal.classList.remove("hidden");
