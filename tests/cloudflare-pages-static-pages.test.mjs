@@ -110,7 +110,7 @@ test("the static preview build marker identifies this build as non-production", 
 test("the PWA refreshes cached HTML after the fail-closed booking change", async () => {
   const worker = await page("sw.js");
 
-  assert.match(worker, /const CACHE_NAME = "ram-care-cache-v15"/);
+  assert.match(worker, /const CACHE_NAME = "ram-care-cache-v16"/);
   assert.match(worker, /"\.\/index\.html"/);
   assert.match(worker, /"\.\/booking\.html"/);
   assert.match(worker, /key !== CACHE_NAME/);
