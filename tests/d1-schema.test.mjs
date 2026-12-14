@@ -44,7 +44,7 @@ test("D1 schema creates tables and accepts a synthetic pending request", () => {
     insertBooking(db);
     const row = db.prepare("SELECT status, branch, visit_type FROM booking_requests WHERE request_id = ?")
       .get("SYNTH-REQ-001");
-    assert.deepEqual(row, {
+    assert.deepEqual({ ...row }, {
       status: "pending",
       branch: "الفرع الرئيسي",
       visit_type: "كشف جديد",
