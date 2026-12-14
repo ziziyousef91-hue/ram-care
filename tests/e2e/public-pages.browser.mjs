@@ -16,29 +16,14 @@ const mimeTypes = {
 };
 
 function buildLocalBookingFixture() {
-  let html = readFileSync(resolve(publicRoot, "booking.html"), "utf8");
-  const endpointPattern = /const ENDPOINT = "https:\/\/us-central1-[a-z0-9-]+\.cloudfunctions\.net\/submitPublicBooking";/;
-  if (!endpointPattern.test(html)) {
-    throw new Error("Booking test fixture injection point was not found: a valid Cloud Functions booking endpoint");
-  }
-  html = html.replace(
-    endpointPattern,
-    'const ENDPOINT = "https://us-central1-demo-booking-e2e.cloudfunctions.net/submitPublicBooking";',
-  );
-
-  const replacements = [
-    [
-      'const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "";',
-      'const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "demo-booking-e2e";',
-    ],
-    [
-      'const approvedHost = location.hostname === "ram-clinics-ui.pages.dev";',
-      'const approvedHost = location.hostname === "ram-clinics-ui.pages.dev" || location.hostname === "127.0.0.1";',
-    ],
-  ];
-  for (const [before, after] of replacements) {
-    if (!html.includes(before)) throw new Error("Booking test fixture injection point was not found: " + before);
-    html = html.replace(before, after);
+  const html = readFileSync(resolve(publicRoot, "booking.html"), "utf8");
+  for (const marker of [
+    'const CONFIG_ENDPOINT = new URL("/api/booking-config", location.origin).toString();',
+    'const ENDPOINT = new URL("/api/bookings", location.origin).toString();',
+    'window.turnstile.getResponse(widgetId)',
+    '"x-turnstile-token": challengeToken',
+  ]) {
+    if (!html.includes(marker)) throw new Error("Booking runtime fixture marker was not found: " + marker);
   }
   return html;
 }
@@ -157,28 +142,39 @@ async function run() {
 
     const bookingPage = await browser.newPage({ serviceWorkers: "block" });
     let submittedPayload = null;
-    await bookingPage.route("**/submitPublicBooking", async route => {
-      const request = route.request();
-      const headers = request.headers();
-      const origin = headers.origin || "*";
-      const corsHeaders = {
-        "Access-Control-Allow-Origin": origin,
-        "Access-Control-Allow-Methods": "POST, OPTIONS",
-        "Access-Control-Allow-Headers": "content-type",
-        "Content-Type": "application/json",
-        "Vary": "Origin",
+    let receivedChallengeToken = null;
+    await bookingPage.addInitScript(() => {
+      window.turnstile = {
+        render(selector, options) {
+          window.__ramSyntheticTurnstileOptions = options;
+          queueMicrotask(() => options.callback && options.callback("synthetic-turnstile-token"));
+          return "synthetic-widget";
+        },
+        getResponse(widgetId) {
+          return widgetId === "synthetic-widget" ? "synthetic-turnstile-token" : "";
+        },
+        reset() {}
       };
-      if (request.method() === "OPTIONS") {
-        await route.fulfill({ status: 204, headers: corsHeaders, body: "" });
-        return;
-      }
-      submittedPayload = JSON.parse(request.postData() || "{}");
+    });
+    await bookingPage.route("**/api/booking-config", async route => {
       await route.fulfill({
-        status: 201,
-        headers: corsHeaders,
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ enabled: true, siteKey: "synthetic-turnstile-site-key" }),
+      });
+    });
+    await bookingPage.route("**/api/bookings", async route => {
+      const request = route.request();
+      assert.equal(request.method(), "POST");
+      const headers = request.headers();
+      receivedChallengeToken = headers["x-turnstile-token"] || null;
+      submittedPayload = request.postDataJSON();
+      await route.fulfill({
+        status: 202,
+        contentType: "application/json",
         body: JSON.stringify({
-          success: true,
-          message: "تم استلام طلبك. الحجز غير نهائي حتى يتواصل معك الاستقبال لتأكيد الموعد.",
+          accepted: true,
+          message: "تم استلام طلبك مبدئيًا. سيؤكد الاستقبال الموعد.",
         }),
       });
     });
@@ -195,11 +191,15 @@ async function run() {
     await bookingPage.locator("#bookingDate").fill(await bookingPage.locator("#bookingDate").getAttribute("min"));
     await bookingPage.locator("#bookingTime").selectOption("17:00");
     await bookingPage.locator("#bookingConsent").check();
+    await bookingPage.locator("#bookingChallenge").waitFor({ state: "visible" });
+    await bookingPage.waitForFunction(() => !document.querySelector("#bookingSubmit")?.disabled);
     await bookingPage.locator("#bookingSubmit").click();
     await bookingPage.locator("#bookingResult").getByText("تم استلام طلبك", { exact: false }).waitFor({ state: "visible" });
-    assert.equal(submittedPayload.name, "مريم أحمد");
+    assert.equal(receivedChallengeToken, "synthetic-turnstile-token", "the challenge token must accompany a public booking request");
+    assert.equal(submittedPayload.patientName, "مريم أحمد");
     assert.equal(submittedPayload.phone, "01012345678");
     assert.equal(submittedPayload.consent, true);
+    assert.equal(submittedPayload.website, "");
     assert.equal(submittedPayload.diagnosis, undefined,
       "the public booking form must not submit diagnosis or clinical information");
 
