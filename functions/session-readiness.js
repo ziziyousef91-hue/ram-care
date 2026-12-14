@@ -82,7 +82,8 @@ export function createSessionReadinessHandler({ db, auth, HttpsError, maxSession
           continue;
         }
         const profile = profileSnapshot.exists ? profileSnapshot.data() || {} : {};
-        if (profile.role !== "session_doctor" || profile.active !== true
+        const profileKeys = Object.keys(profile).sort().join(",");
+        if (profileKeys !== "active,role" || profile.role !== "session_doctor" || profile.active !== true
           || doctorAuthUser.disabled === true || doctorAuthUser.emailVerified !== true
           || doctorAuthUser.customClaims?.admin === true) invalidCount += 1;
       }
