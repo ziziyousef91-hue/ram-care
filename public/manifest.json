@@ -18,12 +18,6 @@
       "purpose": "any"
     },
     {
-      "src": "./icon-512.png?v=ram-gold-r-20261214",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
       "src": "./icon.svg?v=ram-gold-r-20261214",
       "sizes": "any",
       "type": "image/svg+xml",
