@@ -100,7 +100,7 @@ export async function onRequest(context) {
       "\\btype=\"submit\"",
       "\\bdisabled(?:\\s|=|>)",
     ]),
-    bookingDisabledStylePresent: /button:disabled\\s*\\{[^}]*cursor:not-allowed[^}]*background:\\s*#475569/i.test(bookingHtml),
+    bookingDisabledStylePresent: /button:disabled\s*\{[^}]*cursor:not-allowed[^}]*background:\s*#475569/i.test(bookingHtml),
     bookingProjectApprovalBlank: /const APPROVED_PUBLIC_BOOKING_PROJECT_ID = ""/.test(bookingHtml),
     bookingFailSafeSubmitInterceptorPresent: bookingFailSafeIndex >= 0
       && bookingHtml.indexOf("event.preventDefault();", bookingFailSafeIndex) > bookingFailSafeIndex
