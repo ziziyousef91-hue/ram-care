@@ -791,7 +791,7 @@
       <p id="managerRegistryStateNotice" class="notice warning" role="status" aria-live="polite"></p>
       <hr />
       <h4>تهيئة سجل المديرين الموثوق (مرة واحدة فقط)</h4>
-      <p class="notice warning">هذه النسخة مضبوطة حاليًا على مشروع Firebase الاختباري <code>ram-care-security-test</code>، ولا يجوز استخدامه كإنتاج لعيادة مشتري. قبل أي تهيئة اختبارية، راجعي Firebase Authentication في المشروع الذي تقصدينه فعلًا وتحققي من كل الحسابات الحالية التي تحمل مطالبة admin: true. ستضم التهيئة UID الجلسة الحالية والقائمة التي تدخلينها فقط؛ أي مدير قائم غير مدرج سيفقد صلاحية المدير بعد التهيئة. لا تستخدمي UID قديمًا أو مخمّنًا، ولا تكملي قبل التأكد من القائمة كاملة.</p>
+      <p class="notice warning">تم تحديث إعدادات النسخة إلى مشروع Firebase الجديد <code>ram-clinics-f55dd</code>. قبل أي تهيئة، راجعي الحسابات الحالية التي تحمل مطالبة <code>admin: true</code>؛ أي مدير قائم غير مدرج سيفقد صلاحية المدير بعد التهيئة. الاتصال ما زال متوقفًا حتى اكتمال مراجعة قواعد Firestore وخدمات Cloud Functions واعتماد المشروع صراحةً.</p>
       <form id="managerRegistryInitForm">
         <div class="form-grid"><div class="field">
           <label for="managerRegistryOtherUids">UIDs حسابات المديرين الحاليين الأخرى (UID واحد لكل سطر أو افصلي بفاصلة)</label>
@@ -1041,12 +1041,12 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     const firebaseConfig = {
-      apiKey: "AIzaSyDdcF4WAlu3zmUo73guyM3aLq_J7C4ww-0",
-      authDomain: "ram-care-security-test.firebaseapp.com",
-      projectId: "ram-care-security-test",
-      storageBucket: "ram-care-security-test.firebasestorage.app",
-      messagingSenderId: "1004264424521",
-      appId: "1:1004264424521:web:6c959b9494283536c6b98"
+      apiKey: "AIzaSyC0QPL0q0maH7L51DvDKwomW9o4BH6j96s",
+      authDomain: "ram-clinics-f55dd.firebaseapp.com",
+      projectId: "ram-clinics-f55dd",
+      storageBucket: "ram-clinics-f55dd.firebasestorage.app",
+      messagingSenderId: "571061190162",
+      appId: "1:571061190162:web:4852879f37c6601861a2cb"
     };
 
     // Keep empty until the clinic-owned production Firebase project is explicitly approved.

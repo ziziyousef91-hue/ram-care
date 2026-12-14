@@ -17,11 +17,16 @@ const mimeTypes = {
 
 function buildLocalBookingFixture() {
   let html = readFileSync(resolve(publicRoot, "booking.html"), "utf8");
+  const endpointPattern = /const ENDPOINT = "https:\/\/us-central1-[a-z0-9-]+\.cloudfunctions\.net\/submitPublicBooking";/;
+  if (!endpointPattern.test(html)) {
+    throw new Error("Booking test fixture injection point was not found: a valid Cloud Functions booking endpoint");
+  }
+  html = html.replace(
+    endpointPattern,
+    'const ENDPOINT = "https://us-central1-demo-booking-e2e.cloudfunctions.net/submitPublicBooking";',
+  );
+
   const replacements = [
-    [
-      'const ENDPOINT = "https://us-central1-ram-care-security-test.cloudfunctions.net/submitPublicBooking";',
-      'const ENDPOINT = "https://us-central1-demo-booking-e2e.cloudfunctions.net/submitPublicBooking";',
-    ],
     [
       'const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "";',
       'const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "demo-booking-e2e";',

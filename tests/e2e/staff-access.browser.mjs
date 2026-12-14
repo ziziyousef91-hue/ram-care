@@ -20,10 +20,13 @@ const password = "E2e-Test-Password-123!";
 function buildEmulatorHtml() {
   let html = readFileSync(new URL("../../public/index.html", import.meta.url), "utf8");
   const replacements = [
-    ['apiKey: "AIzaSyDdcF4WAlu3zmUo73guyM3aLq_J7C4ww-0"', 'apiKey: "demo-key"'],
-    ['authDomain: "ram-care-security-test.firebaseapp.com"', 'authDomain: "' + PROJECT_ID + '.firebaseapp.com"'],
-    ['projectId: "ram-care-security-test"', 'projectId: "' + PROJECT_ID + '"'],
-    ['const approvedProductionFirebaseProjectId = "";', 'const approvedProductionFirebaseProjectId = "' + PROJECT_ID + '";'],
+    [/apiKey: "[^"]+"/, 'apiKey: "demo-key"'],
+    [/authDomain: "[^"]+"/, 'authDomain: "' + PROJECT_ID + '.firebaseapp.com"'],
+    [/projectId: "[^"]+"/, 'projectId: "' + PROJECT_ID + '"'],
+    [
+      'const approvedProductionFirebaseProjectId = "";',
+      'const approvedProductionFirebaseProjectId = "' + PROJECT_ID + '";'
+    ],
     [
       "getFirestore,",
       "getFirestore, connectFirestoreEmulator,"
@@ -46,6 +49,11 @@ function buildEmulatorHtml() {
     ],
   ];
   for (const [before, after] of replacements) {
+    if (before instanceof RegExp) {
+      if (!before.test(html)) throw new Error("Test-only public entrypoint injection point was not found: " + before);
+      html = html.replace(before, after);
+      continue;
+    }
     if (!html.includes(before)) throw new Error("Test-only public entrypoint injection point was not found: " + before);
     html = html.replace(before, after);
   }
