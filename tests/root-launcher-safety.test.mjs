@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 
@@ -113,22 +113,27 @@ test("public booking remains disabled until its Cloud Functions project matches 
   assert.match(html.slice(guard, submitListener), /return;/);
 });
 
-test("Cloudflare Pages root fallback preserves standalone clinic portal routes", () => {
-  const redirects = readFileSync(resolve(root, "_redirects"), "utf8");
-  const routeMappings = [
-    ["/manager-signup.html", "/public/manager-signup.html"],
-    ["/patient.html", "/public/patient.html"],
-    ["/staff-request.html", "/public/staff-request.html"],
-    ["/booking.html", "/public/booking.html"],
-    ["/privacy.html", "/public/privacy.html"],
+test("Cloudflare Pages serves standalone clinic portals directly from the configured public output", () => {
+  const publicIndex = readFileSync(resolve(root, "public/index.html"), "utf8");
+  const routeChecks = [
+    ["manager-signup.html", /<title>إنشاء حساب مالك العيادة \\| RAM CLINICS<\\/title>/i, /id="ownerSignupForm"/],
+    ["patient.html", /<title>بوابة المريض \\| RAM CLINICS<\\/title>/i, /id="loginForm"/],
+    ["staff-request.html", /<title>طلب حساب موظف \\| RAM CLINICS<\\/title>/i, /id="staffRegisterForm"/],
+    ["booking.html", /<title>RAM CLINICS \\| حجز موعد<\\/title>/i, /id="publicBookingForm"/],
+    ["privacy.html", /<title>سياسة الخصوصية - RAM CLINICS<\\/title>/i, /سياسة الخصوصية لتطبيق RAM CLINICS/],
   ];
 
-  for (const [route, target] of routeMappings) {
-    assert.ok(
-      redirects.split(/\r?\n/).includes(`${route} ${target} 200`),
-      `Cloudflare Pages must internally rewrite ${route} to ${target}`,
-    );
-    assert.match(readFileSync(resolve(root, target.slice(1)), "utf8"), /<!doctype html>/i);
+  assert.equal(
+    existsSync(resolve(root, "_redirects")),
+    false,
+    "do not keep a repository-root redirects file that points to /public/... when Pages publishes public/ directly",
+  );
+
+  for (const [filename, titlePattern, uniqueMarker] of routeChecks) {
+    const html = readFileSync(resolve(root, "public", filename), "utf8");
+    assert.match(html, /<!doctype html>/i, `public/${filename} must be a standalone document`);
+    assert.match(html, titlePattern, `public/${filename} must have its own page title`);
+    assert.match(html, uniqueMarker, `public/${filename} must contain its own page marker`);
+    assert.notEqual(html, publicIndex, `public/${filename} must not be the dashboard fallback document`);
   }
-  assert.doesNotMatch(redirects, /^\s*\/\*\s+/m, "do not introduce a broad SPA catch-all rewrite");
 });
