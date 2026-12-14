@@ -143,7 +143,7 @@ test("release gate rejects stale same-HTML fallback pages", async () => {
 
   assert.equal(result.ok, false);
   assert.ok(result.errors.some(item => item.route === "/manager-signup.html" && /Missing expected page/.test(item.message)));
-  assert.ok(result.errors.some(item => item.route === "/booking.html" && /Missing expected booking marker/.test(item.message)));
+  assert.ok(result.errors.some(item => item.route === "/booking.html" && /Missing expected D1 booking marker/.test(item.message)));
 });
 
 test("release gate rejects a client config that differs from the intended clinic project", async () => {
