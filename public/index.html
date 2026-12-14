@@ -524,6 +524,15 @@
         </form>
       </section>
 
+      <section class="panel no-print" id="d1BookingsPanel" hidden>
+        <div class="toolbar">
+          <h2 style="margin:0;">حجوزات الموقع الإلكتروني</h2>
+          <button type="button" class="secondary sm" id="refreshD1BookingsBtn">تحديث الحجوزات</button>
+        </div>
+        <p class="meta">هذه الطلبات محفوظة في خدمة الحجز الجديدة. لا تُخلط مع السجلات المحلية أو القديمة.</p>
+        <div id="d1BookingsList" class="cards-list"></div>
+      </section>
+
       <section class="panel">
         <div class="toolbar">
           <h2 style="margin:0;">جدول الحجوزات والمواعيد</h2>
@@ -1242,6 +1251,9 @@
     let sessionReadinessUnsubscribe = null;
     let pendingAuthNotice = "";
     let listenersStarted = false;
+    let d1Bookings = [];
+    let d1BookingsAvailable = false;
+    let d1BookingsRequestGeneration = 0;
     const syncStatusEl = document.getElementById("syncStatus");
     const loginGate = document.getElementById("ramLoginGate");
     const loginForm = document.getElementById("ramLoginForm");
@@ -1349,6 +1361,9 @@
       // Patient records are composed from separated collections and are not necessarily
       // represented in cols. Clear them explicitly before rendering the logged-out UI.
       state = { patients: [], bookings: [], sessions: [], subs: [], inventory: [] };
+      d1Bookings = [];
+      d1BookingsAvailable = false;
+      d1BookingsRequestGeneration++;
       stopFirestoreListeners();
       Object.keys(cols).forEach(type => {
         state[type] = [];
@@ -2138,6 +2153,9 @@
       listenersStarted = true;
       const uidAtStart = activeUserUid;
       const roleAtStart = currentRole;
+      if (["admin", "reception"].includes(roleAtStart)) {
+        void refreshD1Bookings(uidAtStart, authStateGeneration);
+      }
       if (isAdminAuthenticated && currentRole === "admin") {
         // The primary patient screen now composes only the separated collections.
         // The retired ram_care_patients collection is intentionally not listened to.
@@ -3333,6 +3351,192 @@
       e.target.reset();
     });
 
+    async function refreshD1Bookings(expectedUid = activeUserUid, expectedGeneration = authStateGeneration) {
+      const requestGeneration = ++d1BookingsRequestGeneration;
+      const panel = document.getElementById("d1BookingsPanel");
+      if (!isUserAuthenticated || !auth.currentUser || !expectedUid
+          || auth.currentUser.uid !== expectedUid
+          || !["admin", "reception"].includes(currentRole)) {
+        d1BookingsAvailable = false;
+        d1Bookings = [];
+        if (panel) panel.hidden = true;
+        return;
+      }
+      const button = document.getElementById("refreshD1BookingsBtn");
+      if (button) button.disabled = true;
+      try {
+        const token = await auth.currentUser.getIdToken();
+        const response = await fetch("/api/staff/bookings", {
+          method: "GET",
+          headers: { authorization: "Bearer " + token, accept: "application/json" },
+          credentials: "omit",
+          cache: "no-store"
+        });
+        if (!response.ok) throw new Error("D1 booking feed unavailable");
+        const payload = await response.json();
+        if (!payload || !Array.isArray(payload.bookings)) throw new Error("Invalid D1 booking response");
+        if (requestGeneration !== d1BookingsRequestGeneration
+            || expectedGeneration !== authStateGeneration
+            || !isUserAuthenticated || activeUserUid !== expectedUid
+            || !auth.currentUser || auth.currentUser.uid !== expectedUid) return;
+        d1Bookings = payload.bookings.filter(item => item && typeof item.id === "string"
+          && typeof item.patientName === "string" && typeof item.phone === "string"
+          && typeof item.branch === "string" && typeof item.visitType === "string"
+          && typeof item.preferredDate === "string" && typeof item.preferredTime === "string"
+          && ["pending", "confirmed", "cancelled"].includes(item.status))
+          .map(item => ({
+            id: item.id, name: item.patientName, phone: item.phone, branch: item.branch,
+            visitType: item.visitType, date: item.preferredDate, time: item.preferredTime,
+            status: item.status === "pending" ? "في انتظار تأكيد الريسبشن"
+              : item.status === "confirmed" ? "مؤكد" : "ملغي",
+            d1Status: item.status, arrived: item.arrived === true || item.arrived === 1,
+            patientId: typeof item.patientId === "string" ? item.patientId : ""
+          }));
+        d1BookingsAvailable = true;
+        renderD1Bookings();
+      } catch {
+        if (requestGeneration !== d1BookingsRequestGeneration
+            || expectedGeneration !== authStateGeneration) return;
+        d1Bookings = [];
+        d1BookingsAvailable = false;
+        if (panel) panel.hidden = true;
+      } finally {
+        if (button) button.disabled = false;
+      }
+    }
+
+    async function updateD1Booking(bookingId, patch) {
+      if (!isUserAuthenticated || !auth.currentUser || !["admin", "reception"].includes(currentRole)) {
+        throw new Error("لا توجد صلاحية فعالة لتحديث الحجز.");
+      }
+      const token = await auth.currentUser.getIdToken();
+      const response = await fetch("/api/staff/bookings/" + encodeURIComponent(bookingId) + "/status", {
+        method: "PATCH",
+        headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+        credentials: "omit",
+        cache: "no-store",
+        body: JSON.stringify(patch)
+      });
+      if (!response.ok) throw new Error("تعذر تحديث الحجز في خدمة الحجوزات الإلكترونية.");
+      await refreshD1Bookings(activeUserUid, authStateGeneration);
+    }
+
+    function renderD1Bookings() {
+      const panel = document.getElementById("d1BookingsPanel");
+      const container = document.getElementById("d1BookingsList");
+      if (!panel || !container) return;
+      const canManage = isUserAuthenticated && (isAdminAuthenticated || currentRole === "reception");
+      panel.hidden = !(canManage && d1BookingsAvailable);
+      if (panel.hidden) return;
+      const refreshButton = document.getElementById("refreshD1BookingsBtn");
+      if (refreshButton && !refreshButton.dataset.bound) {
+        refreshButton.dataset.bound = "true";
+        refreshButton.addEventListener("click", () => {
+          void refreshD1Bookings(activeUserUid, authStateGeneration);
+        });
+      }
+      if (!d1Bookings.length) {
+        container.innerHTML = '<p class="meta">لا توجد حجوزات من الموقع الإلكتروني حتى الآن.</p>';
+        return;
+      }
+      container.innerHTML = d1Bookings.map(booking => {
+        const msg = "مرحباً " + booking.name + "، تذكير بموعدك في عيادة RAM CLINICS (" + booking.branch
+          + ") يوم " + booking.date + " الساعة " + formatBookingTime(booking.time) + " (" + booking.visitType + ").";
+        const patientOptions = state.patients.map(patient =>
+          '<option value="' + esc(patient.id) + '" ' + (booking.patientId === patient.id ? "selected" : "")
+          + ">" + esc(patient.name || "بدون اسم") + " — " + esc(patient.phone || "بدون هاتف") + "</option>"
+        ).join("");
+        const actions = canManage ? `
+          <div class="field" style="min-width:220px; flex:1;">
+            <label for="d1BookingPatient-${esc(booking.id)}">ربط الموعد بملف مريض</label>
+            <select id="d1BookingPatient-${esc(booking.id)}" data-d1-booking-patient="${esc(booking.id)}">
+              <option value="">غير مربوط بملف مريض</option>
+              ${patientOptions}
+            </select>
+            <button type="button" class="secondary sm" data-d1-link-bk="${esc(booking.id)}">حفظ ربط المريض</button>
+          </div>
+          ${booking.d1Status === "pending" ? '<button type="button" class="secondary sm" data-d1-confirm-bk="' + esc(booking.id) + '">تأكيد الموعد</button>' : ""}
+          ${!booking.arrived && booking.d1Status !== "cancelled" ? '<button type="button" class="warning sm" data-d1-arrive-bk="' + esc(booking.id) + '">تسجيل حضور</button>' : ""}
+          ${booking.d1Status !== "cancelled" ? '<button type="button" class="danger sm" data-d1-cancel-bk="' + esc(booking.id) + '">إلغاء</button>' : ""}
+        ` : "";
+        return `
+          <article class="item-card">
+            <div class="card-top">
+              <h3 class="card-title">${esc(booking.name)}</h3>
+              <span class="tag ${booking.arrived ? "ok" : booking.d1Status === "confirmed" ? "ok" : "warn"}">${booking.arrived ? "حضر العيادة" : esc(booking.status)}</span>
+            </div>
+            <div class="meta">الهاتف: ${esc(booking.phone)} | الفرع: <strong>${esc(booking.branch)}</strong></div>
+            <div class="meta">الموعد: <strong>${esc(booking.date)} — ${esc(formatBookingTime(booking.time))}</strong> (${esc(booking.visitType)})</div>
+            <div class="card-actions no-print">
+              <a href="${waUrl(booking.phone, msg)}" target="_blank" rel="noopener noreferrer"><button type="button" class="success sm">تذكير واتساب</button></a>
+              ${actions}
+            </div>
+          </article>
+        `;
+      }).join("");
+
+      container.querySelectorAll("[data-d1-confirm-bk]").forEach(btn => {
+        btn.onclick = async () => {
+          const booking = d1Bookings.find(item => item.id === btn.dataset.d1ConfirmBk);
+          if (!booking || booking.d1Status !== "pending") return;
+          btn.disabled = true;
+          try { await updateD1Booking(booking.id, { status: "confirmed" }); }
+          catch (error) { alert(error.message || "تعذر تأكيد الحجز."); }
+          finally { btn.disabled = false; }
+        };
+      });
+      container.querySelectorAll("[data-d1-arrive-bk]").forEach(btn => {
+        btn.onclick = async () => {
+          const booking = d1Bookings.find(item => item.id === btn.dataset.d1ArriveBk);
+          if (!booking || booking.arrived || booking.d1Status === "cancelled") return;
+          btn.disabled = true;
+          try { await updateD1Booking(booking.id, { arrived: true }); }
+          catch (error) { alert(error.message || "تعذر تسجيل الحضور."); }
+          finally { btn.disabled = false; }
+        };
+      });
+      container.querySelectorAll("[data-d1-cancel-bk]").forEach(btn => {
+        btn.onclick = async () => {
+          const booking = d1Bookings.find(item => item.id === btn.dataset.d1CancelBk);
+          if (!booking || booking.d1Status === "cancelled"
+              || !window.confirm("تأكيد إلغاء طلب الحجز ده؟")) return;
+          btn.disabled = true;
+          try { await updateD1Booking(booking.id, { status: "cancelled" }); }
+          catch (error) { alert(error.message || "تعذر إلغاء الحجز."); }
+          finally { btn.disabled = false; }
+        };
+      });
+      container.querySelectorAll("[data-d1-link-bk]").forEach(btn => {
+        btn.onclick = async () => {
+          const booking = d1Bookings.find(item => item.id === btn.dataset.d1LinkBk);
+          if (!booking || !canManage) return;
+          const select = container.querySelector('[data-d1-booking-patient="' + CSS.escape(booking.id) + '"]');
+          const patientId = select?.value || null;
+          const patient = patientId ? state.patients.find(item => item.id === patientId) : null;
+          if (patientId && !patient) {
+            alert("اختاري ملف مريض من القائمة قبل الربط.");
+            return;
+          }
+          if (!patientId && !booking.patientId) {
+            alert("اختاري ملف مريض من القائمة أولًا.");
+            return;
+          }
+          if (patient) {
+            const digits = value => String(value || "").replace(/\\D/g, "");
+            const phoneMismatch = digits(patient.phone) && digits(booking.phone) && digits(patient.phone) !== digits(booking.phone);
+            const nameMismatch = String(patient.name || "").trim() !== String(booking.name || "").trim();
+            if ((phoneMismatch || nameMismatch) && !window.confirm("اسم أو هاتف الحجز لا يطابق الملف تمامًا. هل تحققتِ من هوية المريض؟")) return;
+          } else if (!window.confirm("تأكيد إزالة ربط هذا الموعد بملف المريض؟")) {
+            return;
+          }
+          btn.disabled = true;
+          try { await updateD1Booking(booking.id, { patientId }); }
+          catch (error) { alert(error.message || "تعذر حفظ ربط المريض."); }
+          finally { btn.disabled = false; }
+        };
+      });
+    }
+
     function renderBookings() {
       const container = document.getElementById("bookingsList");
       if (!state.bookings.length) {
@@ -3973,6 +4177,7 @@
       renderStats();
       renderPatients();
       renderBookings();
+      renderD1Bookings();
       renderSessions();
       renderSubs();
       renderInventory();
