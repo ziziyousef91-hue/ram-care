@@ -41,7 +41,21 @@ function normalizedString(value, maxLength) {
     : "";
 }
 
-export function validateBookingRequest({ method, contentType, contentLength, origin, expectedOrigin, rawBody, now = new Date() }) {
+function dateInTimeZone(date, timeZone) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const get = (type) => parts.find((part) => part.type === type)?.value;
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+export function validateBookingRequest({
+  method, contentType, contentLength, origin, expectedOrigin, rawBody,
+  now = new Date(), clinicTimeZone = "Africa/Cairo",
+}) {
   if (method !== "POST") return { ok: false, status: 405, error: "method_not_allowed" };
   // expectedOrigin must come from trusted server configuration, never from the request.
   let configuredOrigin;
@@ -111,9 +125,14 @@ export function validateBookingRequest({ method, contentType, contentLength, ori
     return { ok: false, status: 400, error: "consent_required" };
   }
 
-  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-  const selected = new Date(preferredDate + "T00:00:00.000Z");
-  if (selected < today) {
+  let todayInClinic;
+  try {
+    if (typeof clinicTimeZone !== "string" || clinicTimeZone.length > 100) throw new Error("invalid timezone");
+    todayInClinic = dateInTimeZone(now, clinicTimeZone);
+  } catch {
+    return { ok: false, status: 503, error: "booking_not_configured" };
+  }
+  if (preferredDate < todayInClinic) {
     return { ok: false, status: 400, error: "invalid_request" };
   }
 
