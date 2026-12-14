@@ -132,7 +132,7 @@ test("static check inspects the actual Pages assets and returns only security bo
     async (input) => {
       const requestedPath = new URL(input).pathname;
       requestedPaths.push(requestedPath);
-      return new Response(requestedPath === "/booking.html" ? bookingHtml : html, {
+      return new Response(["/booking.html", "/booking"].includes(requestedPath) ? bookingHtml : html, {
         status: 200,
         headers: { "content-type": "text/html; charset=utf-8" },
       });
