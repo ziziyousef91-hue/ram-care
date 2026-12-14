@@ -117,6 +117,7 @@ test("static check inspects the actual Pages assets and returns only security bo
     <button id="bookingSubmit" type="submit" disabled>إرسال طلب الحجز</button>
     <script>
       const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "";
+      form.addEventListener("submit", function (event) { event.preventDefault(); }, true);
       if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject) { submitButton.disabled = true; return; }
       form.addEventListener("submit", async function (event) { event.preventDefault(); });
       submitButton.disabled = false;
@@ -158,6 +159,7 @@ test("static check inspects the actual Pages assets and returns only security bo
     bookingAssetIsHtml: true,
     bookingDisabledByDefault: true,
     bookingProjectApprovalBlank: true,
+    bookingFailSafeSubmitInterceptorPresent: true,
     bookingProjectAndHostGuardPresent: true,
     bookingEnableOccursOnlyAfterSafeHandlerSetup: true,
   });
@@ -177,6 +179,7 @@ test("static check fails closed when the served booking markup does not have the
     <button id="bookingSubmit" type="submit">إرسال طلب الحجز</button>
     <script>
       const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "";
+      form.addEventListener("submit", function (event) { event.preventDefault(); }, true);
       if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject) { submitButton.disabled = true; return; }
       form.addEventListener("submit", async function (event) { event.preventDefault(); });
       submitButton.disabled = false;
