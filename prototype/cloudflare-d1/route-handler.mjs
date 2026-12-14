@@ -15,7 +15,7 @@ const unavailable = () => json(503, { error: "service_unavailable" });
 
 function bearerToken(request) {
   const value = request.headers.get("authorization") || "";
-  const match = /^Bearer ([^\\s]+)$/.exec(value);
+  const match = /^Bearer ([^\s]+)$/.exec(value);
   return match?.[1] || null;
 }
 
@@ -155,7 +155,7 @@ export function createBookingApi(deps = {}) {
       return json(200, { bookings: safeBookings });
     }
 
-    const statusMatch = /^\\/api\\/staff\\/bookings\\/([A-Za-z0-9_-]{1,100})\\/status$/.exec(path);
+    const statusMatch = /^\/api\/staff\/bookings\/([A-Za-z0-9_-]{1,100})\/status$/.exec(path);
     if (statusMatch && request.method === "PATCH") {
       if (!deps.verifyFirebaseIdToken || !deps.resolveActiveRole
           || !deps.db?.updateStatusWithAudit) return unavailable();
