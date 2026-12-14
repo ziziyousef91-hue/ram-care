@@ -5,7 +5,7 @@ Status: **schema and validation prototype only; not deployed, not bound to Pages
 ## Included
 
 - `schema.sql`: minimal SQLite/D1 tables for booking requests and status-change audit entries.
-- `booking-validation.mjs`: pure validation helper for method, exact origin, JSON content type, body size, allowlisted values, real calendar dates, and explicit consent. It is not wired to a route and does not persist data.
+- `booking-validation.mjs`: pure validation helper for method, trusted HTTPS origin configuration, JSON content type, body size consistency, allowlisted values, real calendar dates checked against the clinic timezone (default `Africa/Cairo`), and explicit consent. It is not wired to a route and does not persist data.
 - Synthetic tests for valid/invalid requests, date validation, and audit referential/transition constraints.
 - `API-CONTRACT.md`: proposed route contract and security/release checklist. It is design documentation, not implemented endpoints.
 - No diagnoses, clinical notes, national IDs, or payment details.
