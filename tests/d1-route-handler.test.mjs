@@ -43,7 +43,7 @@ function deps(overrides = {}) {
       resolveActiveRole: async () => ({ role: "reception", active: true }),
       db: {
         createBooking: async (record) => calls.creates.push(record),
-        listBookings: async () => { calls.lists++; return [{ id: "synthetic-id", status: "pending" }]; },
+        listBookings: async () => { calls.lists++; return [{ id: "synthetic-id", status: "pending", patientName: "Synthetic patient", phone: "01000000000", internalSecret: "must-not-leak", auditTrail: [{ changedBy: "private" }] }]; },
         updateStatusWithAudit: async (input) => { calls.updates.push(input); return { kind: "updated" }; },
       },
       ...overrides,
@@ -99,7 +99,7 @@ test("staff list requires verified identity and returns only adapter-provided re
   const response = await api(staff("/api/staff/bookings"));
   assert.equal(response.status, 200);
   assert.equal(calls.lists, 1);
-  assert.deepEqual((await response.json()).bookings, [{ id: "synthetic-id", status: "pending" }]);
+  assert.deepEqual((await response.json()).bookings, [{ id: "synthetic-id", patientName: "Synthetic patient", phone: "01000000000", status: "pending" }]);
 });
 
 test("status update ignores no client identity and delegates atomic audit to adapter", async () => {
@@ -117,6 +117,7 @@ test("status update ignores no client identity and delegates atomic audit to ada
   assert.deepEqual(calls.updates, [{
     bookingId: "synthetic-id",
     newStatus: "confirmed",
+    allowedPreviousStatuses: ["pending"],
     changedBySubject: "synthetic-subject",
   }]);
 });
@@ -133,4 +134,32 @@ test("status update maps missing bookings and concurrent conflicts safely", asyn
 test("unimplemented API paths return not found and never pretend success", async () => {
   const api = createBookingApi(deps().options);
   assert.equal((await api(new Request("https://ram-clinics-ui.pages.dev/api/unknown"))).status, 404);
+});
+
+test("status updates reject pending as a target and specify a safe transition policy", async () => {
+  const { options, calls } = deps();
+  const api = createBookingApi(options);
+  const invalid = await api(staff("/api/staff/bookings/synthetic-id/status", "PATCH", { status: "pending" }));
+  assert.equal(invalid.status, 400);
+  assert.equal(calls.updates.length, 0);
+
+  const cancelled = await api(staff("/api/staff/bookings/synthetic-id/status", "PATCH", { status: "cancelled" }));
+  assert.equal(cancelled.status, 200);
+  assert.deepEqual(calls.updates[0].allowedPreviousStatuses, ["pending", "confirmed"]);
+});
+
+test("public body is rejected when declared length exceeds the cap before reading", async () => {
+  const { options, calls } = deps();
+  const request = new Request("https://ram-clinics-ui.pages.dev/api/bookings", {
+    method: "POST",
+    headers: {
+      origin: "https://ram-clinics-ui.pages.dev",
+      "content-type": "application/json",
+      "content-length": "9000",
+    },
+    body: JSON.stringify(booking),
+  });
+  const response = await createBookingApi(options)(request);
+  assert.equal(response.status, 413);
+  assert.equal(calls.creates.length, 0);
 });
