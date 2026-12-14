@@ -127,8 +127,8 @@
       messagingSenderId: "571061190162",
       appId: "1:571061190162:web:4852879f37c6601861a2cb"
     };
-    // Keep empty until a clinic-owned production Firebase project is approved.
-    const approvedFirebaseProjectId = "";
+    // Explicitly approved clinic-owned Firebase project; the host and project checks still apply.
+    const approvedFirebaseProjectId = "ram-clinics-f55dd";
 
     const isApprovedNativeShell = typeof window.Capacitor?.isNativePlatform === "function"
       && window.Capacitor.isNativePlatform()
