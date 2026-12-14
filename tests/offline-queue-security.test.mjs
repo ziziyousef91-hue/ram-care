@@ -34,8 +34,8 @@ function bookingRecord(id, overrides = {}) {
 function sessionRecord(id, overrides = {}) {
   return {
     id, patientName: "Synthetic Patient", type: "PT", price: 100, doctor: "Dr Test",
-    docPercent: 50, docShare: 50, date: "2026-12-09", status: "لم تتم بعد",
-    updatedAt: TIME, ...overrides,
+    doctorUid: "session-doctor-test-uid", docPercent: 50, docShare: 50,
+    date: "2026-12-09", status: "لم تتم بعد", updatedAt: TIME, ...overrides,
   };
 }
 function subscriptionRecord(id, overrides = {}) {
@@ -144,13 +144,21 @@ test("canonical payload schemas reject unknown fields, malformed values, and nes
   }), TIME), /Invalid/);
 });
 
+test("session records require a safe assigned doctor UID", () => {
+  assert.equal(validateRecordPayload("sessions", "s-uid", sessionRecord("s-uid")), true);
+  assert.equal(validateRecordPayload("sessions", "s-uid", sessionRecord("s-uid", { doctorUid: "" })), false);
+  assert.equal(validateRecordPayload("sessions", "s-uid", sessionRecord("s-uid", { doctorUid: "bad/uid" })), false);
+  assert.equal(validateRecordPayload("sessions", "s-uid", sessionRecord("s-uid", { doctorUid: undefined })), false);
+});
+
 test("all current application record shapes pass their matching payload schema", () => {
   const records = [
     ["patients", "p-1", patientRecord("p-1", { name: "Patient", age: "9", phone: "01000000000", examFee: 100, branch: "Main", type: "Exam", stage: "new" })],
     ["bookings", "b-1", { id: "b-1", name: "Patient", phone: "01000000000", branch: "Main",
       visitType: "exam", date: "2026-12-09", time: "10:00", status: "مؤكد", arrived: false, updatedAt: TIME }],
     ["sessions", "s-1", { id: "s-1", patientName: "Patient", type: "PT", price: 100, doctor: "Dr",
-      docPercent: 50, docShare: 50, date: "2026-12-09", status: "لم تتم بعد", updatedAt: TIME }],
+      doctorUid: "session-doctor-test-uid", docPercent: 50, docShare: 50,
+      date: "2026-12-09", status: "لم تتم بعد", updatedAt: TIME }],
     ["subs", "sub-1", { id: "sub-1", patientName: "Patient", type: "PT", count: 2, total: 200,
       paid: 100, remaining: 100, staff: "Staff", staffPercent: 50, staffShare: 100,
       slots: [{ index: 1, done: false, date: "" }, { index: 2, done: true, date: "2026-12-09" }],

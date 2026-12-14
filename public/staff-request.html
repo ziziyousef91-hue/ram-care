@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0d9488" />
+  <title>طلب حساب موظف | RAM CLINICS</title>
+  <style>
+    :root { color-scheme:light; --ink:#0f172a; --muted:#64748b; --line:#dbe4ea; --teal:#0d9488; --page:#f1f5f9; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; padding:24px 14px calc(24px + env(safe-area-inset-bottom)); font-family:system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--page); color:var(--ink); line-height:1.65; }
+    main { width:min(100%,600px); margin:0 auto; }
+    header { text-align:center; margin:8px auto 22px; }
+    .mark { width:64px; height:64px; margin:auto; display:block; object-fit:contain; border-radius:14px; }
+    h1 { margin:10px 0 4px; font-size:1.55rem; }
+    .muted { color:var(--muted); margin:0; }
+    .card { background:white; border:1px solid var(--line); border-radius:18px; padding:22px; margin:14px 0; box-shadow:0 6px 18px rgba(15,23,42,.04); }
+    label { display:block; margin:13px 0 5px; font-weight:650; }
+    input { display:block; width:100%; min-height:46px; padding:11px 12px; border:1px solid #b8c7d2; border-radius:10px; font:inherit; background:white; color:var(--ink); }
+    button { min-height:46px; border:0; border-radius:11px; padding:10px 15px; font:inherit; font-weight:700; cursor:pointer; }
+    button:disabled { opacity:.55; cursor:wait; }
+    .primary { width:100%; margin-top:16px; background:var(--teal); color:white; }
+    .secondary { width:100%; margin-top:10px; background:#ccfbf1; color:#0f766e; }
+    .notice { border:1px solid var(--line); border-radius:12px; background:#f8fafc; padding:12px 14px; margin-top:14px; white-space:pre-line; overflow-wrap:anywhere; }
+    .notice.error { color:#991b1b; background:#fef2f2; border-color:#fecaca; }
+    .notice.success { color:#065f46; background:#ecfdf5; border-color:#a7f3d0; }
+    a { color:#0f766e; font-weight:650; }
+    .footer { text-align:center; color:var(--muted); font-size:.88rem; padding:8px 0 20px; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <img class="mark" src="./icon.svg?v=ram-gold-r-20261214" alt="RAM CLINICS" width="64" height="64" />
+      <h1>RAM CLINICS</h1>
+      <p class="muted">طلب حساب موظف — صلاحياتك لا تُفعّل تلقائيًا</p>
+    </header>
+    <section class="card">
+      <h2>إنشاء حساب وتأكيد البريد</h2>
+      <p class="muted">هذه الخطوة تنشئ هوية دخول فقط. لا تختاري دورك بنفسك؛ المدير يعتمد البريد المؤكد ويعيّن صلاحية الاستقبال أو الطبيب أو التمريض أو المتدرب. قبل الاعتماد لن تتمكني من فتح سجلات العيادة.</p>
+      <form id="staffRegisterForm" method="post" action="./staff-request.html">
+        <label for="staffEmail">البريد الإلكتروني</label>
+        <input id="staffEmail" type="email" autocomplete="email" required maxlength="254" />
+        <label for="staffPassword">كلمة المرور (8 أحرف على الأقل)</label>
+        <input id="staffPassword" type="password" autocomplete="new-password" required minlength="8" />
+        <label for="staffPasswordAgain">تأكيد كلمة المرور</label>
+        <input id="staffPasswordAgain" type="password" autocomplete="new-password" required minlength="8" />
+        <button class="primary" id="staffRegisterButton" type="submit" disabled>إنشاء حساب وإرسال رسالة تأكيد</button>
+      </form>
+      <button class="secondary" id="staffSignOutButton" type="button" hidden>تسجيل الخروج من طلب الحساب</button>
+      <div id="staffRequestNotice" class="notice" role="status" aria-live="polite">لا تُدخلي كلمة مرورك في رابط أرسله لك شخص آخر. استخدمي بريدًا تتحكمين به.</div>
+    </section>
+    <p class="footer"><a href="./index.html">دخول إدارة العيادة</a> · <a href="./patient.html">بوابة المريض</a> · <a href="./privacy.html">سياسة الخصوصية</a></p>
+  </main>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getAuth, createUserWithEmailAndPassword, sendEmailVerification,
+      signOut, setPersistence, browserLocalPersistence
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyC0QPL0q0maH7L51DvDKwomW9o4BH6j96s",
+      authDomain: "ram-clinics-f55dd.firebaseapp.com",
+      projectId: "ram-clinics-f55dd",
+      storageBucket: "ram-clinics-f55dd.firebasestorage.app",
+      messagingSenderId: "571061190162",
+      appId: "1:571061190162:web:4852879f37c6601861a2cb"
+    };
+    // Explicitly approved Firebase target for this RAM CLINICS release; host and project checks still apply.
+    const approvedFirebaseProjectId = "ram-clinics-f55dd";
+    const isApprovedNativeShell = typeof window.Capacitor?.isNativePlatform === "function"
+      && window.Capacitor.isNativePlatform()
+      && location.hostname === "localhost";
+    const allowedHost = location.hostname === "ram-clinics-ui.pages.dev" || isApprovedNativeShell;
+    const submit = document.getElementById("staffRegisterButton");
+    const form = document.getElementById("staffRegisterForm");
+    const notice = document.getElementById("staffRequestNotice");
+    const signOutButton = document.getElementById("staffSignOutButton");
+
+    function showMessage(text, type = "") {
+      notice.textContent = text;
+      notice.className = "notice" + (type ? " " + type : "");
+    }
+
+    if (!allowedHost) {
+      showMessage("نسخة معاينة غير متصلة بنظام الحسابات. استخدمي رابط RAM CLINICS الأساسي.", "error");
+      submit.disabled = true;
+    } else if (firebaseConfig.projectId === "ram-care-security-test") {
+      showMessage("إعداد هذه النسخة يشير إلى مشروع Firebase اختباري. لن يتم إنشاء حسابات حتى يتم تحديد مشروع العيادة المعتمد.", "error");
+      submit.disabled = true;
+    } else if (!approvedFirebaseProjectId || firebaseConfig.projectId !== approvedFirebaseProjectId) {
+      showMessage("لم يتم اعتماد مشروع Firebase المستخدم لهذه النسخة. لن يتم إنشاء حسابات حتى يتم تحديد مشروع العيادة المعتمد ومطابقة الإعدادات.", "error");
+      submit.disabled = true;
+    } else {
+      const app = initializeApp(firebaseConfig, "ramClinicsStaffRequestPortal");
+      const auth = getAuth(app);
+      await setPersistence(auth, browserLocalPersistence);
+      submit.disabled = false;
+
+      form.addEventListener("submit", async event => {
+        event.preventDefault();
+        const email = document.getElementById("staffEmail").value.trim();
+        const password = document.getElementById("staffPassword").value;
+        const passwordAgain = document.getElementById("staffPasswordAgain").value;
+        if (password.length < 8) return showMessage("استخدمي كلمة مرور من 8 أحرف على الأقل.", "error");
+        if (password !== passwordAgain) return showMessage("كلمتا المرور غير متطابقتين.", "error");
+
+        submit.disabled = true;
+        showMessage("جارٍ إنشاء حساب الدخول...");
+        try {
+          const credential = await createUserWithEmailAndPassword(auth, email, password);
+          await sendEmailVerification(credential.user);
+          form.reset();
+          signOutButton.hidden = false;
+          showMessage("تم إنشاء حساب الدخول وإرسال رسالة تأكيد البريد. الحساب لا يملك أي دور بعد. بعد تأكيد البريد، تواصلي مع مدير العيادة ليعيّن لك الصلاحية الصحيحة.", "success");
+        } catch (error) {
+          showMessage(error.code === "auth/email-already-in-use"
+            ? "هذا البريد لديه حساب بالفعل. لا تنشئي حسابًا ثانيًا؛ تواصلي مع المدير لاعتماد الدور."
+            : error.code === "auth/weak-password"
+              ? "كلمة المرور ضعيفة؛ استخدمي 8 أحرف على الأقل."
+              : "تعذر إنشاء الحساب أو إرسال رسالة التأكيد. حاولي مرة أخرى.", "error");
+        } finally {
+          submit.disabled = false;
+        }
+      });
+
+      signOutButton.addEventListener("click", async () => {
+        try {
+          await signOut(auth);
+          signOutButton.hidden = true;
+          showMessage("تم تسجيل الخروج. هذا الحساب لا يزال بلا صلاحية حتى يعتمد المدير البريد والدور.");
+        } catch {
+          showMessage("تعذر تسجيل الخروج. أغلقي هذه الصفحة بعد التأكد من حفظ البريد.", "error");
+        }
+      });
+    }
+  </script>
+</body>
+</html>

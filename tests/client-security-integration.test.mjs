@@ -5,20 +5,115 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-test("the visible app and installed PWA metadata use the RAM Clinics brand", () => {
-  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-  const manifest = JSON.parse(readFileSync(new URL("../manifest.json", import.meta.url), "utf8"));
-  assert.match(html, /<title>RAM Clinics \| إدارة العيادات<\/title>/);
-  assert.match(html, /<h1>RAM Clinics<\/h1>/);
-  assert.match(html, /تسجيل الدخول إلى RAM Clinics/);
-  assert.match(html, /حساب المدير أو الموظف المفعّل/);
+test("the visible app and installed PWA metadata use the RAM CLINICS brand", () => {
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  const manifest = JSON.parse(readFileSync(new URL("../public/manifest.json", import.meta.url), "utf8"));
+  assert.match(html, /<title>RAM CLINICS \| إدارة العيادات<\/title>/);
+  assert.match(html, /<h1>RAM CLINICS<\/h1>/);
+  assert.match(html, /تسجيل الدخول إلى RAM CLINICS/);
+  assert.match(html, /تظهر لكل حساب الواجهة والصلاحيات المعتمدة له/);
   assert.doesNotMatch(html, /RAM Care|رام كير/);
-  assert.equal(manifest.name, "RAM Clinics | إدارة العيادات");
-  assert.equal(manifest.short_name, "RAM Clinics");
+  assert.equal(manifest.name, "RAM CLINICS | إدارة العيادات");
+  assert.equal(manifest.short_name, "RAM CLINICS");
 });
 
-test("the embedded RAM Clinics browser module parses as JavaScript", () => {
-  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+test("the deployed Pages entrypoint aligns manager handoff with the hardened backend", () => {
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  const moduleStart = html.indexOf('<script type="module">');
+  const moduleEnd = html.indexOf("</script>", moduleStart);
+  assert.ok(moduleStart >= 0 && moduleEnd > moduleStart, "Pages entrypoint must contain its module");
+  const module = html.slice(moduleStart, moduleEnd);
+
+  assert.match(html, /ترشيح حساب المدير الموثّق/);
+  assert.doesNotMatch(html, /emailVerificationLink|passwordResetLink|managerVerifyLink|managerPasswordLink|managerCandidateLinks/);
+  assert.ok(module.includes("getIdTokenResult(user, true)"));
+  assert.ok(module.includes('getDocFromServer(doc(db, "ram_care_security_config", "managerRegistryV1"))'));
+  assert.ok(module.includes("managerRegistryReady = true"));
+  assert.ok(module.includes("data.awaitingManagerApproval !== true"));
+  assert.ok(module.includes("Blocked app initialization: test-only Firebase project configured for an approved production host"));
+});
+
+test("owner signup is self-service, requires email verification, and never grants manager authority", () => {
+  const owner = readFileSync(new URL("../public/manager-signup.html", import.meta.url), "utf8");
+  const patient = readFileSync(new URL("../public/patient.html", import.meta.url), "utf8");
+  const staff = readFileSync(new URL("../public/staff-request.html", import.meta.url), "utf8");
+  const booking = readFileSync(new URL("../public/booking.html", import.meta.url), "utf8");
+
+  assert.match(owner, /createUserWithEmailAndPassword/);
+  assert.match(owner, /sendEmailVerification/);
+  assert.match(owner, /signInWithEmailAndPassword/);
+  assert.match(owner, /reload\(/);
+  assert.match(owner, /id="ownerExistingForm"/);
+  assert.match(owner, /id="showExistingAccountButton"/);
+  assert.match(owner, /تم إرسال رسالة تأكيد جديدة إلى بريدك/);
+  assert.match(owner, /ownerEmail/);
+  assert.match(owner, /ownerPasswordAgain/);
+  assert.ok(owner.includes('firebaseConfig.projectId === "ram-care-security-test"'));
+  assert.match(owner, /manager access|صلاحية المدير/);
+  assert.doesNotMatch(owner, /setCustomUserClaims|grantManagerRole|managerRegistryV1/);
+  const signupStart = owner.indexOf('form.addEventListener("submit"');
+  const signupFlow = signupStart >= 0 ? owner.slice(signupStart) : "";
+  assert.ok(signupStart >= 0
+    && signupFlow.indexOf("await sendEmailVerification(credential.user") < signupFlow.indexOf("await signOut(auth)"),
+    "the signup flow must send verification before signing out the newly created account");
+  assert.ok(patient.includes('firebaseConfig.projectId === "ram-care-security-test"'));
+  assert.ok(staff.includes('firebaseConfig.projectId === "ram-care-security-test"'));
+  assert.ok(booking.includes('const APPROVED_PUBLIC_BOOKING_PROJECT_ID = ""'));
+  assert.ok(booking.includes("const endpointProjectId = ENDPOINT.match("));
+  assert.ok(booking.includes('const endpointIsTestOnly = endpointProjectId === "ram-care-security-test"'));
+  assert.ok(booking.includes("if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject)"));
+  assert.ok(booking.includes("endpointProjectId === APPROVED_PUBLIC_BOOKING_PROJECT_ID"));
+});
+
+test("all public auth pages use one Firebase client project and fail closed on the test project", () => {
+  const pages = [
+    readFileSync(new URL("../public/index.html", import.meta.url), "utf8"),
+    readFileSync(new URL("../public/manager-signup.html", import.meta.url), "utf8"),
+    readFileSync(new URL("../public/patient.html", import.meta.url), "utf8"),
+    readFileSync(new URL("../public/staff-request.html", import.meta.url), "utf8"),
+  ];
+  const configs = pages.map((html) => {
+    const match = html.match(/const firebaseConfig = \{([\s\S]*?)\n\s*\};/);
+    assert.ok(match, "every auth page must define an explicit Firebase client config");
+    return match[1].replace(/\s+/g, " ").trim();
+  });
+  assert.ok(configs.every((config) => config === configs[0]),
+    "admin, owner, patient, and staff auth pages must target the same Firebase project");
+  assert.ok(pages[0].includes('firebaseConfig.projectId === "ram-care-security-test"'));
+  assert.ok(pages[1].includes('firebaseConfig.projectId === "ram-care-security-test"'));
+  assert.ok(pages[2].includes('firebaseConfig.projectId === "ram-care-security-test"'));
+  assert.ok(pages[3].includes('firebaseConfig.projectId === "ram-care-security-test"'));
+  assert.ok(pages[0].includes("Blocked app initialization: test-only Firebase project configured for an approved production host"));
+  assert.ok(pages[1].includes("تم إيقاف إنشاء الحسابات"));
+  assert.ok(pages[2].includes("تم إيقاف تسجيل الدخول وإنشاء الحسابات"));
+  assert.ok(pages[3].includes("لن يتم إنشاء حسابات"));
+});
+
+test("public booking Cloud Function requires an explicitly approved non-test Firebase project", () => {
+  const index = readFileSync(new URL("../functions/index.js", import.meta.url), "utf8");
+  const booking = readFileSync(new URL("../functions/public-booking.js", import.meta.url), "utf8");
+  const projectGuard = readFileSync(new URL("../functions/project-guard.js", import.meta.url), "utf8");
+
+  assert.match(index, /const APPROVED_CLINIC_FIREBASE_PROJECT_ID = "ram-clinics-f55dd"/);
+  assert.match(index, /const configuredApproval = process\.env\.RAM_CLINICS_APPROVED_PROJECT_ID \|\| ""/);
+  assert.match(index, /const approvedProjectId = !configuredApproval \|\| configuredApproval === APPROVED_CLINIC_FIREBASE_PROJECT_ID/);
+  assert.match(index, /\? APPROVED_CLINIC_FIREBASE_PROJECT_ID\s*:\s*""/);
+  assert.match(index, /createPublicBookingHandler\(\{[\s\S]*?projectId: runtimeProjectId,[\s\S]*?approvedProjectId/);
+  const callableBlocks = [...index.matchAll(/export const [A-Za-z0-9_]+ = onCall\([\s\S]*?\n\);/g)]
+    .map(match => match[0]);
+  assert.equal(callableBlocks.length, 11);
+  assert.ok(callableBlocks.every(block => block.includes("approvedCallable(")));
+  assert.match(booking, /getFirebaseProjectApprovalFailure\(projectId, approvedProjectId\)/);
+  assert.match(projectGuard, /const TEST_ONLY_FIREBASE_PROJECT_ID = "ram-care-security-test"/);
+  assert.match(projectGuard, /runtimeProjectId === TEST_ONLY_FIREBASE_PROJECT_ID/);
+  assert.match(projectGuard, /!explicitlyApprovedProjectId/);
+  assert.match(projectGuard, /runtimeProjectId !== explicitlyApprovedProjectId/);
+  assert.match(projectGuard, /process\.env\.RAM_CLINICS_APPROVED_PROJECT_ID/);
+  assert.match(booking, /return sendJson\(response, 503/);
+});
+
+test("the embedded RAM CLINICS browser module parses as JavaScript", () => {
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   const match = html.match(/<script type="module">([\s\S]*?)<\/script>/);
   assert.ok(match, "index.html must contain its main module script");
 
@@ -36,12 +131,14 @@ test("the embedded RAM Clinics browser module parses as JavaScript", () => {
 });
 
 test("staff role handling validates profiles and uses the separated data model", () => {
-  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   const module = html.match(/<script type="module">([\s\S]*?)<\/script>/)?.[1] || "";
-  assert.match(module, /user\.uid === ADMIN_UID/);
+  assert.ok(module.includes("getIdTokenResult(user, true)"));
+  assert.ok(module.includes('getDocFromServer(doc(db, "ram_care_security_config", "managerRegistryV1"))'));
   assert.match(module, /getDoc\(doc\(db, "ram_care_users", user\.uid\)\)/);
   assert.match(module, /validStaffProfile\(profile\)/);
-  assert.match(module, /user\.uid === ADMIN_UID/);
+  assert.ok(module.includes("getIdTokenResult(user, true)"));
+  assert.ok(module.includes('getDocFromServer(doc(db, "ram_care_security_config", "managerRegistryV1"))'));
   assert.match(module, /queueRestoreBlocked/);
   assert.match(module, /serializePendingQueue\(activeUserUid, pendingOperations\)/);
   assert.match(module, /getUserStorageKey\(activeUserUid, type\)/);
@@ -71,7 +168,7 @@ test("proposed clinical Firestore rules bind write audit fields to the authentic
 
 
 test("staff browser sessions subscribe to their profile and clear records when access is revoked", () => {
-  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   assert.match(html, /function startStaffProfileListener\(uid, role, generation\)/);
   assert.match(html, /onSnapshot\(\s*doc\(db, "ram_care_users", uid\)/);
   assert.match(html, /profile\.active !== true \|\| profile\.role !== role/);
@@ -87,7 +184,7 @@ test("staff browser sessions subscribe to their profile and clear records when a
 
 
 test("booking time values stay canonical for queue validation while labels remain Arabic", () => {
-  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   const options = [...html.matchAll(/<option value="((?:[01]\d|2[0-3]):[0-5]\d)">(\d{2}:\d{2} م)<\/option>/g)]
     .map(match => [match[1], match[2]]);
   assert.equal(options.length, 11);

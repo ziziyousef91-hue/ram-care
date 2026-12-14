@@ -1,0 +1,7 @@
+{
+  "app": "RAM CLINICS",
+  "purpose": "preview-build-verification-only",
+  "buildId": "ram-clinics-preview-dashboard-lock-2026-12-14-v1",
+  "productionReady": false,
+  "clinicDataAccess": "disabled"
+}
