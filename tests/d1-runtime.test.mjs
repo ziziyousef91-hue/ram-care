@@ -120,7 +120,7 @@ test("public D1 API does not accept unexpected paths", async () => {
 
 test("Firestore role fallback accepts only the caller's active reception profile", async () => {
   const originalFetch = globalThis.fetch;
-  const env = { DB: { prepare() { return { bind() { return { async first() { return null; } }; } }; } } };
+  const env = { DB: { prepare() { return { async first() { return null; }, bind() { return { async first() { return null; } }; } }; } } };
   try {
     globalThis.fetch = async (url, init) => {
       assert.ok(String(url).includes("documents/ram_care_users/synthetic-reception"));
