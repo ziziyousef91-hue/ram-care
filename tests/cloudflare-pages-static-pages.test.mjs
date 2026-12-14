@@ -1,0 +1,67 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+async function page(name) {
+  return readFile(new URL(`../public/${name}`, import.meta.url), "utf8");
+}
+
+test("the published Pages root links to distinct portal pages in the public output directory", async () => {
+  const app = await page("index.html");
+
+  assert.match(app, /<title>RAM CLINICS \| إدارة العيادات<\/title>/);
+  for (const route of ["booking.html", "patient.html", "staff-request.html", "manager-signup.html", "privacy.html"]) {
+    assert.ok(app.includes(`href="./${route}"`), `main page should link to ./${route}`);
+    assert.ok((await page(route)).length > 100, `public/${route} should exist and not be empty`);
+  }
+});
+
+test("the public booking page is a separate no-password form and fails closed on unapproved hosts/projects", async () => {
+  const html = await page("booking.html");
+
+  assert.match(html, /id="publicBookingForm"/);
+  assert.match(html, /id="bookingSubmit"/);
+  assert.doesNotMatch(html, /id="ramLoginGate"/);
+  assert.match(html, /const APPROVED_PUBLIC_BOOKING_PROJECT_ID = ""/);
+  assert.match(html, /if \(!approvedHost \|\| endpointIsTestOnly \|\| !endpointMatchesApprovedProject\)/);
+  assert.match(html, /credentials: "omit"/);
+});
+
+test("patient portal requires a verified linked patient profile before showing records", async () => {
+  const html = await page("patient.html");
+
+  assert.match(html, /id="loginForm"/);
+  assert.match(html, /id="registerForm"/);
+  assert.doesNotMatch(html, /id="ramLoginGate"/);
+  assert.match(html, /profile\?\.role !== "patient"/);
+  assert.match(html, /profile\?\.active !== true/);
+  assert.match(html, /typeof patientId !== "string"/);
+});
+
+test("staff account signup remains disabled until the correct host and approved project are configured", async () => {
+  const html = await page("staff-request.html");
+
+  assert.match(html, /id="staffRegisterForm"/);
+  assert.match(html, /id="staffRegisterButton" type="submit" disabled/);
+  assert.match(html, /const approvedFirebaseProjectId = ""/);
+  assert.match(html, /if \(!allowedHost\)/);
+  assert.match(html, /الحساب لا يملك أي دور بعد/);
+});
+
+test("owner signup cannot grant manager access by itself", async () => {
+  const html = await page("manager-signup.html");
+
+  assert.match(html, /id="ownerSignupForm"/);
+  assert.match(html, /id="ownerSignupSubmit" type="submit" disabled/);
+  assert.match(html, /const approvedFirebaseProjectId = "ram-clinics-f55dd"/);
+  assert.match(html, /لم تُمنح صلاحية المدير/);
+  assert.doesNotMatch(html, /grantManagerRole/);
+});
+
+test("main dashboard login remains fail-closed until a production Firebase project is explicitly approved", async () => {
+  const html = await page("index.html");
+
+  assert.match(html, /const approvedProductionFirebaseProjectId = ""/);
+  assert.match(html, /firebaseConfig\.projectId !== approvedProductionFirebaseProjectId/);
+  assert.match(html, /Blocked app initialization: Firebase project is not explicitly approved/);
+});
