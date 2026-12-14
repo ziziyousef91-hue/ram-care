@@ -108,6 +108,7 @@
         </label>
         <p class="privacy">راجعي <a href="./privacy.html">سياسة الخصوصية</a> قبل إرسال الطلب.</p>
 
+        <div id="bookingChallenge" class="notice" role="status" aria-live="polite"></div>
         <button id="bookingSubmit" type="submit" disabled>إرسال طلب الحجز</button>
         <div id="bookingResult" class="notice" role="status" aria-live="polite">لن تُطلب منك كلمة مرور أو بيانات دخول.</div>
       </form>
@@ -120,14 +121,18 @@
   <script>
     (function () {
       "use strict";
-      const ENDPOINT = "https://us-central1-ram-clinics-f55dd.cloudfunctions.net/submitPublicBooking";
-      // Keep empty until the clinic-owned production Firebase project is approved.
-      const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "";
-      const endpointProjectId = ENDPOINT.match(/^https:\/\/us-central1-([a-z0-9-]+)\.cloudfunctions\.net\/submitPublicBooking$/i)?.[1] || "";
+      const CONFIG_ENDPOINT = new URL("/api/booking-config", location.origin).toString();
+      const ENDPOINT = new URL("/api/bookings", location.origin).toString();
+      const TURNSTILE_SCRIPT = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
       const form = document.getElementById("publicBookingForm");
       const submitButton = document.getElementById("bookingSubmit");
       const result = document.getElementById("bookingResult");
+      const challengeNotice = document.getElementById("bookingChallenge");
       const dateInput = document.getElementById("bookingDate");
+      let config = null;
+      let widgetId = null;
+      let turnstileReady = false;
+      let submitting = false;
 
       function cairoToday() {
         const parts = new Intl.DateTimeFormat("en-GB", {
@@ -158,84 +163,171 @@
         result.className = "notice" + (kind ? " " + kind : "");
       }
 
-      // Always suppress native form navigation first. If the approval guard
-      // returns early or later scripts fail, user-entered data must never be
-      // appended to the page URL as a default GET submission.
+      function setButtonEnabled(enabled) {
+        submitButton.disabled = !enabled || submitting;
+      }
+
+      function resetChallenge() {
+        if (turnstileReady && widgetId !== null && window.turnstile) {
+          try { window.turnstile.reset(widgetId); } catch (_) {}
+        }
+        setButtonEnabled(false);
+      }
+
+      function unavailable() {
+        config = null;
+        setButtonEnabled(false);
+        challengeNotice.textContent = "";
+        showMessage("الحجز غير متاح مؤقتًا. لم يتم إرسال أي طلب.", "error");
+      }
+
+      // Always suppress native form navigation before any asynchronous setup.
       form.addEventListener("submit", function (event) {
         event.preventDefault();
       }, true);
 
-      const approvedHost = location.hostname === "ram-clinics-ui.pages.dev";
-      const endpointIsTestOnly = endpointProjectId === "ram-care-security-test";
-      const endpointMatchesApprovedProject = Boolean(APPROVED_PUBLIC_BOOKING_PROJECT_ID)
-        && endpointProjectId === APPROVED_PUBLIC_BOOKING_PROJECT_ID;
-      if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject) {
-        submitButton.disabled = true;
-        showMessage(
-          endpointIsTestOnly
-            ? "خدمة الحجز ما زالت مربوطة بمشروع Firebase اختباري. لم يتم إرسال أي طلب."
-            : !approvedHost
-              ? "هذه نسخة معاينة. إرسال طلبات الحجز متوقف حتى يتم فتح الرابط الأساسي المعتمد."
-              : "مشروع Firebase الخاص بالعيادة محدد بالفعل، لكن خدمة الحجز لم تُنشر وتُختبر بعد عليه. لم يتم إرسال أي طلب.",
-          "error"
-        );
-        return;
+      function loadTurnstile() {
+        return new Promise(function (resolve, reject) {
+          if (window.turnstile && typeof window.turnstile.render === "function") {
+            resolve();
+            return;
+          }
+          const existing = document.querySelector('script[data-ram-turnstile="true"]');
+          if (existing) {
+            existing.addEventListener("load", function () { resolve(); }, { once: true });
+            existing.addEventListener("error", function () { reject(new Error("challenge_unavailable")); }, { once: true });
+            return;
+          }
+          const script = document.createElement("script");
+          script.src = TURNSTILE_SCRIPT;
+          script.async = true;
+          script.defer = true;
+          script.dataset.ramTurnstile = "true";
+          script.onload = function () {
+            if (window.turnstile && typeof window.turnstile.render === "function") resolve();
+            else reject(new Error("challenge_unavailable"));
+          };
+          script.onerror = function () { reject(new Error("challenge_unavailable")); };
+          document.head.appendChild(script);
+        });
       }
 
-      setDateLimits();
+      async function initialize() {
+        setDateLimits();
+        setButtonEnabled(false);
+        try {
+          const response = await fetch(CONFIG_ENDPOINT, {
+            method: "GET",
+            headers: { "Accept": "application/json" },
+            credentials: "omit",
+            cache: "no-store",
+            redirect: "error"
+          });
+          if (!response.ok) throw new Error("config_unavailable");
+          const loaded = await response.json();
+          if (!loaded || loaded.enabled !== true || typeof loaded.siteKey !== "string" || !loaded.siteKey) {
+            unavailable();
+            return;
+          }
+          config = loaded;
+          await loadTurnstile();
+          widgetId = window.turnstile.render("#bookingChallenge", {
+            sitekey: config.siteKey,
+            action: "ram_clinics_public_booking",
+            callback: function () {
+              turnstileReady = true;
+              challengeNotice.textContent = "اكتمل فحص الحماية. يمكنك إرسال طلب الحجز.";
+              setButtonEnabled(true);
+            },
+            "expired-callback": function () {
+              turnstileReady = false;
+              challengeNotice.textContent = "انتهت صلاحية فحص الحماية. أعيدي الفحص للمتابعة.";
+              setButtonEnabled(false);
+            },
+            "error-callback": function () {
+              turnstileReady = false;
+              challengeNotice.textContent = "تعذر إكمال فحص الحماية. لم يتم إرسال أي طلب.";
+              setButtonEnabled(false);
+            }
+          });
+          if (widgetId === undefined || widgetId === null) throw new Error("challenge_unavailable");
+          challengeNotice.textContent = "أكملي فحص الحماية لتفعيل إرسال الطلب.";
+        } catch (_) {
+          unavailable();
+        }
+      }
 
-      // Keep the button disabled until the host/project guard passed and the safe handler is attached.
       form.addEventListener("submit", async function (event) {
-
         event.preventDefault();
+        if (!config || config.enabled !== true || !config.siteKey) {
+          unavailable();
+          return;
+        }
         if (!form.reportValidity()) return;
+        const challengeToken = window.turnstile && widgetId !== null
+          ? window.turnstile.getResponse(widgetId)
+          : "";
+        if (!challengeToken) {
+          turnstileReady = false;
+          setButtonEnabled(false);
+          showMessage("أكملي فحص الحماية قبل إرسال الطلب. لم يتم إرسال أي طلب.", "error");
+          return;
+        }
+        if (form.elements.website.value.trim() !== "") {
+          showMessage("تعذر قبول الطلب. راجعي البيانات وحاولي مرة أخرى.", "error");
+          resetChallenge();
+          return;
+        }
 
         const payload = {
-          name: form.elements.name.value,
+          patientName: form.elements.name.value,
           phone: form.elements.phone.value,
           branch: form.elements.branch.value,
           visitType: form.elements.visitType.value,
-          date: form.elements.date.value,
-          time: form.elements.time.value,
+          preferredDate: form.elements.date.value,
+          preferredTime: form.elements.time.value,
           consent: form.elements.consent.checked,
           website: form.elements.website.value
         };
 
-        submitButton.disabled = true;
+        submitting = true;
+        setButtonEnabled(false);
         submitButton.textContent = "جارٍ إرسال الطلب…";
         showMessage("جارٍ إرسال طلب الحجز بشكل آمن…", "");
 
         try {
           const response = await fetch(ENDPOINT, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              "x-turnstile-token": challengeToken
+            },
             body: JSON.stringify(payload),
-            mode: "cors",
             credentials: "omit",
-            cache: "no-store"
+            cache: "no-store",
+            redirect: "error"
           });
           let responseBody = {};
           try { responseBody = await response.json(); } catch (_) {}
-          if (!response.ok || responseBody.success !== true) {
-            throw new Error(responseBody.message || "تعذر إرسال الطلب. حاولي مرة أخرى.");
+          if (!response.ok || responseBody.accepted !== true) {
+            throw new Error("booking_not_accepted");
           }
 
-          showMessage(responseBody.message || "تم استلام طلبك. سيتواصل معك الاستقبال لتأكيد الموعد.", "success");
+          showMessage(responseBody.message || "تم استلام طلبك مبدئيًا، وسيتواصل معك الاستقبال لتأكيد الموعد.", "success");
           form.reset();
           setDateLimits();
-        } catch (error) {
-          showMessage(
-            error && error.message && !String(error.message).includes("Failed to fetch")
-              ? error.message
-              : "لم نتمكن من الاتصال بخدمة الحجز الآن. جرّبي مرة أخرى بعد قليل.",
-            "error"
-          );
+          challengeNotice.textContent = "أكملي فحص الحماية لطلب آخر.";
+        } catch (_) {
+          showMessage("تعذر إرسال الطلب. لم يتم تأكيد أي حجز؛ حاولي مرة أخرى لاحقًا.", "error");
         } finally {
-          submitButton.disabled = false;
+          submitting = false;
+          turnstileReady = false;
+          resetChallenge();
           submitButton.textContent = "إرسال طلب الحجز";
         }
       });
-      submitButton.disabled = false;
+
+      void initialize();
     })();
   </script>
 </body>
