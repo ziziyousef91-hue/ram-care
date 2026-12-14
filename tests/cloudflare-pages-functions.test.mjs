@@ -107,13 +107,13 @@ test("build info rejects non-GET requests", async () => {
 });
 
 test("static check inspects the actual Pages assets and returns only security booleans", async () => {
-  const html = \`<!doctype html><html><head><title>RAM CLINICS | إدارة العيادات</title></head><body>
+  const html = `<!doctype html><html><head><title>RAM CLINICS | إدارة العيادات</title></head><body>
     <button id="ramLoginSubmit" type="submit" disabled>تسجيل الدخول</button>
     <div id="ramAppShell" class="container" inert aria-hidden="true"></div>
     <div id="drawerBackdrop" class="drawer-backdrop" inert aria-hidden="true"></div>
     <aside id="sideDrawer" class="side-drawer" inert aria-hidden="true"></aside>
-  </body></html>\`;
-  const bookingHtml = \`<!doctype html><html><body>
+  </body></html>`;
+  const bookingHtml = `<!doctype html><html><body>
     <button id="bookingSubmit" type="submit" disabled>إرسال طلب الحجز</button>
     <script>
       const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "";
@@ -121,7 +121,7 @@ test("static check inspects the actual Pages assets and returns only security bo
       form.addEventListener("submit", async function (event) { event.preventDefault(); });
       submitButton.disabled = false;
     </script>
-  </body></html>\`;
+  </body></html>`;
   const requestedPaths = [];
 
   const response = await staticCheck(context(
@@ -168,12 +168,12 @@ test("static check inspects the actual Pages assets and returns only security bo
 });
 
 test("static check fails closed when the served booking markup does not have the expected submit lock", async () => {
-  const html = \`<!doctype html><html><head><title>RAM CLINICS | إدارة العيادات</title></head><body>
+  const html = `<!doctype html><html><head><title>RAM CLINICS | إدارة العيادات</title></head><body>
     <button id="ramLoginSubmit" type="submit" disabled>تسجيل الدخول</button>
     <div id="ramAppShell" class="container" inert aria-hidden="true"></div>
     <aside id="sideDrawer" class="side-drawer" inert aria-hidden="true"></aside>
-  </body></html>\`;
-  const bookingHtml = \`<!doctype html><html><body>
+  </body></html>`;
+  const bookingHtml = `<!doctype html><html><body>
     <button id="bookingSubmit" type="submit">إرسال طلب الحجز</button>
     <script>
       const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "";
@@ -181,7 +181,7 @@ test("static check fails closed when the served booking markup does not have the
       form.addEventListener("submit", async function (event) { event.preventDefault(); });
       submitButton.disabled = false;
     </script>
-  </body></html>\`;
+  </body></html>`;
 
   const response = await staticCheck(context(
     "GET",
