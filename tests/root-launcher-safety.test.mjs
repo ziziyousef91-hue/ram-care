@@ -59,7 +59,7 @@ test("clinic installation never imports unscoped legacy caches tied to a seller 
   assert.ok(html.includes("parsePendingQueue(rawQueue, uid, { allowLegacy: false });"));
   assert.match(html, /Only read cache entries scoped to this authenticated UID/);
 });
-test("owner signup blocks the test Firebase project before initializing Auth", () => {
+test("owner signup uses the explicit clinic Firebase project for identity creation only, without granting manager access", () => {
   const html = readFileSync(resolve(root, "public/manager-signup.html"), "utf8");
   const hostGuard = html.indexOf("if (!allowedHost)");
   const testProjectGuard = html.indexOf('firebaseConfig.projectId === "ram-care-security-test"');
@@ -70,7 +70,7 @@ test("owner signup blocks the test Firebase project before initializing Auth", (
   assert.ok(testProjectGuard > hostGuard, "the signup test-project guard follows the host guard");
   assert.ok(approvedProjectGuard > testProjectGuard, "signup also requires explicit project approval");
   assert.ok(initialize > approvedProjectGuard, "Auth cannot initialize before project approval");
-  assert.match(html, /const approvedFirebaseProjectId = ""/);
+  assert.match(html, /const approvedFirebaseProjectId = "ram-clinics-f55dd"/);\n  assert.match(html, /لا تمنحان صلاحية المدير/);\n  assert.doesNotMatch(html, /setCustomUserClaims|grantManagerRole|managerRegistryV1/);
   assert.match(html.slice(hostGuard, testProjectGuard), /نسخة معاينة غير متصلة/);
   assert.match(html.slice(testProjectGuard, approvedProjectGuard), /إعداد هذه النسخة ما زال يشير إلى مشروع Firebase اختباري/);
   assert.match(html.slice(approvedProjectGuard, initialize), /لم يتم اعتماد مشروع Firebase/);
