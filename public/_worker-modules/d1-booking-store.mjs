@@ -73,6 +73,23 @@ export function createD1BookingStore(db, options = {}) {
       return existing ? { kind: "conflict" } : { kind: "not_found" };
     },
 
+    async listPatientBookings(patientId) {
+      if (typeof patientId !== "string" || patientId.length < 1 || patientId.length > 512
+          || patientId.includes("/") || patientId === "." || patientId === "..") {
+        throw new TypeError("validated linked patient ID required");
+      }
+      const result = await db.prepare(`
+        SELECT request_id AS id, branch, visit_type AS visitType,
+               preferred_date AS preferredDate, preferred_time AS preferredTime,
+               status, created_at AS createdAt
+        FROM booking_requests
+        WHERE linked_patient_id = ?
+        ORDER BY preferred_date ASC, preferred_time ASC, created_at DESC
+        LIMIT 100
+      `).bind(patientId).all();
+      return Array.isArray(result?.results) ? result.results : [];
+    },
+
     async updateArrivalWithAudit({ bookingId, arrived, changedBySubject }) {
       if (typeof arrived !== "boolean" || typeof changedBySubject !== "string"
           || !changedBySubject.trim() || changedBySubject.length > 128) {
