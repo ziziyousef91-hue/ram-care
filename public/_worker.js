@@ -116,7 +116,8 @@ async function staticCheck(request, env) {
     && cleanBookingHtml.includes("<title>RAM CLINICS | حجز موعد</title>")
     && cleanBookingTag.includes('type="submit"')
     && hasAttr(cleanBookingTag, "disabled")
-    && cleanBookingHtml.includes('const APPROVED_PUBLIC_BOOKING_PROJECT_ID = ""')
+    && cleanBookingHtml.includes('const ENDPOINT = "/api/ram-clinics/public-booking"')
+    && cleanBookingHtml.includes('const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "ram-clinics-f55dd"')
     && cleanBookingHtml.includes('form.addEventListener("submit", function (event) {')
     && cleanBookingHtml.includes("if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject)");
 
@@ -131,7 +132,8 @@ async function staticCheck(request, env) {
     bookingDisabledByDefault: bookingTag.includes('type="submit"') && hasAttr(bookingTag, "disabled"),
     bookingDisabledStylePresent: bookingHtml.includes("button:disabled")
       && bookingHtml.includes("cursor:not-allowed") && bookingHtml.includes("background:#475569"),
-    bookingProjectApprovalBlank: bookingHtml.includes('const APPROVED_PUBLIC_BOOKING_PROJECT_ID = ""'),
+    bookingUsesApprovedWorkerRoute: bookingHtml.includes('const ENDPOINT = "/api/ram-clinics/public-booking"')
+      && bookingHtml.includes('const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "ram-clinics-f55dd"'),
     bookingFailSafeSubmitInterceptorPresent: failSafeIndex >= 0
       && bookingHtml.indexOf("event.preventDefault();", failSafeIndex) > failSafeIndex
       && guardIndex > failSafeIndex,
