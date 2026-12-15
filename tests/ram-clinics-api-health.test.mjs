@@ -22,9 +22,10 @@ async function health(env = {}) {
 test("health fails closed when runtime secrets are missing", async () => {
   const { response, body } = await health({});
   assert.equal(response.status, 200);
+  assert.equal(body.readinessScope, "configuration-only");
   assert.equal(body.ready, false);
   assert.equal(body.bookingReady, false);
-  assert.equal(body.ownerBootstrapReady, false);
+  assert.equal(body.ownerBootstrapConfigured, false);
 });
 
 test("first-owner readiness remains false when the bootstrap secret is absent", async () => {
@@ -35,7 +36,7 @@ test("first-owner readiness remains false when the bootstrap secret is absent", 
   });
   assert.equal(body.ready, true);
   assert.equal(body.bookingReady, true);
-  assert.equal(body.ownerBootstrapReady, false);
+  assert.equal(body.ownerBootstrapConfigured, false);
 });
 
 test("health reports configuration readiness without returning secret material", async () => {
@@ -45,9 +46,10 @@ test("health reports configuration readiness without returning secret material",
     RAM_CLINICS_RATE_LIMIT_HASH_SECRET: RATE_LIMIT_SECRET,
     RAM_CLINICS_OWNER_BOOTSTRAP_SECRET: BOOTSTRAP_SECRET,
   });
+  assert.equal(body.readinessScope, "configuration-only");
   assert.equal(body.ready, true);
   assert.equal(body.bookingReady, true);
-  assert.equal(body.ownerBootstrapReady, true);
+  assert.equal(body.ownerBootstrapConfigured, true);
   const serialized = JSON.stringify(body);
   assert.equal(serialized.includes(PRIVATE_KEY), false);
   assert.equal(serialized.includes(RATE_LIMIT_SECRET), false);
