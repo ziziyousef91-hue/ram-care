@@ -1,0 +1,21 @@
+# RAM CLINICS native preview shell
+
+This directory adds a **preview-only Capacitor wrapper** around the existing static web app in `../public`. It does not replace the web/PWA app, deploy Firebase resources, or create a signed store release.
+
+## What CI builds
+
+- Android: an unsigned debug APK for installation and smoke testing.
+- iOS: an unsigned iOS Simulator app for compile/smoke testing.
+
+The native projects are generated during CI from the pinned Capacitor toolchain; they are not yet committed as complete Android Studio/Xcode projects. These preview artifacts are not suitable for store submission.
+
+## Important release gates
+
+1. `com.ramclinics.app` is a **provisional package identifier**. The clinic owner must confirm the final Android application ID and iOS bundle identifier before creating store listings or signing a release. Do not treat this provisional ID as a final store identity.
+2. The production Firebase hostname guard permits `localhost` only when Capacitor reports a native platform. Ordinary localhost and preview hosts must remain blocked. Do not weaken that gate to make browser previews work.
+3. The native shell packages the existing `public/` files; it does not make the backend operational. Firestore currently remains deny-all, the Worker backend and public booking remain disabled, and manager handoff is not complete.
+4. The account-deletion page is still a request channel, not an automated deletion workflow. Implement and verify actual eligible-data deletion before any store submission.
+5. Store releases require real-device testing, native signing, clinic-controlled Play Console and Apple Developer accounts, privacy/data-safety disclosures, and a reviewed rollback process. Do not commit keystores, certificates, provisioning profiles, private keys, service-account JSON, or any other credentials.
+6. CI artifacts are unsigned previews only. No workflow here uploads to Google Play, App Store Connect, Firebase, or Cloudflare Pages.
+
+Capacitor packages are pinned to 9.2.0 for repeatable direct dependency selection. Re-check upstream platform requirements when preparing a real store release.
