@@ -164,7 +164,7 @@ test("synthetic split payloads reconcile in the Firestore emulator and retain ro
   const doctorDb = testEnv.authenticatedContext(STAFF.doctor).firestore();
   const nursingDb = testEnv.authenticatedContext(STAFF.nursing).firestore();
   const internDb = testEnv.authenticatedContext(STAFF.intern).firestore();
-  const adminDb = testEnv.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, { admin: true, email_verified: true }).firestore();
 
   // Reception can read only the contact and booking payloads.
   await assertSucceeds(getDoc(doc(receptionDb, "ram_care_patient_contacts", "synthetic-patient-a")));
