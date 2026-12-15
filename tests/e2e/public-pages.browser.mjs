@@ -155,7 +155,36 @@ async function run() {
       "owners should be able to return to the signup form");
 
 
+    const unavailableBookingPage = await browser.newPage({ serviceWorkers: "block" });
+    let unavailableSubmissionAttempted = false;
+    await unavailableBookingPage.route("**/api/ram-clinics/health", route => route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ service: "RAM CLINICS", ready: false, bookingReady: false }),
+    }));
+    await unavailableBookingPage.route("**/submitPublicBooking", async route => {
+      unavailableSubmissionAttempted = true;
+      await route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({ success: false, message: "الخدمة غير متاحة" }),
+      });
+    });
+    await unavailableBookingPage.goto("http://127.0.0.1:" + address.port + "/booking.html", { waitUntil: "domcontentloaded" });
+    await unavailableBookingPage.locator("#bookingResult").getByText("خدمة الحجز غير متاحة مؤقتًا", { exact: false }).waitFor({ state: "visible" });
+    assert.equal(await unavailableBookingPage.locator("#bookingSubmit").isDisabled(), true,
+      "booking must remain disabled when the Worker readiness endpoint reports bookingReady=false");
+    await unavailableBookingPage.locator("#bookingSubmit").click();
+    assert.equal(unavailableSubmissionAttempted, false,
+      "an unavailable booking service must not send the user-entered payload");
+    await unavailableBookingPage.close();
+
     const bookingPage = await browser.newPage({ serviceWorkers: "block" });
+    await bookingPage.route("**/api/ram-clinics/health", route => route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ service: "RAM CLINICS", ready: true, bookingReady: true }),
+    }));
     let submittedPayload = null;
     await bookingPage.route("**/submitPublicBooking", async route => {
       const request = route.request();
@@ -184,6 +213,11 @@ async function run() {
     });
 
     await bookingPage.goto("http://127.0.0.1:" + address.port + "/booking.html", { waitUntil: "domcontentloaded" });
+    await bookingPage.waitForFunction(
+      () => document.querySelector("#bookingSubmit")?.disabled === false,
+      undefined,
+      { timeout: 15000 }
+    );
     assert.match(await bookingPage.title(), /^RAM CLINICS\s*\|\s*حجز موعد$/i,
       "public booking page should have its own RAM CLINICS title");
     assert.equal(await bookingPage.locator("#ramLoginForm").count(), 0,
