@@ -4154,6 +4154,7 @@
     }
     function ramTranslateElement(element) {
       if (!element || element.nodeType !== Node.ELEMENT_NODE) return;
+      if (["SCRIPT", "STYLE", "NOSCRIPT"].includes(element.tagName)) return;
       for (const node of element.childNodes) {
         if (node.nodeType === Node.TEXT_NODE) ramTranslateTextNode(node);
         else if (node.nodeType === Node.ELEMENT_NODE) ramTranslateElement(node);
