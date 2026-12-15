@@ -133,6 +133,7 @@
       const submitButton = document.getElementById("bookingSubmit");
       const result = document.getElementById("bookingResult");
       const dateInput = document.getElementById("bookingDate");
+      let bookingServiceReady = false;
 
       function cairoToday() {
         const parts = new Intl.DateTimeFormat("en-GB", {
@@ -193,6 +194,10 @@
       form.addEventListener("submit", async function (event) {
 
         event.preventDefault();
+        if (!bookingServiceReady) {
+          showMessage("خدمة الحجز غير متاحة مؤقتًا. لم يتم إرسال أي طلب.", "error");
+          return;
+        }
         if (!form.reportValidity()) return;
 
         const payload = {
@@ -221,6 +226,7 @@
           });
           let responseBody = {};
           try { responseBody = await response.json(); } catch (_) {}
+          if (response.status === 503) bookingServiceReady = false;
           if (!response.ok || responseBody.success !== true) {
             throw new Error(responseBody.message || "تعذر إرسال الطلب. حاولي مرة أخرى.");
           }
@@ -236,11 +242,37 @@
             "error"
           );
         } finally {
-          submitButton.disabled = false;
+          submitButton.disabled = !bookingServiceReady;
           submitButton.textContent = "إرسال طلب الحجز";
         }
       });
-      submitButton.disabled = false;
+
+      async function checkBookingReadiness() {
+        submitButton.disabled = true;
+        bookingServiceReady = false;
+        try {
+          const readinessResponse = await fetch("/api/ram-clinics/health", {
+            method: "GET",
+            headers: { "Accept": "application/json" },
+            credentials: "omit",
+            cache: "no-store"
+          });
+          const readinessBody = await readinessResponse.json().catch(() => ({}));
+          if (!readinessResponse.ok || readinessBody.bookingReady !== true) {
+            showMessage("خدمة الحجز غير متاحة مؤقتًا. لم يتم إرسال أي طلب.", "error");
+            return;
+          }
+          bookingServiceReady = true;
+          submitButton.disabled = false;
+          showMessage(
+            "املئي البيانات الأساسية وسيتواصل معك الاستقبال لتأكيد الموعد. إرسال النموذج هو طلب حجز وليس تأكيدًا نهائيًا.",
+            ""
+          );
+        } catch (_) {
+          showMessage("تعذر التحقق من خدمة الحجز. لم يتم إرسال أي طلب.", "error");
+        }
+      }
+      checkBookingReadiness();
     })();
   </script>
 
