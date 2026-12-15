@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../public/_worker.js";
+import { validatePublicBookingInput } from "../public/ram-clinics-api.js";
 
 const ORIGIN = "https://ram-clinics-ui.pages.dev";
 
@@ -14,6 +15,29 @@ function request(path, { method = "GET", origin = ORIGIN, body, headers = {} } =
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+}
+function addDays(isoDate, days) {
+  const date = new Date(isoDate + "T00:00:00.000Z");
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+function cairoToday(now) {
+  const values = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(now).map(part => [part.type, part.value]));
+  return values.year + "-" + values.month + "-" + values.day;
+}
+function validBooking(now = new Date()) {
+  return {
+    name: "Synthetic Test Patient",
+    phone: "01000000000",
+    branch: "الفرع الرئيسي",
+    visitType: "كشف جديد",
+    date: addDays(cairoToday(now), 1),
+    time: "16:00",
+    consent: true,
+    website: "",
+  };
 }
 
 test("Worker health exposes only safe metadata and stays disabled without explicit settings", async () => {
@@ -66,6 +90,17 @@ test("Worker privileged endpoints fail closed while the backend enable flag is u
   }
 });
 
+test("Public bookings remain disabled until the clinic explicitly enables the backend", async () => {
+  const response = await worker.fetch(
+    request("/api/ram-clinics/public-booking", { method: "POST", body: validBooking() }),
+    {},
+  );
+  const body = await response.json();
+  assert.equal(response.status, 503);
+  assert.equal(body.success, false);
+  assert.match(body.message, /غير متاحة مؤقتًا/);
+});
+
 test("Worker health does not turn on the backend based on secrets alone", async () => {
   const response = await worker.fetch(
     request("/api/ram-clinics/health"),
@@ -100,4 +135,56 @@ test("Worker protected route accepts preflight only from the approved origin", a
   assert.equal(response.status, 204);
   assert.equal(response.headers.get("access-control-allow-origin"), ORIGIN);
   assert.match(response.headers.get("access-control-allow-headers"), /Authorization/i);
+});
+
+test("public booking input accepts only safe fields and a future Cairo-local slot", () => {
+  const now = new Date("2032-03-10T08:00:00.000Z");
+  const valid = validatePublicBookingInput(validBooking(now), now);
+  assert.equal(valid.ok, true);
+  assert.equal(valid.spam, false);
+  assert.deepEqual(valid.data, {
+    name: "Synthetic Test Patient",
+    phone: "01000000000",
+    branch: "الفرع الرئيسي",
+    visitType: "كشف جديد",
+    date: addDays(cairoToday(now), 1),
+    time: "16:00",
+  });
+});
+
+test("public booking rejects unknown fields, missing consent and invalid date/time choices", () => {
+  const now = new Date("2032-03-10T08:00:00.000Z");
+  const base = validBooking(now);
+
+  assert.deepEqual(validatePublicBookingInput({ ...base, diagnosis: "must-not-be-accepted" }, now), {
+    ok: false, reason: "unknown_field",
+  });
+  assert.deepEqual(validatePublicBookingInput({ ...base, consent: false }, now), {
+    ok: false, reason: "consent_required",
+  });
+  assert.deepEqual(validatePublicBookingInput({ ...base, date: "2032-02-30" }, now), {
+    ok: false, reason: "invalid_date",
+  });
+  assert.deepEqual(validatePublicBookingInput({ ...base, time: "09:00" }, now), {
+    ok: false, reason: "invalid_time",
+  });
+  assert.deepEqual(validatePublicBookingInput({ ...base, date: addDays(cairoToday(now), 91) }, now), {
+    ok: false, reason: "date_out_of_range",
+  });
+});
+
+test("public booking honeypot never returns data to be written", () => {
+  const now = new Date("2032-03-10T08:00:00.000Z");
+  const result = validatePublicBookingInput({
+    name: "",
+    phone: "",
+    branch: "",
+    visitType: "",
+    date: "",
+    time: "",
+    consent: false,
+    website: "bot-filled-this",
+  }, now);
+
+  assert.deepEqual(result, { ok: true, spam: true });
 });
