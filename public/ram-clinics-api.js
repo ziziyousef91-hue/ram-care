@@ -1222,12 +1222,16 @@ export async function handleRamClinicsApiRequest(request, env, url = new URL(req
     const rateLimitSecret = env.RAM_CLINICS_RATE_LIMIT_HASH_SECRET;
     const rateLimitReady = typeof rateLimitSecret === "string"
       && new TextEncoder().encode(rateLimitSecret).length >= 32;
+    const ownerBootstrapSecret = env.RAM_CLINICS_OWNER_BOOTSTRAP_SECRET;
+    const ownerBootstrapSecretReady = typeof ownerBootstrapSecret === "string"
+      && new TextEncoder().encode(ownerBootstrapSecret).length >= 32;
     return send({
       service: "RAM CLINICS",
       mode: "worker-backend",
       projectId: APPROVED_PROJECT_ID,
       ready: backendEnabled && serviceAccountReady,
       bookingReady: backendEnabled && serviceAccountReady && rateLimitReady,
+      ownerBootstrapReady: backendEnabled && serviceAccountReady && ownerBootstrapSecretReady,
     }, 200);
   }
   if (request.method !== "POST") return send({ error: { code: "method-not-allowed", message: "Method not allowed." } }, 405);
