@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import worker from "../public/_worker.js";
 import { validatePublicBookingInput } from "../public/ram-clinics-api.js";
 
@@ -187,4 +188,23 @@ test("public booking honeypot never returns data to be written", () => {
   }, now);
 
   assert.deepEqual(result, { ok: true, spam: true });
+});
+
+
+test("first-owner initialization requires a server-only one-time secret before reading or changing account claims", async () => {
+  const source = await readFile(new URL("../public/ram-clinics-api.js", import.meta.url), "utf8");
+  const page = await readFile(new URL("../public/manager-signup.html", import.meta.url), "utf8");
+  const start = source.indexOf("async function initializeFirstOwner(env, tokenClaims, data) {");
+  const end = source.indexOf("\nasync function handleCallable(", start);
+  assert.ok(start >= 0 && end > start, "first-owner initialization implementation should be present");
+  const block = source.slice(start, end);
+  const secretCheck = block.indexOf("constantTimeSecretMatch(configuredBootstrapSecret, data.bootstrapSecret)");
+  const userRead = block.indexOf("const owner = await authUserByUid(env, uid)");
+  const firestoreWrite = block.indexOf("await fsCommit(env, [");
+  assert.ok(secretCheck >= 0 && userRead > secretCheck && firestoreWrite > secretCheck,
+    "the server-only secret must be checked before account or Firestore changes");
+  assert.match(source, /env\.RAM_CLINICS_OWNER_BOOTSTRAP_SECRET/);
+  assert.match(page, /id="firstOwnerBootstrapSecret" type="password" required minlength="32"/);
+  assert.doesNotMatch(page, /const\s+RAM_CLINICS_OWNER_BOOTSTRAP_SECRET\s*=/,
+    "the bootstrap secret must not be embedded in the public page");
 });
