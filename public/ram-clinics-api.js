@@ -919,7 +919,23 @@ async function firestoreIsEmpty(env) {
   }
   fail("failed-precondition", "تعذر إكمال فحص خلو قاعدة البيانات ضمن الحد الآمن؛ لم يتم منح الصلاحية.", 409);
 }
+function constantTimeSecretMatch(expected, provided) {
+  if (typeof expected !== "string" || typeof provided !== "string") return false;
+  const left = new TextEncoder().encode(expected);
+  const right = new TextEncoder().encode(provided);
+  if (left.length < 32 || left.length !== right.length) return false;
+  let difference = 0;
+  for (let i = 0; i < left.length; i += 1) difference |= left[i] ^ right[i];
+  return difference === 0;
+}
 async function initializeFirstOwner(env, tokenClaims, data) {
+  const configuredBootstrapSecret = env.RAM_CLINICS_OWNER_BOOTSTRAP_SECRET;
+  if (typeof configuredBootstrapSecret !== "string" || configuredBootstrapSecret.length < 32) {
+    fail("unavailable", "تهيئة أول مالك غير مفعّلة بأمان؛ لم تتغير أي صلاحيات.", 503);
+  }
+  if (!constantTimeSecretMatch(configuredBootstrapSecret, data.bootstrapSecret)) {
+    fail("permission-denied", "رمز التهيئة غير صحيح؛ لم تتغير أي صلاحيات.", 403);
+  }
   const uid = tokenClaims.sub;
   const email = normalizeEmail(tokenClaims.email);
   if (tokenClaims.email_verified !== true || !emailPattern.test(email)) {
