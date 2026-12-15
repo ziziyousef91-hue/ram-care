@@ -1,0 +1,24 @@
+{
+  "name": "ram-clinics-mobile-shell",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Capacitor wrapper for the existing RAM CLINICS web app; preview builds only.",
+  "scripts": {
+    "cap:doctor": "cap doctor",
+    "cap:sync": "cap sync",
+    "cap:add:android": "cap add android",
+    "cap:add:ios": "cap add ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.2.0",
+    "@capacitor/core": "9.2.0",
+    "@capacitor/ios": "9.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.0",
+    "@capawesome/capacitor-assets": "5.0.1"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

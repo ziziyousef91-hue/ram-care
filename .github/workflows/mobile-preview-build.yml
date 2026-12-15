@@ -1,0 +1,110 @@
+name: RAM CLINICS Native Preview Builds
+
+on:
+  push:
+    branches:
+      - 'feature/ram-clinics-native-preview-build-*'
+  pull_request:
+    branches:
+      - 'ram-care-security-launch-2026-12-09'
+      - 'feature/ram-clinics-store-deletion-page-2026-12-15'
+      - 'feature/ram-clinics-native-preview-build-*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ram-clinics-native-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-debug-preview:
+    name: Android unsigned debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install pinned Capacitor packages
+        working-directory: mobile
+        run: npm install --no-audit --no-fund
+
+      - name: Generate Android project and copy the current web app
+        working-directory: mobile
+        run: |
+          npx cap add android
+          npx cap sync android
+          npx @capawesome/capacitor-assets generate --android --iconBackgroundColor '#003c3b' --splashBackgroundColor '#003c3b'
+
+      - name: Build unsigned debug APK
+        working-directory: mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload unsigned debug APK for device smoke tests
+        uses: actions/upload-artifact@v4
+        with:
+          name: ram-clinics-android-debug-unsigned
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  ios-simulator-preview:
+    name: iOS Simulator unsigned build
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Install pinned Capacitor packages
+        working-directory: mobile
+        run: npm install --no-audit --no-fund
+
+      - name: Generate iOS project and copy the current web app
+        working-directory: mobile
+        run: |
+          npx cap add ios
+          npx cap sync ios
+          npx @capawesome/capacitor-assets generate --ios --iconBackgroundColor '#003c3b' --splashBackgroundColor '#003c3b'
+
+      - name: Build unsigned iOS Simulator app
+        run: |
+          xcodebuild \
+            -project mobile/ios/App/App.xcodeproj \
+            -scheme App \
+            -sdk iphonesimulator \
+            -configuration Debug \
+            -derivedDataPath "$RUNNER_TEMP/ram-clinics-ios-derived" \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Upload unsigned iOS Simulator app for smoke tests
+        uses: actions/upload-artifact@v4
+        with:
+          name: ram-clinics-ios-simulator-unsigned
+          path: ${{ runner.temp }}/ram-clinics-ios-derived/Build/Products/Debug-iphonesimulator/App.app
+          if-no-files-found: error
+          retention-days: 7
