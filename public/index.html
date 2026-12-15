@@ -212,6 +212,11 @@
     #ramLoginGate .public-booking-link { display:block; width:100%; margin-top:12px; padding:11px 12px; border:1px solid var(--primary); border-radius:10px; text-align:center; color:#5eead4; text-decoration:none; font-weight:700; }
     #ramLoginGate .public-booking-link:focus-visible { outline:2px solid #5eead4; outline-offset:3px; }
     #ramLoginMessage { margin-top:12px; line-height:1.6; overflow-wrap:anywhere; }
+    .ram-language-picker { display:flex; align-items:center; gap:8px; margin:0 0 16px; }
+    .ram-language-picker label { margin:0 !important; font-size:.92rem; color:var(--muted, #94a3b8); }
+    .ram-language-picker select, #ramLanguageSelectApp { min-width:112px; padding:9px 10px; border-radius:10px; border:1px solid var(--border, #64748b); background:var(--card-2, #0b1324); color:var(--text, #f8fafc); font:inherit; }
+    .ram-language-picker select { flex:1; }
+    #ramLanguageSelectApp { width:auto; max-width:140px; }
     #roleSelect { display:none !important; }
     #ramLogoutBtn[hidden] { display:none !important; }
 
@@ -221,6 +226,13 @@
 
   <section id="ramLoginGate" role="dialog" aria-modal="true" aria-labelledby="ramLoginTitle">
     <div class="login-card">
+      <div class="ram-language-picker">
+        <label for="ramLanguageSelect">اللغة / Language</label>
+        <select id="ramLanguageSelect" aria-label="اللغة / Language">
+          <option value="ar">العربية</option>
+          <option value="en">English</option>
+        </select>
+      </div>
       <h2 id="ramLoginTitle">تسجيل الدخول إلى RAM CLINICS</h2>
       <p>تظهر لكل حساب الواجهة والصلاحيات المعتمدة له. المرضى لهم بوابة منفصلة ولا يمكنهم فتح لوحة إدارة العيادة.</p>
       <form id="ramLoginForm" autocomplete="on">
@@ -275,6 +287,10 @@
           <option value="intern">طبيب امتياز (استعراض فقط)</option>
           <option value="session_doctor">دكتور الجلسات</option>
           <option value="patient">بوابة المريض (حجز وكارت المتابعة)</option>
+        </select>
+        <select id="ramLanguageSelectApp" aria-label="اللغة / Language">
+          <option value="ar">العربية</option>
+          <option value="en">English</option>
         </select>
         <button id="themeBtn" class="secondary" type="button">الوضع النهاري</button>
         <button id="ramLogoutBtn" class="danger" type="button" hidden>تسجيل الخروج</button>
@@ -2291,6 +2307,7 @@
       }
     });
     onAuthStateChanged(auth, async user => {
+      setLanguageUser(user?.uid || null);
       const generation = ++authStateGeneration;
       if (!user) {
         stopStaffProfileListener();
@@ -3980,6 +3997,217 @@
         window.renderReports();
       }
     }
+
+
+    // Per-account language preference: local-only, no extra Firebase permissions or billing.
+    const ramLanguagePairs = [
+      ["تسجيل الدخول إلى RAM CLINICS","Sign in to RAM CLINICS"],
+      ["تظهر لكل حساب الواجهة والصلاحيات المعتمدة له. المرضى لهم بوابة منفصلة ولا يمكنهم فتح لوحة إدارة العيادة.","Each account sees only its authorized interface and permissions. Patients use a separate portal and cannot open the clinic dashboard."],
+      ["البريد الإلكتروني","Email address"],["كلمة المرور","Password"],["تسجيل الدخول","Sign in"],
+      ["أنا مريض وأريد حجز موعد بدون تسجيل دخول","I am a patient — book an appointment without signing in"],
+      ["أنا مريض ولدي حساب — الدخول إلى ملفي","I am a patient with an account — open my file"],
+      ["أنا موظف — طلب حساب وتأكيد البريد","I am staff — request an account and verify email"],
+      ["أنا مالك العيادة — إنشاء حسابي وتأكيد البريد","I am the clinic owner — create my account and verify email"],
+      ["يلزم الاتصال بالإنترنت لأول تسجيل دخول.","An internet connection is required for the first sign-in."],
+      ["أقسام RAM CLINICS","RAM CLINICS sections"],["المرضى والكشوفات","Patients & examinations"],
+      ["الحجز أونلاين والمواعيد","Online booking & appointments"],["الجلسات","Sessions"],
+      ["الاشتراكات","Subscriptions"],["الصيدلية والأجهزة والتسعير","Pharmacy, equipment & pricing"],
+      ["التقارير والإحصائيات","Reports & statistics"],["الإعدادات","Settings"],
+      ["السكشن الحالي:","Current section:"],["جاري الاتصال بـ Firebase...","Connecting to Firebase..."],
+      ["مدير / إدارة (صلاحيات كاملة)","Manager / Admin (full access)"],["طبيب بالمركز (التشخيص والعلاج)","Clinic doctor (diagnosis and treatment)"],
+      ["الريسبشن (حجز ومتابعة وملاحظات)","Reception (booking, follow-up and notes)"],["التمريض (صرف العلاج والجلسات)","Nursing (treatment dispensing and sessions)"],
+      ["طبيب امتياز (استعراض فقط)","Intern doctor (view only)"],["دكتور الجلسات","Session doctor"],
+      ["بوابة المريض (حجز وكارت المتابعة)","Patient portal (booking and follow-up card)"],
+      ["الوضع النهاري","Light mode"],["الوضع الليلي","Dark mode"],["تسجيل الخروج","Sign out"],
+      ["إجمالي المرضى","Total patients"],["حجوزات أونلاين معلقة","Pending online bookings"],
+      ["جلسات منفذة / إجمالي","Completed sessions / total"],["اشتراكات نشطة","Active subscriptions"],
+      ["إجمالي القيم المالية المسجلة (ج.م)","Total recorded amounts (EGP)"],
+      ["تسجيل بيانات المريض والكشف الطبي","Patient registration and medical examination"],
+      ["بيانات المريض الأساسية","Basic patient details"],["اسم المريض *","Patient name *"],
+      ["رقم التليفون / واتساب *","Phone / WhatsApp *"],["العنوان","Address"],["العمر","Age"],["الوظيفة","Occupation"],
+      ["الفرع الذي يتوجه إليه المريض","Patient's clinic branch"],["الفرع الرئيسي","Main branch"],
+      ["فرع التغذية العلاجية","Therapeutic nutrition branch"],["فرع العلاج الطبيعي","Physiotherapy branch"],
+      ["نوع الحالة / التخصص","Case type / specialty"],["تغذية علاجية (تخسيس / نحافة)","Therapeutic nutrition (weight loss / underweight)"],
+      ["علاج طبيعي","Physiotherapy"],["اسم الطبيب المختص بالكشف","Examining doctor"],
+      ["قيمة الكشف المدفوعة (ج.م)","Examination fee paid (EGP)"],["مرحلة الملف الحالية","Current file stage"],
+      ["موجّه للطبيب للكشف","Referred to doctor for examination"],["تم الكشف — موجّه للريسبشن/التمريض","Exam completed — sent to reception/nursing"],
+      ["تم صرف العلاج وجدولة الجلسات","Treatment dispensed and sessions scheduled"],["التاريخ المرضي","Medical history"],
+      ["بيانات الطبيب (التشخيص والبرنامج العلاجي والأدوية والجلسات)","Doctor details (diagnosis, treatment plan, medication and sessions)"],
+      ["التشخيص الطبي","Medical diagnosis"],["الأدوية وقيمتها (ج.م)","Medication and cost (EGP)"],
+      ["نوع الجلسات المقررة وقيمتها","Prescribed sessions and cost"],["البرنامج العلاجي / الغذائي وتفاصيل الأدوية","Treatment / nutrition plan and medication details"],
+      ["ملاحظات الريسبشن / التمريض (متاحة للريسبشن بدون تعديل العلاج)","Reception / nursing notes (reception cannot edit treatment)"],
+      ["Submit — حفظ وتوجيه الملف","Save and route file"],["إلغاء التعديل","Cancel edit"],["سجل المدفوعات","Payment ledger"],
+      ["تسجيل دفعة جديدة لمريض موجود. تُحفظ الدفعة بمعرّف ثابت لمنع تكرارها عند إعادة المحاولة.","Record a payment for an existing patient. A stable ID prevents duplicate payments when retrying."],
+      ["المريض *","Patient *"],["اختاري المريض","Select patient"],["قيمة الدفعة (ج.م) *","Payment amount (EGP) *"],
+      ["تاريخ الدفعة *","Payment date *"],["طريقة الدفع *","Payment method *"],["نقدي","Cash"],["بطاقة","Card"],
+      ["تحويل بنكي","Bank transfer"],["محفظة إلكترونية","E-wallet"],["رقم مرجعي (اختياري)","Reference number (optional)"],
+      ["ملاحظة (اختياري)","Note (optional)"],["حفظ الدفعة","Save payment"],["كروت وسجلات المرضى","Patient cards and records"],
+      ["طباعة السجل","Print record"],["حجز موعد أونلاين أو تسجيل موعد مسبق","Book online or record an appointment"],
+      ["رقم الهاتف / واتساب *","Phone / WhatsApp *"],["ربط الموعد بملف مريض (اختياري)","Link appointment to a patient file (optional)"],
+      ["موعد غير مربوط بملف بعد","Appointment not linked to a file yet"],["الفرع *","Branch *"],["نوع الزيارة","Visit type"],
+      ["كشف جديد","New examination"],["متابعة","Follow-up"],["جلسة علاج طبيعي","Physiotherapy session"],
+      ["التاريخ المفضل *","Preferred date *"],["الموعد المتاح *","Available slot *"],["تأكيد طلب الحجز","Confirm booking request"],
+      ["جدول الحجوزات والمواعيد","Bookings and appointments"],["تسجيل جلسة فردية للمريض ونسبة الدكتور","Record an individual patient session and doctor's share"],
+      ["نوع الجلسة / الجهاز *","Session / equipment type *"],["قيمة الجلسة (ج.م) *","Session price (EGP) *"],
+      ["اسم دكتور الجلسات *","Session doctor name *"],["UID حساب دكتور الجلسات *","Session doctor's account UID *"],
+      ["لازم يكون الحساب معتمدًا بدور «دكتور الجلسات» واجتاز تدقيق السجلات.","The account must be approved as a session doctor and pass the records audit."],
+      ["نسبة الدكتور (%)","Doctor's percentage (%)"],["تاريخ الجلسة","Session date"],["حالة الجلسة","Session status"],
+      ["لم تتم بعد","Not completed"],["تمت","Completed"],["حفظ الجلسة","Save session"],["سجل الجلسات","Session records"],
+      ["تحديث الجلسات المسندة","Refresh assigned sessions"],["تسجيل اشتراك باقة جلسات","Register a session package"],
+      ["نوع الجلسات ونوع الأجهزة *","Session and equipment type *"],["عدد جلسات الاشتراك *","Number of package sessions *"],
+      ["قيمة الاشتراك الإجمالية (ج.م) *","Total package price (EGP) *"],["المبلغ المدفوع (ج.م) *","Amount paid (EGP) *"],
+      ["الدكتور / الممرض المسؤول","Responsible doctor / nurse"],["نسبة الدكتور / الممرض (%)","Doctor / nurse percentage (%)"],
+      ["إنشاء الاشتراك وجدول الجلسات","Create package and session schedule"],["الاشتراكات النشطة وجداول الجلسات والتنبيهات","Active subscriptions, session schedules and alerts"],
+      ["إضافة دواء / مستهلكات / جهاز جلسات وتحديد القيمة السعرية","Add medication, supplies or session equipment and set pricing"],
+      ["النوع *","Type *"],["دواء / مكمل غذائي (صيدلية)","Medication / supplement (pharmacy)"],["مستهلكات طبية","Medical supplies"],
+      ["جهاز جلسات علاج طبيعي / تغذية","Physiotherapy / nutrition equipment"],["تسعير كشف / باقة","Examination / package pricing"],
+      ["اسم الصنف أو الجهاز *","Item or equipment name *"],["القيمة السعرية (ج.م) *","Price (EGP) *"],
+      ["الكمية المتاحة (للأدوية والمستهلكات)","Available quantity (medication and supplies)"],["إضافة للقائمة والتسعير","Add to inventory and pricing"],
+      ["قائمة الأدوية والمستهلكات والأجهزة والتسعير","Medication, supplies, equipment and pricing list"],["طباعة قائمة الأسعار","Print price list"],
+      ["تقارير المرضى والأطباء والمدفوعات","Patient, doctor and payment reports"],["الفترة الزمنية للتقرير","Report period"],
+      ["كل الفترات","All periods"],["تقرير يومي (اليوم)","Daily report (today)"],["تقرير أسبوعي (آخر 7 أيام)","Weekly report (last 7 days)"],
+      ["تقرير شهري (آخر 30 يوم)","Monthly report (last 30 days)"],["تصفية حسب الطبيب","Filter by doctor"],
+      ["تقرير مريض محدد","Report for a specific patient"],["تقرير نسب وحالات الأطباء","Doctors' shares and case status report"],
+      ["اسم الدكتور / الممرض","Doctor / nurse name"],["عدد الجلسات/الحالات","Number of sessions / cases"],
+      ["إجمالي قيمة الجلسات (ج.م)","Total session value (EGP)"],["صافي نسبة الدكتور (ج.م)","Doctor's net share (EGP)"],
+      ["تصدير Excel (CSV)","Export Excel (CSV)"],["تحميل نسخة احتياطية مشفّرة","Download encrypted backup"],
+      ["استيراد نسخة بيانات","Import data backup"],["طباعة التقرير","Print report"],
+      ["RAM CLINICS — يعمل أونلاين وأوفلاين —","RAM CLINICS — online and offline —"],["سياسة الخصوصية","Privacy policy"],
+      ["إعدادات RAM CLINICS","RAM CLINICS settings"],
+      ["إعدادات العرض وحالة التطبيق. أي تغيير في الصلاحيات أو إعدادات قاعدة البيانات لا يتم من هذه الشاشة.","Display and app status settings. Permissions and database settings cannot be changed from this screen."],
+      ["المظهر","Appearance"],["الوضع النهاري / الليلي","Light / dark mode"],["تغيير المظهر على هذا الجهاز فقط.","Change appearance on this device only."],
+      ["تغيير الوضع","Change mode"],["حالة الاتصال","Connection status"],["جارٍ التحقق…","Checking…"],
+      ["هذه الحالة تعكس مؤشر المزامنة الظاهر أعلى التطبيق.","This reflects the sync indicator shown at the top of the app."],
+      ["حماية البيانات","Data protection"],["الصلاحيات من الخادم","Server-enforced permissions"],
+      ["تنبيه أمان:","Security notice:"],["فحص جاهزية بيانات الموظفين","Staff data readiness check"],
+      ["بدء فحص الجاهزية","Run readiness check"],["اعتماد جاهزية الأقسام","Approve section readiness"],
+      ["اعتماد وصول دكاترة الجلسات","Approve session-doctor access"],["فحص سجلات الجلسات","Audit session records"],
+      ["حساب المدير وتسليم الصلاحيات","Manager account and handoff"],["UID الجلسة الحالية:","Current session UID:"],
+      ["تهيئة سجل المديرين الموثوق (مرة واحدة فقط)","Initialize trusted manager registry (one time only)"],
+      ["تم تحديث إعدادات النسخة إلى مشروع Firebase الجديد","The build's Firebase project configuration was updated"],
+      ["UIDs حسابات المديرين الحاليين الأخرى (UID واحد لكل سطر أو افصلي بفاصلة)","Other current manager UIDs (one per line or comma-separated)"],
+      ["تهيئة سجل المديرين — مرة واحدة","Initialize manager registry — one time only"],
+      ["بريد حساب مالك العيادة الذي أنشأه وأكّد بريده بنفسه","Email of the clinic owner's self-created, verified account"],
+      ["ترشيح حساب المدير الموثّق","Nominate verified manager account"],["UID الحساب المرشّح:","Nominated account UID:"],
+      ["منح صلاحية المدير","Grant manager access"],["UID حساب المدير الجديد بعد تأكيد البريد","New manager account UID after email verification"],
+      ["UID المدير القديم الذي تريدين إلغاءه","UID of the previous manager to revoke"],["إلغاء صلاحية المدير المحدد","Revoke selected manager access"],
+      ["ربط حساب المريض بملفه","Link patient account to file"],["ملف المريض","Patient file"],
+      ["حمّلي ملفات المرضى أولًا","Load patient files first"],["البريد الإلكتروني المؤكَّد","Verified email"],
+      ["ربط الحساب بالملف المحدد","Link account to selected file"],["اعتماد حسابات الموظفين وتعيين الدور","Approve staff accounts and assign roles"],
+      ["الدور المعتمد","Approved role"],["اختاري الدور","Select role"],["الاستقبال","Reception"],["الطبيب","Doctor"],
+      ["التمريض","Nursing"],["دكتور الجلسات — الجلسات المسندة فقط","Session doctor — assigned sessions only"],
+      ["متدرب — صلاحيات محدودة","Intern — limited permissions"],["اعتماد البريد وتعيين الدور","Approve email and assign role"],
+      ["الاسم ثلاثي","Full name"],["المدينة / المنطقة","City / area"],["المهنة","Occupation"],
+      ["أمراض مزمنة، عمليات سابقة، حساسية أدوية...","Chronic conditions, previous surgeries, medication allergies..."],
+      ["التشخيص","Diagnosis"],["حذف","Delete"],["تعديل","Edit"],["إضافة","Add"],["حفظ","Save"],["إلغاء","Cancel"],
+      ["تأكيد","Confirm"],["بحث","Search"],["طباعة","Print"],["تنبيه","Alert"],["لا توجد بيانات","No data available"],
+      ["لا توجد اشتراكات مسجلة بعد.","No subscriptions have been recorded yet."],
+      ["لا توجد أصناف أو أجهزة مسجلة بعد.","No items or equipment have been recorded yet."],
+      ["لا توجد بيانات جلسات للأطباء ضمن التصفية الحالية.","No doctor session data matches the current filters."],
+      ["تعذر التحقق من صلاحيات الحساب. اتصلي بالإنترنت وأعيدي تسجيل الدخول.","Could not verify account permissions. Connect to the internet and sign in again."],
+      ["تعذر التحقق من سجل المديرين وعلامة الوصول من الخادم. تم إيقاف الدخول الإداري لحماية بيانات العيادة.","Could not verify the manager registry and server access marker. Admin sign-in was blocked to protect clinic data."],
+      ["تم تسجيل الدخول بنجاح.","Signed in successfully."],["جاري التحقق من صلاحيات الموظف...","Verifying staff permissions..."],
+      ["تم التحقق من صلاحيات الموظف بنجاح.","Staff permissions verified successfully."],["تم التحقق من ملف الموظف في قاعدة البيانات","Verifying staff profile in the database"],
+      ["يلزم تسجيل الدخول","Sign-in required"],["سجّلي الدخول للمتابعة.","Sign in to continue."],
+      ["تم تحديث حالة الجلسة فقط.","Only the session status was updated."],
+      ["تعذر تحديث حالة الجلسة؛ لم يتم تغيير السعر أو أي بيانات أخرى.","Could not update session status; the price and other data were not changed."],
+      ["لم يُحفظ التغيير: لم يتم تأكيد هوية الحساب.","Change not saved: account identity has not been verified."],
+      ["يلزم تسجيل دخول المدير قبل تصدير البيانات.","The manager must sign in before exporting data."],
+      ["لم يتم اعتماد النسخة الاحتياطية.","The backup was not accepted."],
+      ["04:00 م","04:00 PM"],["04:30 م","04:30 PM"],["05:00 م","05:00 PM"],["05:30 م","05:30 PM"],
+      ["06:00 م","06:00 PM"],["06:30 م","06:30 PM"],["07:00 م","07:00 PM"],["07:30 م","07:30 PM"],
+      ["08:00 م","08:00 PM"],["08:30 م","08:30 PM"],["09:00 م","09:00 PM"]
+    ];
+    const ramArabicToEnglish = new Map(ramLanguagePairs);
+    const ramLanguageFragments = [...ramLanguagePairs]
+      .filter(([ar]) => /[\u0600-\u06FF]/.test(ar) && (ar.includes(" ") || ar.length >= 9))
+      .sort((a,b) => b[0].length - a[0].length);
+    const ramTextOriginals = new WeakMap();
+    const ramAttributeOriginals = new WeakMap();
+    let ramLanguageUid = null;
+    let ramCurrentLanguage = "ar";
+    const ramGuestLanguageKey = "ram_clinics_language_guest_v1";
+    function ramReadLanguage(key) {
+      try { const value = localStorage.getItem(key); return value === "en" || value === "ar" ? value : null; } catch (_) { return null; }
+    }
+    function ramWriteLanguage(key, value) {
+      try { localStorage.setItem(key, value); } catch (_) {}
+    }
+    function ramTranslate(value, language) {
+      if (language !== "en" || !value) return value;
+      const trimmed = value.trim();
+      if (ramArabicToEnglish.has(trimmed)) {
+        const start = value.match(/^\s*/)?.[0] || "";
+        const end = value.match(/\s*$/)?.[0] || "";
+        return start + ramArabicToEnglish.get(trimmed) + end;
+      }
+      let output = value;
+      for (const [ar,en] of ramLanguageFragments) output = output.split(ar).join(en);
+      return output.replace(/ج\.م/g, "EGP");
+    }
+    function ramTranslateTextNode(node) {
+      if (!node || node.nodeType !== Node.TEXT_NODE || !node.nodeValue) return;
+      if (!ramTextOriginals.has(node)) ramTextOriginals.set(node, node.nodeValue);
+      const original = ramTextOriginals.get(node);
+      const translated = ramTranslate(original, ramCurrentLanguage);
+      if (node.nodeValue !== translated) node.nodeValue = translated;
+    }
+    function ramTranslateElement(element) {
+      if (!element || element.nodeType !== Node.ELEMENT_NODE) return;
+      for (const node of element.childNodes) {
+        if (node.nodeType === Node.TEXT_NODE) ramTranslateTextNode(node);
+        else if (node.nodeType === Node.ELEMENT_NODE) ramTranslateElement(node);
+      }
+      for (const attr of ["placeholder","title","aria-label","alt"]) {
+        if (!element.hasAttribute(attr)) continue;
+        let originals = ramAttributeOriginals.get(element);
+        if (!originals) { originals = {}; ramAttributeOriginals.set(element, originals); }
+        if (!(attr in originals)) originals[attr] = element.getAttribute(attr);
+        const translated = ramTranslate(originals[attr], ramCurrentLanguage);
+        if (element.getAttribute(attr) !== translated) element.setAttribute(attr, translated);
+      }
+    }
+    function ramApplyLanguage(language) {
+      ramCurrentLanguage = language === "en" ? "en" : "ar";
+      document.documentElement.lang = ramCurrentLanguage;
+      document.documentElement.dir = ramCurrentLanguage === "ar" ? "rtl" : "ltr";
+      document.body.dir = document.documentElement.dir;
+      for (const selector of ["#ramLanguageSelect", "#ramLanguageSelectApp"]) {
+        const picker = document.querySelector(selector);
+        if (picker) picker.value = ramCurrentLanguage;
+      }
+      ramTranslateElement(document.body);
+      document.documentElement.dataset.ramLanguage = ramCurrentLanguage;
+    }
+    function setLanguageUser(uid) {
+      ramLanguageUid = typeof uid === "string" && uid ? uid : null;
+      const saved = ramLanguageUid ? ramReadLanguage("ram_clinics_language_user_" + ramLanguageUid) : null;
+      const language = saved || ramReadLanguage(ramGuestLanguageKey) || "ar";
+      if (ramLanguageUid && !saved) ramWriteLanguage("ram_clinics_language_user_" + ramLanguageUid, language);
+      ramApplyLanguage(language);
+    }
+    function ramChooseLanguage(language) {
+      const next = language === "en" ? "en" : "ar";
+      ramWriteLanguage(ramGuestLanguageKey, next);
+      if (ramLanguageUid) ramWriteLanguage("ram_clinics_language_user_" + ramLanguageUid, next);
+      ramApplyLanguage(next);
+    }
+    for (const selector of ["#ramLanguageSelect", "#ramLanguageSelectApp"]) {
+      const picker = document.querySelector(selector);
+      if (picker) picker.addEventListener("change", () => ramChooseLanguage(picker.value));
+    }
+    const ramLanguageObserver = new MutationObserver(mutations => {
+      for (const mutation of mutations) {
+        if (mutation.type === "characterData") ramTranslateTextNode(mutation.target);
+        for (const node of mutation.addedNodes || []) {
+          if (node.nodeType === Node.TEXT_NODE) ramTranslateTextNode(node);
+          else if (node.nodeType === Node.ELEMENT_NODE) ramTranslateElement(node);
+        }
+      }
+    });
+    ramLanguageObserver.observe(document.body, {subtree:true, childList:true, characterData:true});
+    setLanguageUser(null);
+    // End RAM CLINICS bilingual interface.
 
     applyPermissions();
   </script>
