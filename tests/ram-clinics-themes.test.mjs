@@ -36,7 +36,7 @@ test("patient portal has the same optional five-theme picker", () => {
   assert.match(patient, /theme-portal-picker/);
   assert.equal((patient.match(/data-theme-choice="/g) || []).length, 5);
   assert.match(patient, /ram-clinics:authenticated/);
-  assert.match(patient, /ram-clinics:themes\.css/);
+  assert.match(patient, /ram-clinics-themes\.css/);
 });
 
 test("all themes define the clinic and patient portal palette aliases", () => {
