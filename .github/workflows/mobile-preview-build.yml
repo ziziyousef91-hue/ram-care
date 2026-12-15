@@ -50,6 +50,7 @@ jobs:
         run: |
           npx cap add android
           npx cap sync android
+          npx @capawesome/capacitor-assets generate --android --iconBackgroundColor '#003c3b' --splashBackgroundColor '#003c3b'
 
       - name: Build unsigned debug APK
         working-directory: mobile/android
@@ -87,6 +88,7 @@ jobs:
         run: |
           npx cap add ios
           npx cap sync ios
+          npx @capawesome/capacitor-assets generate --ios --iconBackgroundColor '#003c3b' --splashBackgroundColor '#003c3b'
 
       - name: Build unsigned iOS Simulator app
         run: |
