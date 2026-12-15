@@ -70,7 +70,6 @@ async function getFirebaseSigningKeys() {
   if (cachedFirebaseKeys.until > Date.now() && cachedFirebaseKeys.keys.length) return cachedFirebaseKeys.keys;
   const response = await fetch("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com", {
     headers: { accept: "application/json" },
-    cf: { cacheTtl: 1800, cacheEverything: true },
   });
   if (!response.ok) fail("unavailable", "تعذر التحقق الآمن من جلسة Firebase. حاولي مرة أخرى.", 503);
   const result = await response.json();
@@ -384,7 +383,7 @@ async function authListUsers(env) {
       method: "POST",
       body: JSON.stringify({ returnUserInfo: true, limit: 500, offset }),
     });
-    const users = result.userInfo || result.users;
+    const users = result.userInfo || result.users || (Number(result.recordsCount || result.records_count || 0) === 0 ? [] : null);
     if (!Array.isArray(users)) fail("unavailable", "تعذر فحص حسابات Firebase بأمان.", 503);
     all.push(...users);
     if (users.length < 500) return all;
@@ -904,8 +903,9 @@ async function firestoreIsEmpty(env) {
   const result = await googleJson(env, root + ":listCollectionIds", {
     method: "POST", body: JSON.stringify({ pageSize: 1000 }),
   });
-  if (!Array.isArray(result.collectionIds)) fail("unavailable", "تعذر التحقق من خلو قاعدة البيانات؛ لم يتم منح الصلاحية.", 503);
-  for (const collectionName of result.collectionIds) {
+  const collectionIds = result.collectionIds || [];
+  if (!Array.isArray(collectionIds)) fail("unavailable", "تعذر التحقق من خلو قاعدة البيانات؛ لم يتم منح الصلاحية.", 503);
+  for (const collectionName of collectionIds) {
     const page = await googleJson(env, root + "/" + encodedPath(collectionName) + "?pageSize=1&showMissing=true");
     if ((page.documents || []).length > 0 || page.nextPageToken) return false;
   }
