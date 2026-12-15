@@ -116,7 +116,8 @@ test("static check inspects the actual Pages assets and returns only security bo
   const bookingHtml = `<!doctype html><html><head><title>RAM CLINICS | حجز موعد</title><style>button:disabled { opacity:.62; cursor:not-allowed; background:#475569; }</style></head><body>
     <button id="bookingSubmit" type="submit" disabled>إرسال طلب الحجز</button>
     <script>
-      const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "";
+      const ENDPOINT = "/api/ram-clinics/public-booking";
+      const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "ram-clinics-f55dd";
       form.addEventListener("submit", function (event) { event.preventDefault(); }, true);
       if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject) { submitButton.disabled = true; return; }
       form.addEventListener("submit", async function (event) { event.preventDefault(); });
@@ -161,7 +162,7 @@ test("static check inspects the actual Pages assets and returns only security bo
     cleanBookingRouteMatchesReviewedSafety: true,
     bookingDisabledByDefault: true,
     bookingDisabledStylePresent: true,
-    bookingProjectApprovalBlank: true,
+    bookingUsesApprovedWorkerRoute: true,
     bookingFailSafeSubmitInterceptorPresent: true,
     bookingProjectAndHostGuardPresent: true,
     bookingEnableOccursOnlyAfterSafeHandlerSetup: true,
