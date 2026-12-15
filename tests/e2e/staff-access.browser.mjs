@@ -211,16 +211,16 @@ async function createAuthUser(userEmail = email, userPassword = password) {
 
 async function assertStaffNavigation(page, role) {
   const allowedByRole = {
-    reception: new Set(["tabPatients", "tabBookings", "tabSettings"]),
-    doctor: new Set(["tabPatients", "tabBookings", "tabSettings"]),
-    nursing: new Set(["tabPatients", "tabBookings", "tabSettings"]),
-    intern: new Set(["tabSettings"]),
+    reception: new Set(["tabPatients", "tabBookings", "tabSettings", "tabProfile"]),
+    doctor: new Set(["tabPatients", "tabBookings", "tabSettings", "tabProfile"]),
+    nursing: new Set(["tabPatients", "tabBookings", "tabSettings", "tabProfile"]),
+    intern: new Set(["tabSettings", "tabProfile"]),
   };
   const allowed = allowedByRole[role];
   assert.ok(allowed, "a known staff role is required for the navigation test");
   const allTabs = [
     "tabPatients", "tabBookings", "tabSessions", "tabSubscriptions",
-    "tabInventory", "tabReports", "tabSettings",
+    "tabInventory", "tabReports", "tabSettings", "tabProfile",
   ];
   const actual = await page.locator(".drawer-item[data-tab]").evaluateAll(buttons =>
     buttons.map(button => ({
