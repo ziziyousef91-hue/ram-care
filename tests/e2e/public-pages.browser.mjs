@@ -223,6 +223,18 @@ async function run() {
     assert.equal(await patientPage.locator('a[href="./index.html"]').count(), 1,
       "the patient portal should link back to staff/clinic login");
 
+    assert.equal(await patientPage.locator('a[href="./delete-account.html"]').count(), 1,
+      "the patient portal should link to the public account deletion request page");
+
+    const deletionPage = await browser.newPage({ serviceWorkers: "block" });
+    await deletionPage.goto("http://127.0.0.1:" + address.port + "/delete-account.html", { waitUntil: "domcontentloaded" });
+    assert.match(await deletionPage.title(), /طلب حذف الحساب.*RAM CLINICS/i,
+      "account deletion page should have a clear RAM CLINICS title");
+    assert.match(await deletionPage.locator("body").innerText(), /لا ترفق معلومات طبية|Do not include medical information/i,
+      "account deletion instructions must warn users not to email medical information");
+    assert.equal(await deletionPage.locator('a[href^="mailto:ramclinics8080@gmail.com?subject=RAM%20CLINICS%20Account%20Deletion%20Request"]').count(), 2,
+      "Arabic and English account deletion actions should use the clinic support contact");
+
     const staffRequestPage = await browser.newPage({ serviceWorkers: "block" });
     await staffRequestPage.goto("http://127.0.0.1:" + address.port + "/staff-request.html", { waitUntil: "domcontentloaded" });
     assert.match(await staffRequestPage.title(), /طلب حساب موظف.*RAM CLINICS/i,
