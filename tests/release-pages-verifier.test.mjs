@@ -13,7 +13,7 @@ function authPage(route, { configuredProjectId = PROJECT_ID, allowlistProjectId 
   let title = "RAM CLINICS | إدارة العيادات";
   let body = "";
   let allowlistName = "approvedFirebaseProjectId";
-  let hostSetup = 'const allowedHost = location.hostname === "ram-clinics-ui.pages.dev";';
+  let hostSetup = 'const isApprovedNativeShell = typeof window.Capacitor?.isNativePlatform === "function" && window.Capacitor.isNativePlatform() && location.hostname === "localhost" && window.RAM_CLINICS_NATIVE_RELEASE === true;\\nconst allowedHost = location.hostname === "ram-clinics-ui.pages.dev" || isApprovedNativeShell;';
   let hostGuard = "if (!allowedHost) {";
   let testProjectGuard = 'else if (firebaseConfig.projectId === "ram-care-security-test") {';
   let projectGuard = 'else if (!approvedFirebaseProjectId || firebaseConfig.projectId !== approvedFirebaseProjectId) {';
