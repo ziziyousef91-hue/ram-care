@@ -19,6 +19,6 @@
     "@capawesome/capacitor-assets": "5.0.1"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=24"
   }
 }
