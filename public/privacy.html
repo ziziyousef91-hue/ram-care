@@ -3,29 +3,88 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="سياسة الخصوصية لتطبيق RAM CLINICS لإدارة العيادات." />
+  <meta name="robots" content="index,follow" />
   <title>سياسة الخصوصية - RAM CLINICS</title>
   <style>
-    body { font-family: system-ui, -apple-system, sans-serif; background: #f8fafc; color: #0f172a; line-height: 1.8; margin: 0; padding: 24px; }
-    .box { max-width: 760px; margin: 0 auto; background: #fff; padding: 28px; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.06); }
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: #f8fafc; color: #0f172a; line-height: 1.8; margin: 0; padding: 20px; }
+    .box { max-width: 820px; margin: 0 auto; background: #fff; padding: clamp(20px, 4vw, 32px); border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.06); }
     h1 { color: #0d9488; margin-top: 0; }
-    h2 { color: #1e293b; font-size: 1.15rem; margin-top: 22px; }
+    h2 { color: #1e293b; font-size: 1.1rem; margin-top: 22px; }
+    p, li { overflow-wrap: anywhere; }
+    .language { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 22px; }
+    button { border: 1px solid #cbd5e1; border-radius: 9px; background: #fff; color: #0f172a; padding: 8px 14px; font: inherit; cursor: pointer; }
+    button[aria-pressed="true"] { background: #0d9488; border-color: #0d9488; color: #fff; }
+    a { color: #0f766e; }
+    [hidden] { display: none !important; }
+    .note { background: #f1f5f9; padding: 12px 14px; border-radius: 10px; }
   </style>
 </head>
 <body>
-  <div class="box">
-    <h1>سياسة الخصوصية لتطبيق RAM CLINICS</h1>
-    <p>توضح هذه السياسة كيفية جمع واستخدام وحماية البيانات داخل تطبيق <strong>RAM CLINICS</strong> الخاص بإدارة عيادات التغذية العلاجية والعلاج الطبيعي ومتابعة المرضى.</p>
-    <h2>1. البيانات التي يتم جمعها</h2>
-    <p>يتم إدخال بيانات تعريفية وطبية أساسية مثل الاسم، رقم الهاتف، القياسات الحيوية، خطط التغذية أو جلسات العلاج الطبيعي، ومواعيد المتابعة بهدف تقديم الرعاية الطبية ومتابعة الحالة.</p>
-    <h2>2. استخدام البيانات ومشاركتها</h2>
-    <p>تُستخدم البيانات حصرياً لأغراض المتابعة الطبية وتنظيم المواعيد داخل العيادة، ولا يتم بيعها أو مشاركتها مع أي أطراف خارجية لأغراض إعلانية.</p>
-    <h2>3. تخزين البيانات وأمانها</h2>
-    <p>يتم حفظ البيانات ومزامنتها عبر Firebase، وتُفرض صلاحيات الوصول من خلال قواعد الخادم. تُحصر صلاحيات الوصول في حساب المدير والموظفين الذين اعتمد المدير أدوارهم بعد تأكيد البريد الإلكتروني، مع فرض القيود من قواعد الخادم. إنشاء حساب دخول عام لا يمنح أي دور أو وصول إلى سجلات العيادة تلقائيًا.</p>
-    <h2>4. حسابات المرضى وربط الملفات</h2>
-    <p>قد ينشئ المريض حسابًا باستخدام بريده الإلكتروني ويتلقى رسالة لتأكيده. إنشاء الحساب وحده لا يتيح ملفًا طبيًا؛ تربط العيادة الحساب بملف المريض بعد التحقق من الهوية، ويُتاح الحساب فقط لبيانات الملف المرتبط به وفق الصلاحيات المعتمدة. تُرسل طلبات الحجز العامة إلى نظام العيادة لمراجعتها، ولا تُعد الموعد مؤكدًا حتى يتواصل الاستقبال مع المريض.</p>
-    <p>تُعرض للمريض بيانات التواصل والمتابعة والمواعيد المسموح بها فقط. لا تُعرض من بوابة المريض الملاحظات الداخلية أو السجلات المالية أو التشخيصات الطبية الداخلية. لا تشاركي كلمة المرور أو رسالة تأكيد البريد مع أي شخص.</p>
-    <h2>5. التواصل وطلبات الخصوصية</h2>
-    <p>للاستفسار حول البيانات أو طلب تعديلها أو حذفها أو تعطيل حساب المريض، يرجى التواصل مباشرة مع إدارة العيادة عبر قنوات التواصل الرسمية للعيادة.</p>
-  </div>
+  <main class="box">
+    <nav class="language" aria-label="Language / اللغة">
+      <button type="button" id="arButton" aria-pressed="true">العربية</button>
+      <button type="button" id="enButton" aria-pressed="false">English</button>
+    </nav>
+    <section id="arabic" lang="ar" dir="rtl">
+      <h1>سياسة الخصوصية لتطبيق RAM CLINICS</h1>
+      <p>آخر تحديث: 15 ديسمبر 2026</p>
+      <p>توضح هذه السياسة كيفية التعامل مع البيانات داخل تطبيق <strong>RAM CLINICS</strong> لإدارة العيادات وتنظيم المتابعة والمواعيد. تستخدم العيادة التطبيق وفق أغراض الرعاية والخدمات التي تقدمها.</p>
+      <h2>1. البيانات التي قد تتم معالجتها</h2>
+      <p>بحسب استخدام التطبيق والخدمات التي تقدمها العيادة، قد تشمل البيانات الاسم، والبريد الإلكتروني، ورقم الهاتف، ومواعيد الحجز والمتابعة، والقياسات الحيوية، وخطط التغذية، ومعلومات جلسات العلاج الطبيعي، والمعلومات الطبية التي تدخلها العيادة. يرجى عدم إدخال بيانات لا تحتاجها الخدمة.</p>
+      <h2>2. كيفية استخدام البيانات</h2>
+      <p>تُستخدم البيانات لإدارة حسابات المستخدمين، وتنظيم المواعيد، وتقديم المتابعة داخل العيادة، وإتاحة المعلومات للمستخدمين المخولين بحسب أدوارهم. لا ينبغي استخدام بيانات المرضى للإعلانات أو بيعها.</p>
+      <h2>3. التخزين والأمان</h2>
+      <p>يستخدم التطبيق خدمات Firebase لتسجيل الدخول وتخزين أو مزامنة البيانات بحسب إعدادات الخدمة. تُطبّق ضوابط الوصول بحسب الدور وقواعد الأمان المهيأة. لا توجد وسيلة إلكترونية تضمن الأمان المطلق؛ لذلك يجب على المستخدمين حماية بيانات الدخول وعدم مشاركتها.</p>
+      <h2>4. صلاحيات الحسابات وملفات المرضى</h2>
+      <p>إنشاء حساب أو تأكيد البريد الإلكتروني لا يمنح تلقائيًا صلاحية مدير أو وصولًا إلى سجلات العيادة. تُحدد صلاحيات الموظفين من خلال إجراءات اعتماد العيادة. ويجب أن يقتصر وصول حساب المريض على بياناته التي ربطتها العيادة بحسابه وعلى المعلومات المسموح بعرضها له.</p>
+      <h2>5. الخدمات والأطراف المعالجة</h2>
+      <p>قد تعالج Google/Firebase البيانات لتوفير خدمات المصادقة والاستضافة وقاعدة البيانات وفق شروطها وسياساتها. لا نؤكد في هذه الصفحة استخدام أي مزود آخر؛ وإذا أُضيفت خدمات جديدة، فيجب تحديث هذه السياسة قبل استخدامها مع بيانات المرضى.</p>
+      <h2>6. طلبات الوصول أو التصحيح أو الحذف</h2>
+      <p>للاستفسار عن البيانات أو طلب الوصول إليها أو تصحيحها أو حذفها أو تعطيل الحساب، تواصل مع إدارة العيادة عبر البريد التالي: <a href="mailto:ramclinics8080@gmail.com">ramclinics8080@gmail.com</a>. قد تطلب العيادة معلومات معقولة للتحقق من الهوية قبل تنفيذ الطلب، وقد تحتفظ ببعض السجلات إذا كان ذلك مطلوبًا قانونيًا أو تشغيليًا.</p>
+      <h2>7. خصوصية الأطفال والتغييرات</h2>
+      <p>يُستخدم التطبيق ضمن خدمات العيادة وبإشرافها، ويجب أن يتولى ولي الأمر أو الممثل القانوني إجراءات الموافقة عندما يقتضي القانون ذلك. قد تُحدّث هذه السياسة عند تغيير وظائف التطبيق أو المتطلبات القانونية، وسيُنشر الإصدار الحالي في هذه الصفحة.</p>
+      <p class="note">للاستفسارات المتعلقة بالخصوصية والدعم: <a href="mailto:ramclinics8080@gmail.com">ramclinics8080@gmail.com</a></p>
+    </section>
+    <section id="english" lang="en" dir="ltr" hidden>
+      <h1>RAM CLINICS Privacy Policy</h1>
+      <p>Last updated: December 15, 2026</p>
+      <p>This policy explains how data may be handled by <strong>RAM CLINICS</strong>, a clinic-management app used to organize clinic services, appointments, and follow-up.</p>
+      <h2>1. Data that may be processed</h2>
+      <p>Depending on how the app is used and which services the clinic provides, data may include names, email addresses, phone numbers, booking and follow-up appointments, body measurements, nutrition plans, physiotherapy-session information, and medical information entered by the clinic. Do not enter information that is unnecessary for the service.</p>
+      <h2>2. How data is used</h2>
+      <p>Data is used to manage user accounts, organize appointments, support clinic follow-up, and provide information to authorized users according to their roles. Patient data should not be sold or used for advertising.</p>
+      <h2>3. Storage and security</h2>
+      <p>The app uses Firebase services for sign-in and for storing or synchronizing data, depending on the service configuration. Access controls are intended to follow configured roles and security rules. No electronic system can guarantee absolute security; users should protect their credentials and never share them.</p>
+      <h2>4. Account permissions and patient records</h2>
+      <p>Creating an account or verifying an email does not automatically grant manager privileges or access to clinic records. Staff permissions are granted through the clinic's approval process. A patient account should be limited to the patient's own record linked by the clinic and information permitted for patient access.</p>
+      <h2>5. Service providers</h2>
+      <p>Google/Firebase may process data to provide authentication, hosting, and database services under their applicable terms and policies. This page does not claim that other providers are used. If additional services are introduced, this policy should be updated before they are used with patient data.</p>
+      <h2>6. Requests to access, correct, or delete data</h2>
+      <p>For questions about your data or to request access, correction, deletion, or account deactivation, contact the clinic at <a href="mailto:ramclinics8080@gmail.com">ramclinics8080@gmail.com</a>. The clinic may reasonably verify your identity before processing a request and may retain certain records when legally or operationally required.</p>
+      <h2>7. Children and policy updates</h2>
+      <p>The app is used as part of clinic services under the clinic's oversight. A parent or legal representative should provide consent where required by law. This policy may be updated when the app or legal requirements change; the current version will be published on this page.</p>
+      <p class="note">Privacy and support contact: <a href="mailto:ramclinics8080@gmail.com">ramclinics8080@gmail.com</a></p>
+    </section>
+  </main>
+  <script>
+    const arButton = document.getElementById('arButton');
+    const enButton = document.getElementById('enButton');
+    const arabic = document.getElementById('arabic');
+    const english = document.getElementById('english');
+    function setLanguage(language) {
+      const isArabic = language === 'ar';
+      arabic.hidden = !isArabic;
+      english.hidden = isArabic;
+      document.documentElement.lang = isArabic ? 'ar' : 'en';
+      document.documentElement.dir = isArabic ? 'rtl' : 'ltr';
+      arButton.setAttribute('aria-pressed', String(isArabic));
+      enButton.setAttribute('aria-pressed', String(!isArabic));
+    }
+    arButton.addEventListener('click', () => setLanguage('ar'));
+    enButton.addEventListener('click', () => setLanguage('en'));
+  </script>
 </body>
 </html>
