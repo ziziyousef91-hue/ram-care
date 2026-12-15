@@ -363,7 +363,8 @@ async function authUserByEmail(env, email) {
     method: "POST",
     body: JSON.stringify({ expression: [{ email }], returnUserInfo: true, limit: 10 }),
   });
-  const users = result.userInfo || result.users || [];
+  const users = result.userInfo;
+  if (!Array.isArray(users)) fail("unavailable", "تعذر التحقق من حساب Firebase بأمان.", 503);
   const target = users.find((user) => normalizeEmail(user.email) === normalizeEmail(email));
   if (!target) fail("not-found", "لا يوجد حساب مسجّل بهذا البريد حتى الآن.", 404);
   let customClaims = {};
@@ -381,9 +382,9 @@ async function authListUsers(env) {
   for (let offset = 0; offset <= 5000; offset += 500) {
     const result = await googleJson(env, "https://identitytoolkit.googleapis.com/v1/projects/" + APPROVED_PROJECT_ID + "/accounts:query", {
       method: "POST",
-      body: JSON.stringify({ returnUserInfo: true, limit: 500, offset }),
+      body: JSON.stringify({ returnUserInfo: true, limit: "500", offset: String(offset) }),
     });
-    const users = result.userInfo || result.users;
+    const users = result.userInfo;
     if (!Array.isArray(users)) fail("unavailable", "تعذر فحص حسابات Firebase بأمان.", 503);
     all.push(...users);
     if (users.length < 500) return all;
@@ -1001,7 +1002,7 @@ function addIsoDays(value, days) {
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
 }
-function validatePublicBookingInput(input, now = new Date()) {
+export function validatePublicBookingInput(input, now = new Date()) {
   if (!plainObject(input)) return { ok: false, reason: "invalid_payload" };
   if (Object.keys(input).some((key) => !PUBLIC_BOOKING_FIELDS.has(key))) return { ok: false, reason: "unknown_field" };
   if (Object.hasOwn(input, "website") && typeof input.website !== "string") return { ok: false, reason: "invalid_payload" };
