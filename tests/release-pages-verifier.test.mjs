@@ -159,6 +159,19 @@ test("release gate rejects a client config that differs from the intended clinic
   assert.ok(result.errors.some(item => item.route === "/patient.html" && /client project does not match/.test(item.message)));
 });
 
+test("release gate rejects booking that lacks a fail-closed Worker readiness check", async () => {
+  const unguarded = bookingPage().replace(
+    "if (!readinessResponse.ok || readinessBody.bookingReady !== true) return;",
+    "",
+  );
+  const { fetchImpl } = createFixtureFetch({ overrides: { "/booking.html": unguarded } });
+  const result = await verifyDeployedPages({ baseUrl: BASE_URL, expectedProjectId: PROJECT_ID, fetchImpl });
+
+  assert.equal(result.ok, false);
+  assert.ok(result.errors.some(item => item.route === "/booking.html"
+    && /does not fail closed when the Worker readiness check/.test(item.message)));
+});
+
 test("release gate rejects a public booking endpoint or allowlist that differs from the approved Worker configuration", async () => {
   for (const overrides of [
     { "/booking.html": bookingPage({ endpoint: "/api/unapproved-booking", allowlistProjectId: PROJECT_ID }) },
