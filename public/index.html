@@ -4320,10 +4320,11 @@
     }
     function ramChooseLanguage(language) {
       const next = language === "en" ? "en" : "ar";
+      // Keep the sign-in screen in the same language after logout.
+      ramWriteLanguage(ramGuestLanguageKey, next);
       if (ramLanguageUid) {
         ramWriteLanguage("ram_clinics_language_user_" + ramLanguageUid, next);
       } else {
-        ramWriteLanguage(ramGuestLanguageKey, next);
         ramPendingUserLanguage = next;
       }
       ramApplyLanguage(next);
