@@ -19,4 +19,4 @@ The native projects are generated during CI from the pinned Capacitor toolchain;
 5. Store releases require real-device testing, native signing, clinic-controlled Play Console and Apple Developer accounts, privacy/data-safety disclosures, and a reviewed rollback process. Do not commit keystores, certificates, provisioning profiles, private keys, service-account JSON, or any other credentials.
 6. CI artifacts are unsigned previews only. No workflow here uploads to Google Play, App Store Connect, Firebase, or Cloudflare Pages.
 
-Capacitor packages are pinned to 9.2.0 and the icon generator to 5.0.1 for repeatable direct dependency selection. Re-check upstream platform requirements when preparing a real store release.
+Capacitor packages are pinned to 9.2.0 and the icon generator to 5.0.1 for repeatable direct dependency selection. The native build uses Node.js 24+, as required by the pinned Capacitor CLI. Re-check upstream platform requirements when preparing a real store release.
