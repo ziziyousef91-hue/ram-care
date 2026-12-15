@@ -95,7 +95,7 @@ test("proposed Firestore rules enforce direct per-role reads and writes", async 
     const nursing = env.authenticatedContext(NURSING_UID).firestore();
     const intern = env.authenticatedContext(INTERN_UID).firestore();
     const inactive = env.authenticatedContext(INACTIVE_UID).firestore();
-    const admin = env.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
+    const admin = env.authenticatedContext(ADMIN_UID, { admin: true, email_verified: true }).firestore();
 
     // Each account can only read its own safe profile; roles cannot self-promote.
     await assertSucceeds(getDoc(doc(reception, "ram_care_users", RECEPTION_UID)));
