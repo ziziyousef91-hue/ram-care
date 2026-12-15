@@ -1061,12 +1061,27 @@ function publicBookingValidationMessage(reason) {
   };
   return messages[reason] || "راجعي البيانات ثم حاولي مرة أخرى.";
 }
-async function sha256Hex(value) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+async function rateLimitHmacHex(env, ip) {
+  const secret = env.RAM_CLINICS_RATE_LIMIT_HASH_SECRET;
+  if (typeof secret !== "string" || new TextEncoder().encode(secret).length < 32) {
+    throw new ApiError("unavailable", "تعذر تهيئة الحماية من الطلبات المتكررة بأمان. لم يتم إرسال أي طلب.", 503);
+  }
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const digest = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(ip || "unknown"),
+  );
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 async function consumePublicBookingRateLimit(env, ip, nowMs) {
-  const path = "ram_care_public_booking_limits/" + await sha256Hex(ip || "unknown");
+  const path = "ram_care_public_booking_limits/" + await rateLimitHmacHex(env, ip);
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const previousDoc = await fsGet(env, path);
     const previous = previousDoc?.data || {};
@@ -1161,6 +1176,10 @@ async function handleCallable(env, tokenClaims, name, data) {
   }
 }
 async function readJsonBody(request, maximumBytes = MAX_BODY_BYTES) {
+  const contentType = (request.headers.get("content-type") || "").toLowerCase();
+  if (!contentType.split(";")[0].trim().startsWith("application/json")) {
+    fail("invalid-argument", "نوع الطلب غير مدعوم؛ استخدمي JSON.", 415);
+  }
   const declaredLength = Number(request.headers.get("content-length") || 0);
   if (declaredLength > maximumBytes) fail("invalid-argument", "حجم الطلب أكبر من المسموح.", 413);
   const raw = await request.text();
