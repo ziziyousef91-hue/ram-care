@@ -97,20 +97,24 @@ test("patient and staff portals reject every non-approved Firebase project befor
   }
 });
 
-test("public booking remains disabled until its Cloud Functions project matches an explicit allowlist", () => {
+test("public booking uses the approved same-origin Worker and still fails closed on unapproved hosts", () => {
   const html = readFileSync(resolve(root, "public/booking.html"), "utf8");
-  const endpoint = html.indexOf("const ENDPOINT =");
-  const allowlist = html.indexOf('const APPROVED_PUBLIC_BOOKING_PROJECT_ID = ""');
-  const endpointProjectParse = html.indexOf("const endpointProjectId = ENDPOINT.match");
+  const worker = readFileSync(resolve(root, "public/ram-clinics-api.js"), "utf8");
+  const endpoint = html.indexOf('const ENDPOINT = "/api/ram-clinics/public-booking"');
+  const allowlist = html.indexOf('const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "ram-clinics-f55dd"');
+  const endpointProjectParse = html.indexOf("const endpointProjectId = ENDPOINT ===");
   const guard = html.indexOf("if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject)");
   const submitListener = html.indexOf('form.addEventListener("submit", async function (event) {');
 
-  assert.ok(endpoint >= 0, "booking endpoint is explicit and reviewable");
-  assert.ok(allowlist > endpoint, "booking allowlist is present and stays empty until approval");
-  assert.ok(endpointProjectParse > allowlist, "the project ID is extracted from the endpoint hostname");
+  assert.ok(endpoint >= 0, "booking endpoint is same-origin and explicit");
+  assert.ok(allowlist > endpoint, "booking endpoint is allowlisted to the approved clinic project");
+  assert.ok(endpointProjectParse > allowlist, "the same-origin Worker path resolves only to the approved project ID");
   assert.ok(guard > endpointProjectParse, "booking requires an approved host and matching project");
-  assert.ok(submitListener > guard, "the actual booking network submission handler is not attached before the project gate");
+  assert.ok(submitListener > guard, "the actual booking network submission handler is not attached before the host/project gate");
   assert.match(html.slice(guard, submitListener), /return;/);
+  assert.match(worker, /env\.RAM_CLINICS_WORKER_BACKEND_ENABLED !== "true"/);
+  assert.match(worker, /خدمة الحجز غير متاحة مؤقتًا\. لم يتم إرسال أي طلب/);
+  assert.match(worker, /async function submitPublicBooking\(/);
 });
 
 test("Cloudflare Pages serves standalone clinic portals directly from the configured public output", () => {
