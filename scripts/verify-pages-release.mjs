@@ -12,6 +12,7 @@ const ROUTES = [
     projectAllowlist: "approvedProductionFirebaseProjectId",
     initializeSnippet: "const app = initializeApp(firebaseConfig);",
     hostGuard: "if (!approvedProductionHosts.has(location.hostname) && !isApprovedNativeShell) {",
+    nativeReleaseGuard: "window.RAM_CLINICS_NATIVE_RELEASE === true",
     testProjectGuard: 'if ((approvedProductionHosts.has(location.hostname) || isApprovedNativeShell)\n      && firebaseConfig.projectId === "ram-care-security-test") {',
     projectGuard: 'if ((approvedProductionHosts.has(location.hostname) || isApprovedNativeShell)\n      && (!approvedProductionFirebaseProjectId || firebaseConfig.projectId !== approvedProductionFirebaseProjectId)) {',
   },
@@ -22,6 +23,7 @@ const ROUTES = [
     projectAllowlist: "approvedFirebaseProjectId",
     initializeSnippet: 'const app = initializeApp(firebaseConfig, "ramClinicsOwnerSignupPortal");',
     hostGuard: "if (!allowedHost) {",
+    nativeReleaseGuard: "window.RAM_CLINICS_NATIVE_RELEASE === true",
     testProjectGuard: 'else if (firebaseConfig.projectId === "ram-care-security-test") {',
     projectGuard: "else if (!approvedFirebaseProjectId || firebaseConfig.projectId !== approvedFirebaseProjectId) {",
   },
@@ -32,6 +34,7 @@ const ROUTES = [
     projectAllowlist: "approvedFirebaseProjectId",
     initializeSnippet: 'const app = initializeApp(firebaseConfig, "ramClinicsPatientPortal");',
     hostGuard: "if (!allowedHost) {",
+    nativeReleaseGuard: "window.RAM_CLINICS_NATIVE_RELEASE === true",
     testProjectGuard: 'else if (firebaseConfig.projectId === "ram-care-security-test") {',
     projectGuard: "else if (!approvedFirebaseProjectId || firebaseConfig.projectId !== approvedFirebaseProjectId) {",
   },
@@ -42,6 +45,7 @@ const ROUTES = [
     projectAllowlist: "approvedFirebaseProjectId",
     initializeSnippet: 'const app = initializeApp(firebaseConfig, "ramClinicsStaffRequestPortal");',
     hostGuard: "if (!allowedHost) {",
+    nativeReleaseGuard: "window.RAM_CLINICS_NATIVE_RELEASE === true",
     testProjectGuard: 'else if (firebaseConfig.projectId === "ram-care-security-test") {',
     projectGuard: "else if (!approvedFirebaseProjectId || firebaseConfig.projectId !== approvedFirebaseProjectId) {",
   },
@@ -87,10 +91,14 @@ function validateClientPage({ route, html, expectedProjectId, errors }) {
     addError(errors, route.path, "The explicit client project allowlist does not match the approved project ID.");
   }
 
+  const nativeReleaseGuardIndex = html.indexOf(route.nativeReleaseGuard);
   const hostGuardIndex = html.indexOf(route.hostGuard);
   const testProjectGuardIndex = html.indexOf(route.testProjectGuard);
   const projectGuardIndex = html.indexOf(route.projectGuard);
   const initializeIndex = html.indexOf(route.initializeSnippet);
+  if (nativeReleaseGuardIndex < 0 || nativeReleaseGuardIndex > hostGuardIndex) {
+    addError(errors, route.path, "The explicit native-release opt-in is missing or runs after the host guard.");
+  }
   if (initializeIndex < 0 || projectGuardIndex < 0 || projectGuardIndex > initializeIndex) {
     addError(errors, route.path, "Firebase initialization is not visibly preceded by the explicit project allowlist guard.");
   }
@@ -100,11 +108,12 @@ function validateClientPage({ route, html, expectedProjectId, errors }) {
   if (hostGuardIndex < 0 || hostGuardIndex > initializeIndex) {
     addError(errors, route.path, "The approved-host guard is missing or runs after Firebase initialization.");
   }
-  if (hostGuardIndex >= 0 && testProjectGuardIndex >= 0 && projectGuardIndex >= 0 && initializeIndex >= 0
-    && !(hostGuardIndex < testProjectGuardIndex
+  if (nativeReleaseGuardIndex >= 0 && hostGuardIndex >= 0 && testProjectGuardIndex >= 0 && projectGuardIndex >= 0 && initializeIndex >= 0
+    && !(nativeReleaseGuardIndex < hostGuardIndex
+      && hostGuardIndex < testProjectGuardIndex
       && testProjectGuardIndex < projectGuardIndex
       && projectGuardIndex < initializeIndex)) {
-    addError(errors, route.path, "Host, test-project, and project-allowlist guards must run in order before Firebase initialization.");
+    addError(errors, route.path, "Native-release, host, test-project, and project-allowlist guards must run in order before Firebase initialization.");
   }
 }
 
