@@ -133,7 +133,9 @@ test("manager setup links are never generated or displayed in the handoff UI", (
 });
 test("manager registry bootstrap is explicit, one-time, and requires a reviewed UID list", () => {
   assert.match(html, /id="managerRegistryInitForm"/);
-  assert.match(html, /httpsCallable\(functions, "initializeManagerRegistry"\)/);
+  assert.match(html, /callServerInitializeManagerRegistry = \(data = \{\}\) => callWorkerCallable\("initializeManagerRegistry", data\)/);
+  assert.match(html, /fetch\("\/api\/ram-clinics\/callable\/" \+ encodeURIComponent\(name\)/);
+  assert.match(html, /const idToken = await user\.getIdToken\(\)/);
   assert.match(html, /managerRegistryInitForm\.addEventListener\("submit"/);
   assert.ok(html.includes('rawOtherUids.split(/[\\s,;]+/u).filter(Boolean);'));
   assert.ok(html.includes('const managerUids = [activeUserUid, ...otherUids];'));
