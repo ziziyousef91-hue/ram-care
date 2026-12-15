@@ -137,9 +137,9 @@ async function staticCheck(request, env) {
     bookingFailSafeSubmitInterceptorPresent: failSafeIndex >= 0
       && bookingHtml.indexOf("event.preventDefault();", failSafeIndex) > failSafeIndex
       && guardIndex > failSafeIndex,
-    bookingGuardBeforeNetworkHandler: guardIndex >= 0 && handlerIndex > guardIndex,
-    bookingEnableOccursAfterHandler: handlerIndex >= 0 && finalEnableIndex > handlerIndex,
-    cleanBookingRouteMatchesSafety: cleanBookingSafe,
+    bookingProjectAndHostGuardPresent: guardIndex >= 0 && handlerIndex > guardIndex,
+    bookingEnableOccursOnlyAfterSafeHandlerSetup: handlerIndex >= 0 && finalEnableIndex > handlerIndex,
+    cleanBookingRouteMatchesReviewedSafety: cleanBookingSafe,
   };
 
   return json({
