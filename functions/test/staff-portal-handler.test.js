@@ -16,6 +16,11 @@ function fakeEnvironment({
   const documents = new Map(Object.entries(profiles).map(([uid, profile]) => [
     "ram_care_users/" + uid, structuredClone(profile),
   ]));
+  documents.set("ram_care_security_config/managerRegistryV1", {
+    initialized: true,
+    activeUids: ["synthetic-admin"],
+  });
+  documents.set("ram_care_admin_access/synthetic-admin", { active: true });
   if (sessionReadiness !== null) {
     documents.set("ram_care_security_config/sessionDoctorAccessV1", structuredClone(sessionReadiness));
   }
