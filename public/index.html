@@ -4131,6 +4131,7 @@
     const ramAttributeOriginals = new WeakMap();
     let ramLanguageUid = null;
     let ramCurrentLanguage = "ar";
+    let ramPendingUserLanguage = null;
     const ramGuestLanguageKey = "ram_clinics_language_guest_v1";
     function ramReadLanguage(key) {
       try { const value = localStorage.getItem(key); return value === "en" || value === "ar" ? value : null; } catch (_) { return null; }
@@ -4186,16 +4187,28 @@
       document.documentElement.dataset.ramLanguage = ramCurrentLanguage;
     }
     function setLanguageUser(uid) {
-      ramLanguageUid = typeof uid === "string" && uid ? uid : null;
-      const saved = ramLanguageUid ? ramReadLanguage("ram_clinics_language_user_" + ramLanguageUid) : null;
-      const language = saved || ramReadLanguage(ramGuestLanguageKey) || "ar";
-      if (ramLanguageUid && !saved) ramWriteLanguage("ram_clinics_language_user_" + ramLanguageUid, language);
+      const nextUid = typeof uid === "string" && uid ? uid : null;
+      if (!nextUid) {
+        if (ramLanguageUid) ramPendingUserLanguage = null;
+        ramLanguageUid = null;
+        ramApplyLanguage(ramReadLanguage(ramGuestLanguageKey) || "ar");
+        return;
+      }
+      ramLanguageUid = nextUid;
+      const saved = ramReadLanguage("ram_clinics_language_user_" + nextUid);
+      const language = saved || ramPendingUserLanguage || "ar";
+      if (!saved) ramWriteLanguage("ram_clinics_language_user_" + nextUid, language);
+      ramPendingUserLanguage = null;
       ramApplyLanguage(language);
     }
     function ramChooseLanguage(language) {
       const next = language === "en" ? "en" : "ar";
-      ramWriteLanguage(ramGuestLanguageKey, next);
-      if (ramLanguageUid) ramWriteLanguage("ram_clinics_language_user_" + ramLanguageUid, next);
+      if (ramLanguageUid) {
+        ramWriteLanguage("ram_clinics_language_user_" + ramLanguageUid, next);
+      } else {
+        ramWriteLanguage(ramGuestLanguageKey, next);
+        ramPendingUserLanguage = next;
+      }
       ramApplyLanguage(next);
     }
     for (const selector of ["#ramLanguageSelect", "#ramLanguageSelectApp"]) {
