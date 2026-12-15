@@ -968,6 +968,163 @@ async function initializeFirstOwner(env, tokenClaims, data) {
   }
   return { success: true, initialized: true, ownerUid: uid, role: "admin", requiresTokenRefresh: true };
 }
+
+const PUBLIC_BOOKING_BRANCHES = new Set(["الفرع الرئيسي", "فرع التغذية العلاجية", "فرع العلاج الطبيعي"]);
+const PUBLIC_BOOKING_TYPES = new Set(["كشف جديد", "متابعة", "جلسة علاج طبيعي"]);
+const PUBLIC_BOOKING_TIMES = new Set([
+  "16:00", "16:30", "17:00", "17:30", "18:00", "18:30",
+  "19:00", "19:30", "20:00", "20:30", "21:00",
+]);
+const PUBLIC_BOOKING_FIELDS = new Set([
+  "name", "phone", "branch", "visitType", "date", "time", "consent", "website",
+]);
+const PUBLIC_BOOKING_RATE_WINDOW_MS = 15 * 60 * 1000;
+const PUBLIC_BOOKING_RATE_LIMIT = 5;
+
+function cairoDateString(value) {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(value);
+  const part = (type) => parts.find((item) => item.type === type)?.value;
+  return part("year") + "-" + part("month") + "-" + part("day");
+}
+function cairoLocalDateTimeString(value) {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(value);
+  const part = (type) => parts.find((item) => item.type === type)?.value;
+  return part("year") + "-" + part("month") + "-" + part("day") + "T" + part("hour") + ":" + part("minute");
+}
+function addIsoDays(value, days) {
+  const date = new Date(value + "T00:00:00.000Z");
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+function validatePublicBookingInput(input, now = new Date()) {
+  if (!plainObject(input)) return { ok: false, reason: "invalid_payload" };
+  if (Object.keys(input).some((key) => !PUBLIC_BOOKING_FIELDS.has(key))) return { ok: false, reason: "unknown_field" };
+  if (Object.hasOwn(input, "website") && typeof input.website !== "string") return { ok: false, reason: "invalid_payload" };
+  // Honeypot submissions intentionally receive the public success shape but are never written.
+  if (typeof input.website === "string" && input.website.trim() !== "") return { ok: true, spam: true };
+  if (input.consent !== true) return { ok: false, reason: "consent_required" };
+  const name = typeof input.name === "string" ? input.name.trim() : "";
+  if (name.length < 2 || name.length > 120 || /[\u0000-\u001F\u007F]/u.test(name)) return { ok: false, reason: "invalid_name" };
+  const phone = typeof input.phone === "string" ? input.phone.trim() : "";
+  const digits = (phone.match(/\d/g) || []).length;
+  if (phone.length < 7 || phone.length > 30 || !/^[0-9+().\s-]+$/u.test(phone) || digits < 7 || digits > 15) {
+    return { ok: false, reason: "invalid_phone" };
+  }
+  if (!PUBLIC_BOOKING_BRANCHES.has(input.branch)) return { ok: false, reason: "invalid_branch" };
+  if (!PUBLIC_BOOKING_TYPES.has(input.visitType)) return { ok: false, reason: "invalid_visit_type" };
+  if (!validIsoDate(input.date)) return { ok: false, reason: "invalid_date" };
+  const today = cairoDateString(now);
+  if (input.date < today || input.date > addIsoDays(today, 90)) return { ok: false, reason: "date_out_of_range" };
+  if (!PUBLIC_BOOKING_TIMES.has(input.time)) return { ok: false, reason: "invalid_time" };
+  if (input.date + "T" + input.time <= cairoLocalDateTimeString(now)) return { ok: false, reason: "time_in_past" };
+  return {
+    ok: true,
+    spam: false,
+    data: { name, phone, branch: input.branch, visitType: input.visitType, date: input.date, time: input.time },
+  };
+}
+function publicBookingValidationMessage(reason) {
+  const messages = {
+    invalid_payload: "البيانات المرسلة غير مكتملة أو غير صحيحة.",
+    unknown_field: "تعذر قبول الطلب بسبب وجود بيانات غير مسموح بها.",
+    consent_required: "يرجى الموافقة على استخدام بيانات التواصل لإرسال طلب الحجز.",
+    invalid_name: "اكتبي الاسم بشكل صحيح.",
+    invalid_phone: "راجعي رقم الهاتف أو واتساب.",
+    invalid_branch: "اختاري فرعًا من القائمة.",
+    invalid_visit_type: "اختاري نوع الزيارة من القائمة.",
+    invalid_date: "اختاري تاريخًا صحيحًا.",
+    date_out_of_range: "اختاري تاريخًا من اليوم وحتى 90 يومًا قادمًا.",
+    invalid_time: "اختاري وقتًا من القائمة.",
+    time_in_past: "اختاري وقتًا لاحقًا؛ الموعد المحدد مرّ بالفعل.",
+  };
+  return messages[reason] || "راجعي البيانات ثم حاولي مرة أخرى.";
+}
+async function sha256Hex(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+async function consumePublicBookingRateLimit(env, ip, nowMs) {
+  const path = "ram_care_public_booking_limits/" + await sha256Hex(ip || "unknown");
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const previousDoc = await fsGet(env, path);
+    const previous = previousDoc?.data || {};
+    const start = Number(previous.windowStartMs);
+    const count = Number(previous.count);
+    const inWindow = Number.isFinite(start) && nowMs >= start && nowMs - start < PUBLIC_BOOKING_RATE_WINDOW_MS;
+    if (inWindow && Number.isFinite(count) && count >= PUBLIC_BOOKING_RATE_LIMIT) {
+      throw new ApiError("resource-exhausted", "تم إرسال طلبات كثيرة من هذا الاتصال. يرجى المحاولة بعد 15 دقيقة.", 429);
+    }
+    const next = {
+      windowStartMs: inWindow ? start : nowMs,
+      count: inWindow && Number.isFinite(count) ? count + 1 : 1,
+      updatedAt: new Date(nowMs).toISOString(),
+    };
+    try {
+      await fsCommit(env, [makeWrite(path, next, previousDoc, { createOnly: !previousDoc })]);
+      return;
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.code !== "aborted") throw error;
+    }
+  }
+  throw new ApiError("unavailable", "تعذر التحقق من حد الطلبات بأمان. لم يتم إرسال أي طلب.", 503);
+}
+async function submitPublicBooking(env, request, input) {
+  const now = new Date();
+  const validation = validatePublicBookingInput(input, now);
+  if (!validation.ok) {
+    return { status: 400, body: { success: false, message: publicBookingValidationMessage(validation.reason) } };
+  }
+  if (validation.spam) {
+    return { status: 201, body: { success: true, message: "تم استلام طلبك. سيتواصل معك الاستقبال لتأكيد الموعد." } };
+  }
+  try {
+    const ip = request.headers.get("cf-connecting-ip") || "unknown";
+    await consumePublicBookingRateLimit(env, ip, now.getTime());
+    // The public route must not reserve a slot over a confirmed, active appointment.
+    const sameDate = await fsQueryEqual(env, "ram_care_bookings", "date", validation.data.date, 501);
+    if (sameDate.length >= 501) {
+      return { status: 503, body: { success: false, message: "تعذر التحقق من المواعيد المؤكدة بأمان. لم يتم إرسال الطلب؛ حاولي لاحقًا." } };
+    }
+    const slotAlreadyConfirmed = sameDate.some(({ data }) =>
+      data.branch === validation.data.branch
+      && data.time === validation.data.time
+      && data.status !== "ملغي"
+      && (data.arrived === true || data.status === "مؤكد" || data.status === "تم الدخول للطبيب")
+    );
+    if (slotAlreadyConfirmed) {
+      return { status: 409, body: { success: false, message: "هذا الوقت مؤكد بالفعل في الفرع المختار. اختاري وقتًا آخر." } };
+    }
+    const bookingId = crypto.randomUUID().replace(/-/g, "");
+    await fsSet(env, "ram_care_bookings/" + bookingId, {
+      ...validation.data,
+      status: "طلب أونلاين جديد",
+      updatedAt: now.toISOString(),
+    }, { createOnly: true });
+    return {
+      status: 201,
+      body: { success: true, message: "تم استلام طلبك. الحجز غير نهائي حتى يتواصل معك الاستقبال لتأكيد الموعد." },
+    };
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 429) {
+      return { status: 429, body: { success: false, message: error.message } };
+    }
+    return {
+      status: error instanceof ApiError ? error.status : 503,
+      body: {
+        success: false,
+        message: error instanceof ApiError && error.status === 409
+          ? "تغيّرت حالة المواعيد أثناء التحقق. لم يتم تأكيد الحجز؛ حاولي مرة أخرى."
+          : "تعذر إرسال الطلب حاليًا. جرّبي مرة أخرى بعد قليل.",
+      },
+    };
+  }
+}
+
 async function handleCallable(env, tokenClaims, name, data) {
   if (!plainObject(data)) fail("invalid-argument", "بيانات الطلب غير صالحة.");
   switch (name) {
@@ -986,11 +1143,11 @@ async function handleCallable(env, tokenClaims, name, data) {
     default: fail("not-found", "عملية الخادم غير معروفة.", 404);
   }
 }
-async function readJsonBody(request) {
+async function readJsonBody(request, maximumBytes = MAX_BODY_BYTES) {
   const declaredLength = Number(request.headers.get("content-length") || 0);
-  if (declaredLength > MAX_BODY_BYTES) fail("invalid-argument", "حجم الطلب أكبر من المسموح.", 413);
+  if (declaredLength > maximumBytes) fail("invalid-argument", "حجم الطلب أكبر من المسموح.", 413);
   const raw = await request.text();
-  if (new TextEncoder().encode(raw).length > MAX_BODY_BYTES) fail("invalid-argument", "حجم الطلب أكبر من المسموح.", 413);
+  if (new TextEncoder().encode(raw).length > maximumBytes) fail("invalid-argument", "حجم الطلب أكبر من المسموح.", 413);
   try { return JSON.parse(raw); } catch { fail("invalid-argument", "صيغة JSON غير صحيحة."); }
 }
 export async function handleRamClinicsApiRequest(request, env, url = new URL(request.url)) {
@@ -1013,10 +1170,25 @@ export async function handleRamClinicsApiRequest(request, env, url = new URL(req
   }
   if (request.method !== "POST") return send({ error: { code: "method-not-allowed", message: "Method not allowed." } }, 405);
   const isBootstrapPath = url.pathname === "/api/ram-clinics/initialize-first-owner";
+  const isPublicBookingPath = url.pathname === "/api/ram-clinics/public-booking";
   const match = /^\/api\/ram-clinics\/callable\/([A-Za-z0-9]+)$/u.exec(url.pathname);
-  if (!isBootstrapPath && !match) return send({ error: { code: "not-found", message: "Not found." } }, 404);
+  if (!isBootstrapPath && !isPublicBookingPath && !match) return send({ error: { code: "not-found", message: "Not found." } }, 404);
   if (env.RAM_CLINICS_WORKER_BACKEND_ENABLED !== "true") {
-    return send({ error: { code: "unavailable", message: "خدمة الخادم الآمن غير مفعّلة؛ لم يتم تعديل أي بيانات." } }, 503);
+    return isPublicBookingPath
+      ? send({ success: false, message: "خدمة الحجز غير متاحة مؤقتًا. لم يتم إرسال أي طلب." }, 503)
+      : send({ error: { code: "unavailable", message: "خدمة الخادم الآمن غير مفعّلة؛ لم يتم تعديل أي بيانات." } }, 503);
+  }
+  if (isPublicBookingPath) {
+    try {
+      const body = await readJsonBody(request, 8 * 1024);
+      const result = await submitPublicBooking(env, request, body);
+      return send(result.body, result.status);
+    } catch (error) {
+      return send({
+        success: false,
+        message: error instanceof ApiError ? error.message : "تعذر إرسال الطلب حاليًا. جرّبي مرة أخرى بعد قليل.",
+      }, error instanceof ApiError ? error.status : 503);
+    }
   }
   const authHeader = request.headers.get("authorization") || "";
   const tokenMatch = /^Bearer\s+(.+)$/iu.exec(authHeader);
