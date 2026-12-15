@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   android-debug-preview:
-    name: Android unsigned debug APK
+    name: Android debug-signed preview APK
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -53,16 +53,16 @@ jobs:
           npx cap sync android
           npx @capawesome/capacitor-assets generate --android --iconBackgroundColor '#003c3b' --splashBackgroundColor '#003c3b'
 
-      - name: Build unsigned debug APK
+      - name: Build debug-signed preview APK (not release-signed)
         working-directory: mobile/android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      - name: Upload unsigned debug APK for device smoke tests
+      - name: Upload debug-signed preview APK for device smoke tests
         uses: actions/upload-artifact@v4
         with:
-          name: ram-clinics-android-debug-unsigned
+          name: ram-clinics-android-debug-preview
           path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
