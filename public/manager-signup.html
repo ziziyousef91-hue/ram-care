@@ -70,6 +70,9 @@
         <input id="firstOwnerProjectConfirm" type="text" autocomplete="off" pattern="ram-clinics-f55dd" required maxlength="80" />
         <label for="firstOwnerEmailConfirm">أعيدي كتابة بريد حساب المالك المؤكد / Re-enter the verified owner's account email</label>
         <input id="firstOwnerEmailConfirm" type="email" autocomplete="off" required maxlength="254" />
+        <label for="firstOwnerBootstrapSecret">رمز التهيئة لمرة واحدة الذي سلّمه مسؤول النشر / One-time bootstrap secret provided by the deployment administrator</label>
+        <input id="firstOwnerBootstrapSecret" type="password" autocomplete="new-password" required minlength="32" maxlength="1024" />
+        <p class="muted">لا تضعي هذا الرمز داخل الكود أو المستودع. يظل التفعيل مغلقًا إذا لم يُضبط الرمز السري على خادم Cloudflare. / Never place this secret in code or the repository. Activation stays blocked unless the secret is configured on the Cloudflare server.</p>
         <label class="muted" style="display:flex;align-items:flex-start;gap:10px;margin-top:12px">
           <input id="firstOwnerConfirmCheck" type="checkbox" required style="width:auto;min-height:auto;margin-top:4px" />
           <span>أؤكد أنني مالك العيادة، وأن البريد مؤكد وتحت سيطرتي، وأوافق على تهيئة أول مدير لمرة واحدة فقط في المشروع المحدد. / I confirm I own the clinic, control this verified email, and approve the one-time first-manager setup in this exact project.</span>
@@ -199,6 +202,7 @@
               body: JSON.stringify({ data: {
                 confirmProjectId: document.getElementById("firstOwnerProjectConfirm").value.trim(),
                 confirmOwnerEmail: enteredEmail,
+                bootstrapSecret: document.getElementById("firstOwnerBootstrapSecret").value,
                 confirmed: true
               } })
             });
@@ -218,6 +222,7 @@
           console.error("RAM CLINICS first-owner setup did not complete:", error);
           showMessage(error?.message || "تعذر إكمال تهيئة أول مدير بأمان. / Could not complete secure first-owner setup.", "error");
         } finally {
+          document.getElementById("firstOwnerBootstrapSecret").value = "";
           updateFirstOwnerFormState(auth.currentUser);
         }
       });
@@ -332,6 +337,8 @@
 
     pairs.push(
       ["تفعيل أول مالك للعيادة / Activate the clinic's first owner","Activate the clinic's first owner"],
+      ["رمز التهيئة لمرة واحدة الذي سلّمه مسؤول النشر / One-time bootstrap secret provided by the deployment administrator","One-time bootstrap secret provided by the deployment administrator"],
+      ["لا تضعي هذا الرمز داخل الكود أو المستودع. يظل التفعيل مغلقًا إذا لم يُضبط الرمز السري على خادم Cloudflare. / Never place this secret in code or the repository. Activation stays blocked unless the secret is configured on the Cloudflare server.","Never place this secret in code or the repository. Activation stays blocked unless the secret is configured on the Cloudflare server."],
       ["لا تكملي هذا الإجراء إلا إذا كان هذا مشروع الإنتاج الجديد للعيادة، ولا يحتوي أي بيانات أو صلاحيات سابقة. / Continue only for the clinic's new production project with no prior data or manager access.","Continue only for the clinic's new production project with no prior data or manager access."],
       ["اكتبي معرّف مشروع Firebase كما هو / Type the exact Firebase project ID","Type the exact Firebase project ID"],
       ["أعيدي كتابة بريد حساب المالك المؤكد / Re-enter the verified owner's account email","Re-enter the verified owner's account email"],
