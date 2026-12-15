@@ -17,8 +17,8 @@ service cloud.firestore {
     // Legacy admin claims alone are never sufficient, even when the registry is absent.
     function isAdmin() {
       return signedIn()
-        && request.auth.token.admin == true
-        && request.auth.token.email_verified == true
+        && request.auth.token.get("admin", false) == true
+        && request.auth.token.get("email_verified", false) == true
         && exists(managerRegistryPath())
         && get(managerRegistryPath()).data.initialized == true
         && get(managerRegistryPath()).data.activeUids is list
