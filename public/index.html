@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl" data-theme="dark">
+<!-- RAM CLINICS production refresh for bilingual UI fix a905bc4 (2026-12-15) -->
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -4281,10 +4282,18 @@
     }
     function ramTranslateTextNode(node) {
       if (!node || node.nodeType !== Node.TEXT_NODE || !node.nodeValue) return;
-      if (!ramTextOriginals.has(node)) ramTextOriginals.set(node, node.nodeValue);
-      const original = ramTextOriginals.get(node);
-      const translated = ramTranslate(original, ramCurrentLanguage);
-      if (node.nodeValue !== translated) node.nodeValue = translated;
+      const current = node.nodeValue;
+      let state = ramTextOriginals.get(node);
+      if (!state) {
+        state = { original: current, rendered: current };
+        ramTextOriginals.set(node, state);
+      } else if (current !== state.rendered && current !== state.original) {
+        // The app reused this text node for a new status/message; keep the new source text.
+        state.original = current;
+      }
+      const translated = ramTranslate(state.original, ramCurrentLanguage);
+      state.rendered = translated;
+      if (current !== translated) node.nodeValue = translated;
     }
     function ramTranslateElement(element) {
       if (!element || element.nodeType !== Node.ELEMENT_NODE) return;
@@ -4297,9 +4306,17 @@
         if (!element.hasAttribute(attr)) continue;
         let originals = ramAttributeOriginals.get(element);
         if (!originals) { originals = {}; ramAttributeOriginals.set(element, originals); }
-        if (!(attr in originals)) originals[attr] = element.getAttribute(attr);
-        const translated = ramTranslate(originals[attr], ramCurrentLanguage);
-        if (element.getAttribute(attr) !== translated) element.setAttribute(attr, translated);
+        const current = element.getAttribute(attr);
+        let state = originals[attr];
+        if (!state) {
+          state = { original: current, rendered: current };
+          originals[attr] = state;
+        } else if (current !== state.rendered && current !== state.original) {
+          state.original = current;
+        }
+        const translated = ramTranslate(state.original, ramCurrentLanguage);
+        state.rendered = translated;
+        if (current !== translated) element.setAttribute(attr, translated);
       }
     }
     function ramApplyLanguage(language) {
@@ -4331,10 +4348,11 @@
     }
     function ramChooseLanguage(language) {
       const next = language === "en" ? "en" : "ar";
+      // Keep the sign-in screen in the same language after logout.
+      ramWriteLanguage(ramGuestLanguageKey, next);
       if (ramLanguageUid) {
         ramWriteLanguage("ram_clinics_language_user_" + ramLanguageUid, next);
       } else {
-        ramWriteLanguage(ramGuestLanguageKey, next);
         ramPendingUserLanguage = next;
       }
       ramApplyLanguage(next);
@@ -4346,13 +4364,14 @@
     const ramLanguageObserver = new MutationObserver(mutations => {
       for (const mutation of mutations) {
         if (mutation.type === "characterData") ramTranslateTextNode(mutation.target);
+        if (mutation.type === "attributes") ramTranslateElement(mutation.target);
         for (const node of mutation.addedNodes || []) {
           if (node.nodeType === Node.TEXT_NODE) ramTranslateTextNode(node);
           else if (node.nodeType === Node.ELEMENT_NODE) ramTranslateElement(node);
         }
       }
     });
-    ramLanguageObserver.observe(document.body, {subtree:true, childList:true, characterData:true});
+    ramLanguageObserver.observe(document.body, {subtree:true, childList:true, characterData:true, attributes:true, attributeFilter:["placeholder","title","aria-label","alt"]});
     setLanguageUser(null);
     // End RAM CLINICS bilingual interface.
 
