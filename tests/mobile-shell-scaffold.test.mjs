@@ -35,13 +35,16 @@ test("live Firebase host guards only allow native localhost when Capacitor ident
   }
 });
 
-test("mobile preview workflow builds unsigned debug/simulator outputs and has no store deployment step", () => {
+test("mobile preview workflow builds a debug-signed Android preview and unsigned iOS simulator output without store deployment", () => {
   const workflow = read("../.github/workflows/mobile-preview-build.yml");
   assert.match(workflow, /capacitor-assets generate --android/);
   assert.match(workflow, /capacitor-assets generate --ios/);
   assert.match(workflow, /assembleDebug/);
+  assert.match(workflow, /debug-signed preview APK/);
+  assert.match(workflow, /ram-clinics-android-debug-preview/);
   assert.match(workflow, /xcodebuild/);
   assert.match(workflow, /actions\/upload-artifact/);
+  assert.match(workflow, /CODE_SIGNING_ALLOWED=NO/);
   assert.match(workflow, /CODE_SIGNING_ALLOWED=NO/);
   assert.doesNotMatch(workflow, /RAM_CLINICS_NATIVE_RELEASE\\s*=\\s*true/,
     "preview builds must never set the production-native opt-in marker");
