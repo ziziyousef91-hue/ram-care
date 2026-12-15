@@ -17,7 +17,8 @@ const FILES_TO_CACHE = [
   "./patient-readiness-audit.js",
   "./backup-crypto.js",
   "./manifest.json",
-  "./privacy.html"
+  "./privacy.html",
+  "./account-deletion.html"
 ];
 
 self.addEventListener("install", (event) => {
