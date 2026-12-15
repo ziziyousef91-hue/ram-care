@@ -631,7 +631,7 @@ test("clinic buyer takes over manager access and revokes the temporary seller ac
       {
         uid: "temporary-seller",
         email: "developer@example.test",
-        emailVerified: false,
+        emailVerified: true,
         disabled: false,
         customClaims: { admin: true },
       },
