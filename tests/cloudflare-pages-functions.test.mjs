@@ -120,6 +120,9 @@ test("static check inspects the actual Pages assets and returns only security bo
       const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "ram-clinics-f55dd";
       form.addEventListener("submit", function (event) { event.preventDefault(); }, true);
       if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject) { submitButton.disabled = true; return; }
+      const readinessResponse = await fetch("/api/ram-clinics/health");
+      const readinessBody = {};
+      if (!readinessResponse.ok || readinessBody.bookingReady !== true) { submitButton.disabled = true; return; }
       form.addEventListener("submit", async function (event) { event.preventDefault(); });
       submitButton.disabled = false;
     </script>
@@ -163,6 +166,7 @@ test("static check inspects the actual Pages assets and returns only security bo
     bookingDisabledByDefault: true,
     bookingDisabledStylePresent: true,
     bookingUsesApprovedWorkerRoute: true,
+    bookingAvailabilityGatedByWorkerReadiness: true,
     bookingFailSafeSubmitInterceptorPresent: true,
     bookingProjectAndHostGuardPresent: true,
     bookingEnableOccursOnlyAfterSafeHandlerSetup: true,

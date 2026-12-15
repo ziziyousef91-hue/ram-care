@@ -65,8 +65,55 @@ test("Worker health exposes only safe metadata and stays disabled without explic
   assert.equal(body.mode, "worker-backend");
   assert.equal(body.projectId, "ram-clinics-f55dd");
   assert.equal(body.ready, false);
+  assert.equal(body.bookingReady, false);
   assert.equal(JSON.stringify(body).includes("private_key"), false);
   assert.equal(JSON.stringify(body).includes("service_account"), false);
+});
+
+test("originless health GET is allowed for same-origin pages while an unapproved Origin is rejected", async () => {
+  const originless = await worker.fetch(request("/api/ram-clinics/health", { origin: null }), {});
+  const originlessBody = await originless.json();
+  assert.equal(originless.status, 200);
+  assert.equal(originlessBody.ready, false);
+  assert.equal(originlessBody.bookingReady, false);
+
+  const unapproved = await worker.fetch(
+    request("/api/ram-clinics/health", { origin: "https://attacker.example" }),
+    {},
+  );
+  assert.equal(unapproved.status, 403);
+});
+
+test("health reports booking ready only when backend, matching service account config and HMAC secret exist", async () => {
+  const serviceAccount = JSON.stringify({
+    type: "service_account",
+    project_id: "ram-clinics-f55dd",
+    client_email: "synthetic@example.iam.gserviceaccount.com",
+    private_key: "-----BEGIN PRIVATE KEY-----synthetic-test-only-----END PRIVATE KEY-----",
+  });
+  const baseEnv = {
+    RAM_CLINICS_WORKER_BACKEND_ENABLED: "true",
+    RAM_CLINICS_SERVICE_ACCOUNT_JSON: serviceAccount,
+  };
+
+  const withoutRateLimitSecret = await worker.fetch(
+    request("/api/ram-clinics/health", { origin: null }), baseEnv,
+  );
+  const withoutRateLimitBody = await withoutRateLimitSecret.json();
+  assert.equal(withoutRateLimitSecret.status, 200);
+  assert.equal(withoutRateLimitBody.ready, true);
+  assert.equal(withoutRateLimitBody.bookingReady, false);
+
+  const complete = await worker.fetch(
+    request("/api/ram-clinics/health", { origin: null }),
+    { ...baseEnv, RAM_CLINICS_RATE_LIMIT_HASH_SECRET: "x".repeat(32) },
+  );
+  const completeBody = await complete.json();
+  assert.equal(complete.status, 200);
+  assert.equal(completeBody.ready, true);
+  assert.equal(completeBody.bookingReady, true);
+  assert.equal(JSON.stringify(completeBody).includes("synthetic@example"), false);
+  assert.equal(JSON.stringify(completeBody).includes("PRIVATE KEY"), false);
 });
 
 test("Worker backend rejects other origins before reading backend settings", async () => {
