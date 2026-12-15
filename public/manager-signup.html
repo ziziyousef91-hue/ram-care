@@ -69,7 +69,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import {
-      getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword,
+      getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword,
       sendEmailVerification, reload, signOut, setPersistence, browserLocalPersistence
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 
@@ -123,6 +123,7 @@
     } else {
       const app = initializeApp(firebaseConfig, "ramClinicsOwnerSignupPortal");
       const auth = getAuth(app);
+      onAuthStateChanged(auth, user => window.RAM_CLINICS_LANGUAGE_SET_USER?.(user?.uid || null));
       await setPersistence(auth, browserLocalPersistence);
       submit.disabled = false;
       existingSubmit.disabled = false;
@@ -234,15 +235,15 @@
     const dict=new Map(pairs);
     const fragments=pairs.filter(([a])=>a.includes(" ")||a.length>=9).sort((a,b)=>b[0].length-a[0].length);
     const originals=new WeakMap(), attrs=new WeakMap();
-    let uid=null, lang="ar"; const guestKey="ram_clinics_language_guest_v1";
+    let uid=null, lang="ar", pendingUserLanguage=null; const guestKey="ram_clinics_language_guest_v1";
     function read(k){try{const v=localStorage.getItem(k);return v==="en"||v==="ar"?v:null}catch(_){return null}}
     function write(k,v){try{localStorage.setItem(k,v)}catch(_){}}
     function tx(v,l){if(l!=="en"||!v)return v;const t=v.trim();if(dict.has(t)){const left=v.length-v.trimStart().length,right=v.length-v.trimEnd().length;return " ".repeat(left)+dict.get(t)+" ".repeat(right)}let r=v;for(const [a,b] of fragments)r=r.split(a).join(b);return r.split("ج.م").join("EGP")}
     function node(n){if(!n||n.nodeType!==Node.TEXT_NODE||!n.nodeValue)return;if(!originals.has(n))originals.set(n,n.nodeValue);const v=tx(originals.get(n),lang);if(n.nodeValue!==v)n.nodeValue=v}
     function walk(e){if(!e||e.nodeType!==Node.ELEMENT_NODE||["SCRIPT","STYLE","NOSCRIPT"].includes(e.tagName))return;for(const n of e.childNodes){if(n.nodeType===Node.TEXT_NODE)node(n);else if(n.nodeType===Node.ELEMENT_NODE)walk(n)}for(const a of ["placeholder","title","aria-label","alt"]){if(!e.hasAttribute(a))continue;let o=attrs.get(e);if(!o){o={};attrs.set(e,o)}if(!(a in o))o[a]=e.getAttribute(a);const v=tx(o[a],lang);if(e.getAttribute(a)!==v)e.setAttribute(a,v)}}
     function apply(v){lang=v==="en"?"en":"ar";document.documentElement.lang=lang;document.documentElement.dir=lang==="ar"?"rtl":"ltr";document.body.dir=document.documentElement.dir;const p=document.getElementById("ramLanguageSelect");if(p)p.value=lang;walk(document.body)}
-    function setUser(id){uid=typeof id==="string"&&id?id:null;const saved=uid?read("ram_clinics_language_user_"+uid):null;const v=saved||read(guestKey)||"ar";if(uid&&!saved)write("ram_clinics_language_user_"+uid,v);apply(v)}
-    function choose(v){const n=v==="en"?"en":"ar";write(guestKey,n);if(uid)write("ram_clinics_language_user_"+uid,n);apply(n)}
+    function setUser(id){const nextUid=typeof id==="string"&&id?id:null;if(!nextUid){if(uid)pendingUserLanguage=null;uid=null;apply(read(guestKey)||"ar");return}uid=nextUid;const saved=read("ram_clinics_language_user_"+uid);const next=saved||pendingUserLanguage||"ar";if(!saved)write("ram_clinics_language_user_"+uid,next);pendingUserLanguage=null;apply(next)}
+    function choose(v){const next=v==="en"?"en":"ar";if(uid)write("ram_clinics_language_user_"+uid,next);else{write(guestKey,next);pendingUserLanguage=next}apply(next)}
     const picker=document.getElementById("ramLanguageSelect");if(picker)picker.addEventListener("change",()=>choose(picker.value));
     window.RAM_CLINICS_LANGUAGE_SET_USER=setUser;
     const observer=new MutationObserver(ms=>{for(const m of ms){if(m.type==="characterData")node(m.target);for(const n of m.addedNodes||[]){if(n.nodeType===Node.TEXT_NODE)node(n);else if(n.nodeType===Node.ELEMENT_NODE)walk(n)}}});
