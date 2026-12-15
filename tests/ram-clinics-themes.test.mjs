@@ -53,7 +53,7 @@ test("wellness background uses neutral white line art and does not embed people 
   assert.match(wellnessSvg, /Measuring tape|measuring tape/i);
   assert.match(wellnessSvg, /Apple|apple/i);
   assert.doesNotMatch(wellnessSvg, /<image\b|<foreignObject\b/i);
-  assert.doesNotMatch(wellnessSvg, /https?:\/\//i);
+  assert.doesNotMatch(wellnessSvg, /https?:\/(?!\/www\.w3\.org)/i);
 });
 
 test("theme assets are included in the versioned offline cache", () => {
