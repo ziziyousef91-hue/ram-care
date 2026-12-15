@@ -10,7 +10,7 @@ test("the published Pages root links to distinct portal pages in the public outp
   const app = await page("index.html");
 
   assert.match(app, /<title>RAM CLINICS \| إدارة العيادات<\/title>/);
-  for (const route of ["booking.html", "patient.html", "staff-request.html", "manager-signup.html", "privacy.html"]) {
+  for (const route of ["booking.html", "patient.html", "staff-request.html", "manager-signup.html", "privacy.html", "account-deletion.html"]) {
     assert.ok(app.includes(`href="./${route}"`), `main page should link to ./${route}`);
     assert.ok((await page(route)).length > 100, `public/${route} should exist and not be empty`);
   }
