@@ -10,10 +10,28 @@ test("the published Pages root links to distinct portal pages in the public outp
   const app = await page("index.html");
 
   assert.match(app, /<title>RAM CLINICS \| إدارة العيادات<\/title>/);
-  for (const route of ["booking.html", "patient.html", "staff-request.html", "manager-signup.html", "privacy.html"]) {
+  for (const route of ["booking.html", "patient.html", "staff-request.html", "manager-signup.html", "privacy.html", "account-deletion.html"]) {
     assert.ok(app.includes(`href="./${route}"`), `main page should link to ./${route}`);
     assert.ok((await page(route)).length > 100, `public/${route} should exist and not be empty`);
   }
+});
+
+test("account deletion guidance is public, bilingual, and does not request passwords or medical details", async () => {
+  const html = await page("account-deletion.html");
+
+  assert.ok(html.includes("<title>طلب حذف الحساب - RAM CLINICS</title>"));
+  assert.match(html, /id="arabic"/);
+  assert.match(html, /id="english"/);
+  assert.match(html, /id="arButton"/);
+  assert.match(html, /id="enButton"/);
+  assert.ok(html.includes('href="mailto:ramclinics8080@gmail.com?subject='));
+  assert.match(html, /does not automatically delete accounts or records/i);
+  assert.match(html, /لا تنفّذ حذف الحساب أو السجلات تلقائيًا/);
+  assert.match(html, /Do not include your password or medical details/i);
+  assert.match(html, /لا ترسل كلمة المرور أو أي تفاصيل طبية/);
+  assert.match(html, /required by law|القانون أو متطلبات الرعاية/);
+  assert.ok(html.includes('href="./privacy.html"'));
+  assert.ok(html.includes('href="./patient.html"'));
 });
 
 test("the public booking page is a separate no-password form and fails closed on unapproved hosts/projects", async () => {
@@ -114,12 +132,13 @@ test("the static preview build marker identifies this build as non-production", 
 test("the PWA refreshes cached HTML after the fail-closed booking change", async () => {
   const worker = await page("sw.js");
 
-  assert.match(worker, /const CACHE_NAME = "ram-care-cache-v19"/);
+  assert.match(worker, /const CACHE_NAME = "ram-care-cache-v20"/);
   assert.match(worker, /"\.\/icon\.svg\?v=ram-gold-r-20261214"/);
   assert.match(worker, /"\.\/icon-192\.png\?v=ram-gold-r-20261214"/);
   assert.doesNotMatch(worker, /"\.\/icon-512\.png"/);
   assert.match(worker, /"\.\/index\.html"/);
   assert.match(worker, /"\.\/booking\.html"/);
+  assert.ok(worker.includes('"./account-deletion.html"'));
   assert.match(worker, /key !== CACHE_NAME/);
   assert.match(worker, /caches\.delete\(key\)/);
 });

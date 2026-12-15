@@ -34,7 +34,7 @@ jobs:
           node-version: '24'
 
       - name: Test Cloudflare Pages routes and static portal approval guards
-        run: node --test tests/cloudflare-pages-functions.test.mjs tests/cloudflare-pages-static-pages.test.mjs tests/cloudflare-pages-advanced-worker.test.mjs
+        run: node --test tests/cloudflare-pages-functions.test.mjs tests/cloudflare-pages-static-pages.test.mjs tests/cloudflare-pages-advanced-worker.test.mjs tests/ram-clinics-worker-backend.test.mjs tests/release-pages-verifier.test.mjs
 
       - name: Install pinned test dependencies
         run: npm install --no-audit --no-fund
