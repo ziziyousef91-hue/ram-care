@@ -1,0 +1,124 @@
+/* RAM CLINICS: five accessible appearance themes, kept independent of role/security state. */
+:root[data-theme="classic"], body[data-theme="classic"] {
+  color-scheme: light;
+  --bg:#f1f6fb; --card:#ffffff; --card-2:#eaf2fa; --text:#13283e; --muted:#51677c;
+  --border:rgba(31,90,148,.18); --primary:#1f5a94; --primary-hover:#174675; --accent:#1398a4;
+  --success:#137c55; --warning:#a7650a; --danger:#c62838; --panel:#ffffff; --input-bg:#ffffff;
+}
+:root[data-theme="calm"], body[data-theme="calm"] {
+  color-scheme: light;
+  --bg:#f4f5ee; --card:#ffffff; --card-2:#eaf0e4; --text:#263c32; --muted:#617267;
+  --border:rgba(72,112,82,.22); --primary:#557b5e; --primary-hover:#3e6047; --accent:#91a977;
+  --success:#28764e; --warning:#966018; --danger:#b83242; --panel:#ffffff; --input-bg:#ffffff;
+}
+:root[data-theme="dark"], body[data-theme="dark"] {
+  color-scheme: dark;
+  --bg:#0f172a; --card:#1e293b; --card-2:#0b1324; --text:#f8fafc; --muted:#94a3b8;
+  --border:rgba(148,163,184,.18); --primary:#0d9488; --primary-hover:#0f766e; --accent:#38bdf8;
+  --success:#10b981; --warning:#f59e0b; --danger:#ef4444; --panel:#1b202b; --input-bg:#11151d;
+}
+:root[data-theme="luxury"], body[data-theme="luxury"] {
+  color-scheme: light;
+  --bg:#f5f0e7; --card:#fffdf9; --card-2:#eee6d8; --text:#243443; --muted:#68737b;
+  --border:rgba(185,154,99,.28); --primary:#283a4a; --primary-hover:#172733; --accent:#b99a63;
+  --success:#28745b; --warning:#966018; --danger:#b83242; --panel:#fffdf9; --input-bg:#fffdf9;
+}
+:root[data-theme="pink"], body[data-theme="pink"] {
+  color-scheme: light;
+  --bg:#8b0d49; --card:rgba(255,249,252,.96); --card-2:#fff0f6; --text:#48102b; --muted:#7e4560;
+  --border:rgba(194,24,91,.22); --primary:#c2185b; --primary-hover:#8b0d49; --accent:#e6007e;
+  --success:#167653; --warning:#87530a; --danger:#b21e3b; --panel:#fff7fa; --input-bg:#ffffff;
+}
+body[data-theme="pink"] {
+  background-color:var(--bg);
+  background-image:url("./wellness-pink.svg");
+  background-position:center top;
+  background-repeat:no-repeat;
+  background-attachment:fixed;
+  background-size:cover;
+}
+body[data-theme="pink"] .sync-badge { background:rgba(194,24,91,.09); }
+body[data-theme="pink"] .panel,
+body[data-theme="pink"] .stat-card,
+body[data-theme="pink"] .item-card { backdrop-filter:blur(5px); }
+body[data-theme="classic"] .sync-badge,
+body[data-theme="calm"] .sync-badge,
+body[data-theme="luxury"] .sync-badge { background:color-mix(in srgb, var(--primary) 10%, transparent); }
+.theme-profile-panel { overflow:hidden; }
+.theme-profile-hero {
+  display:flex; align-items:center; gap:14px; flex-wrap:wrap;
+  padding:18px; border:1px solid var(--border); border-radius:16px; margin:14px 0 18px;
+  background:linear-gradient(135deg, color-mix(in srgb, var(--primary) 13%, var(--card)), var(--card));
+}
+.theme-profile-hero .theme-icon {
+  flex:0 0 58px; width:58px; height:58px; display:grid; place-items:center; border-radius:16px;
+  background:var(--primary); color:#fff; font-size:1.65rem;
+}
+.theme-picker-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,195px),1fr)); gap:12px; margin-top:16px; }
+.theme-choice {
+  display:flex; flex-direction:column; gap:10px; text-align:start; width:100%; min-width:0;
+  background:var(--card); color:var(--text); border:2px solid var(--border); border-radius:16px;
+  padding:12px; cursor:pointer; box-shadow:0 4px 15px rgba(15,23,42,.05);
+  transition:border-color .18s ease, transform .18s ease, box-shadow .18s ease;
+}
+.theme-choice:hover { background:var(--card-2); transform:translateY(-1px); }
+.theme-choice:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
+.theme-choice.is-selected { border-color:var(--primary); box-shadow:0 0 0 2px color-mix(in srgb, var(--primary) 16%, transparent); }
+.theme-choice-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.theme-choice-name { font-weight:750; line-height:1.35; }
+.theme-choice-description { color:var(--muted); font-size:.84rem; line-height:1.45; }
+.theme-choice-check { display:grid; place-items:center; width:26px; height:26px; flex:0 0 26px; border-radius:999px; border:1px solid var(--border); color:transparent; font-weight:800; }
+.theme-choice.is-selected .theme-choice-check { background:var(--primary); color:white; border-color:var(--primary); }
+.theme-preview {
+  min-height:82px; border-radius:11px; border:1px solid var(--border); overflow:hidden;
+  display:flex; align-items:center; justify-content:space-between; padding:12px; gap:8px;
+}
+.theme-preview-pill { display:inline-block; width:38px; height:9px; border-radius:99px; margin:3px; }
+.theme-preview-card { width:47%; height:45px; border-radius:8px; padding:5px; display:flex; flex-wrap:wrap; align-content:center; }
+.theme-preview.classic { background:linear-gradient(135deg,#eaf2fa,#fff); }
+.theme-preview.classic .theme-preview-card:first-child { background:#fff; border:1px solid #d5e3f1; }
+.theme-preview.classic .theme-preview-card:last-child { background:#1f5a94; }
+.theme-preview.classic .theme-preview-pill { background:#1398a4; }
+.theme-preview.calm { background:linear-gradient(135deg,#eaf0e4,#fffdf6); }
+.theme-preview.calm .theme-preview-card:first-child { background:#fff; border:1px solid #dce6d8; }
+.theme-preview.calm .theme-preview-card:last-child { background:#557b5e; }
+.theme-preview.calm .theme-preview-pill { background:#91a977; }
+.theme-preview.dark { background:linear-gradient(135deg,#0b1324,#26364a); }
+.theme-preview.dark .theme-preview-card:first-child { background:#1e293b; border:1px solid #40516a; }
+.theme-preview.dark .theme-preview-card:last-child { background:#0d9488; }
+.theme-preview.dark .theme-preview-pill { background:#38bdf8; }
+.theme-preview.luxury { background:linear-gradient(135deg,#fffdf9,#eee6d8); }
+.theme-preview.luxury .theme-preview-card:first-child { background:#fffdf9; border:1px solid #e7dcc7; }
+.theme-preview.luxury .theme-preview-card:last-child { background:#283a4a; }
+.theme-preview.luxury .theme-preview-pill { background:#b99a63; }
+.theme-preview.pink { background:linear-gradient(135deg,#78123d,#c2185b 58%,#e6007e); }
+.theme-preview.pink .theme-preview-card:first-child { background:rgba(255,255,255,.94); }
+.theme-preview.pink .theme-preview-card:last-child { background:#fff0f6; }
+.theme-preview.pink .theme-preview-pill { background:#fff; }
+.theme-saved-message { margin-top:14px; padding:12px 14px; border-radius:12px; border:1px solid var(--border); color:var(--text); background:var(--card-2); }
+.theme-saved-message[data-state="error"] { border-color:var(--danger); }
+.theme-choice:disabled { opacity:.65; cursor:not-allowed; }
+#ramLoginGate {
+  background-color:#8b0d49 !important;
+  background-image:linear-gradient(125deg,rgba(120,18,61,.45),rgba(230,0,126,.12)),url("./wellness-pink.svg") !important;
+  background-position:center !important; background-repeat:no-repeat !important; background-size:cover !important;
+  color:#48102b;
+}
+#ramLoginGate .login-card {
+  background:rgba(255,249,252,.97); color:#48102b; border:1px solid rgba(255,255,255,.7);
+  box-shadow:0 24px 80px rgba(45,0,24,.32); backdrop-filter:blur(10px);
+}
+#ramLoginGate input { background:#fff; color:#48102b; border-color:#d987a5; }
+#ramLoginGate .public-booking-link { color:#8b0d49; border-color:#d987a5; }
+#ramLoginGate .public-booking-link:focus-visible { outline-color:#c2185b; }
+#ramLoginMessage { color:#6d2446; }
+#themeBtn { min-width:96px; }
+@media (max-width:640px) {
+  .theme-profile-hero { align-items:flex-start; }
+  .theme-picker-grid { grid-template-columns:1fr; }
+  .theme-choice { padding:11px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .theme-choice { transition:none; }
+  .theme-choice:hover { transform:none; }
+}
