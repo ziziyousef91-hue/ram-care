@@ -1,10 +1,13 @@
 
-const CACHE_NAME = "ram-care-cache-v20";
+const CACHE_NAME = "ram-care-cache-v21";
 
 const FILES_TO_CACHE = [
   "./",
   "./index.html",
   "./patient.html",
+  "./ram-clinics-themes.css",
+  "./ram-clinics-themes.js",
+  "./wellness-pink.svg",
   "./staff-request.html",
   "./manager-signup.html",
   "./booking.html",
