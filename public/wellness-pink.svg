@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" role="img" aria-labelledby="title desc">
+  <title id="title">RAM CLINICS wellness background</title>
+  <desc id="desc">Abstract deep-pink wellness background with white line art of an apple, measuring tape, leaves, and a medical pulse line. No people.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#78123d"/>
+      <stop offset=".48" stop-color="#c2185b"/>
+      <stop offset="1" stop-color="#e6007e"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".16"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#bg)"/>
+  <path d="M-80 220 C220 60 340 420 650 210 S1120 -20 1680 170 L1680 0 L-80 0Z" fill="url(#shine)"/>
+  <path d="M-80 780 C240 600 430 970 780 760 S1270 580 1680 760" fill="none" stroke="#fff" stroke-opacity=".13" stroke-width="150"/>
+  <path d="M-80 835 C230 655 420 1000 790 805 S1260 620 1680 805" fill="none" stroke="#fff" stroke-opacity=".24" stroke-width="4"/>
+  <path d="M0 930 C360 750 580 1000 900 875 S1330 770 1600 900" fill="none" stroke="#fff" stroke-opacity=".16" stroke-width="3"/>
+  <g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="10" opacity=".82">
+    <!-- Apple: neutral nutrition icon -->
+    <path d="M1115 344 C1068 284 992 300 979 365 C966 432 1005 505 1064 510 C1085 511 1100 498 1119 498 C1140 498 1157 511 1178 506 C1238 488 1273 419 1252 361 C1230 303 1161 286 1115 344Z"/>
+    <path d="M1112 333 C1106 300 1115 264 1146 243 C1166 271 1152 308 1124 331"/>
+    <path d="M1137 267 C1176 234 1214 241 1237 263 C1208 292 1172 294 1137 267Z" fill="#fff" fill-opacity=".14"/>
+    <!-- Measuring tape flowing around apple -->
+    <path d="M830 560 C925 495 1040 560 1129 590 C1221 622 1320 587 1395 530 C1460 482 1515 498 1550 526" stroke-width="22" opacity=".48"/>
+    <path d="M830 560 C925 495 1040 560 1129 590 C1221 622 1320 587 1395 530 C1460 482 1515 498 1550 526" stroke-width="4"/>
+    <path d="M899 532 l-8 22 M926 524 l-8 23 M953 523 l-8 22 M980 530 l-8 22 M1007 541 l-8 22 M1034 552 l-8 22 M1061 562 l-8 22 M1088 573 l-8 22 M1115 584 l-8 22 M1142 590 l-8 22 M1169 595 l-8 22 M1196 597 l-8 22 M1223 593 l-8 22 M1250 585 l-8 22 M1277 571 l-8 22 M1304 554 l-8 22 M1331 537 l-8 22 M1358 521 l-8 22" stroke-width="5"/>
+    <!-- Leaf sprigs -->
+    <path d="M385 605 C427 560 460 510 470 452 M429 550 C382 544 352 513 349 475 C395 478 426 505 429 550Z" fill="#fff" fill-opacity=".13"/>
+    <path d="M447 516 C458 465 500 442 543 451 C529 493 495 518 447 516Z" fill="#fff" fill-opacity=".13"/>
+    <path d="M407 579 C365 593 332 582 309 551 C349 535 384 546 407 579Z" fill="#fff" fill-opacity=".13"/>
+    <!-- Healthcare pulse mark -->
+    <path d="M255 330 H340 L373 280 L421 390 L465 316 L493 330 H595" stroke-width="12"/>
+    <!-- gentle enclosing wave to keep art decorative rather than a person -->
+    <path d="M180 710 C330 620 470 660 610 735 S900 820 1010 735" stroke-width="5" opacity=".55"/>
+  </g>
+  <g fill="#fff" opacity=".55">
+    <circle cx="750" cy="230" r="7"/><circle cx="790" cy="260" r="4"/><circle cx="720" cy="278" r="4"/>
+    <circle cx="1380" cy="350" r="6"/><circle cx="1430" cy="385" r="4"/><circle cx="1350" cy="420" r="3"/>
+  </g>
+</svg>
