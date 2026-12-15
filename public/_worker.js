@@ -1,3 +1,5 @@
+import { handleRamClinicsApiRequest } from "./ram-clinics-api.js";
+
 /**
  * RAM CLINICS — isolated Cloudflare Pages Advanced Mode prototype.
  *
@@ -114,7 +116,8 @@ async function staticCheck(request, env) {
     && cleanBookingHtml.includes("<title>RAM CLINICS | حجز موعد</title>")
     && cleanBookingTag.includes('type="submit"')
     && hasAttr(cleanBookingTag, "disabled")
-    && cleanBookingHtml.includes('const APPROVED_PUBLIC_BOOKING_PROJECT_ID = ""')
+    && cleanBookingHtml.includes('const ENDPOINT = "/api/ram-clinics/public-booking"')
+    && cleanBookingHtml.includes('const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "ram-clinics-f55dd"')
     && cleanBookingHtml.includes('form.addEventListener("submit", function (event) {')
     && cleanBookingHtml.includes("if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject)");
 
@@ -129,13 +132,14 @@ async function staticCheck(request, env) {
     bookingDisabledByDefault: bookingTag.includes('type="submit"') && hasAttr(bookingTag, "disabled"),
     bookingDisabledStylePresent: bookingHtml.includes("button:disabled")
       && bookingHtml.includes("cursor:not-allowed") && bookingHtml.includes("background:#475569"),
-    bookingProjectApprovalBlank: bookingHtml.includes('const APPROVED_PUBLIC_BOOKING_PROJECT_ID = ""'),
+    bookingUsesApprovedWorkerRoute: bookingHtml.includes('const ENDPOINT = "/api/ram-clinics/public-booking"')
+      && bookingHtml.includes('const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "ram-clinics-f55dd"'),
     bookingFailSafeSubmitInterceptorPresent: failSafeIndex >= 0
       && bookingHtml.indexOf("event.preventDefault();", failSafeIndex) > failSafeIndex
       && guardIndex > failSafeIndex,
-    bookingGuardBeforeNetworkHandler: guardIndex >= 0 && handlerIndex > guardIndex,
-    bookingEnableOccursAfterHandler: handlerIndex >= 0 && finalEnableIndex > handlerIndex,
-    cleanBookingRouteMatchesSafety: cleanBookingSafe,
+    bookingProjectAndHostGuardPresent: guardIndex >= 0 && handlerIndex > guardIndex,
+    bookingEnableOccursOnlyAfterSafeHandlerSetup: handlerIndex >= 0 && finalEnableIndex > handlerIndex,
+    cleanBookingRouteMatchesReviewedSafety: cleanBookingSafe,
   };
 
   return json({
@@ -161,6 +165,9 @@ async function staticCheck(request, env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/api/ram-clinics/")) {
+      return handleRamClinicsApiRequest(request, env, url);
+    }
     if (!url.pathname.startsWith(PROTOTYPE_PREFIX)) {
       if (!env || !env.ASSETS || typeof env.ASSETS.fetch !== "function") {
         return new Response("Static assets unavailable.", {

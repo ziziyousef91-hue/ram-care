@@ -18,7 +18,7 @@ test("proposed Firestore rules enforce direct per-role reads and writes", async 
   try {
     const proposedRules = readFileSync(new URL("../firestore.roles-proposed.rules", import.meta.url), "utf8");
     assert.ok(
-      proposedRules.includes("request.auth.token.admin == true"),
+      proposedRules.includes('request.auth.token.get("admin", false) == true'),
       "proposed rules must require a trusted admin custom claim"
     );
     const emulatorRules = proposedRules;
@@ -31,6 +31,11 @@ test("proposed Firestore rules enforce direct per-role reads and writes", async 
 
     await env.withSecurityRulesDisabled(async context => {
       const db = context.firestore();
+      await setDoc(doc(db, "ram_care_security_config", "managerRegistryV1"), {
+        initialized: true,
+        activeUids: [ADMIN_UID],
+      });
+      await setDoc(doc(db, "ram_care_admin_access", ADMIN_UID), { active: true });
       const profiles = [
         [RECEPTION_UID, { role: "reception", active: true }],
         [DOCTOR_UID, { role: "doctor", active: true }],
@@ -95,7 +100,7 @@ test("proposed Firestore rules enforce direct per-role reads and writes", async 
     const nursing = env.authenticatedContext(NURSING_UID).firestore();
     const intern = env.authenticatedContext(INTERN_UID).firestore();
     const inactive = env.authenticatedContext(INACTIVE_UID).firestore();
-    const admin = env.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
+    const admin = env.authenticatedContext(ADMIN_UID, { admin: true, email_verified: true }).firestore();
 
     // Each account can only read its own safe profile; roles cannot self-promote.
     await assertSucceeds(getDoc(doc(reception, "ram_care_users", RECEPTION_UID)));

@@ -25,7 +25,8 @@ test("the public booking page is a separate no-password form and fails closed on
   assert.match(html, /button:disabled\s*\{[^}]*cursor:not-allowed[^}]*background:#475569/,
     "blocked booking must look visibly disabled, not like an active primary action");
   assert.doesNotMatch(html, /id="ramLoginGate"/);
-  assert.match(html, /const APPROVED_PUBLIC_BOOKING_PROJECT_ID = ""/);
+  assert.match(html, /const ENDPOINT = "\/api\/ram-clinics\/public-booking"/);
+  assert.match(html, /const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "ram-clinics-f55dd"/);
   assert.match(html, /مشروع Firebase الخاص بالعيادة محدد بالفعل، لكن خدمة الحجز لم تُنشر وتُختبر بعد عليه/);
   assert.match(html, /form\.addEventListener\("submit", function \(event\) \{\s*event\.preventDefault\(\);\s*\}, true\)/,
     "preview must block native form navigation before the host/project guard returns");

@@ -1058,9 +1058,6 @@
       getAuth, getIdTokenResult, onAuthStateChanged, signInWithEmailAndPassword, signOut,
       setPersistence, browserLocalPersistence
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import {
-      getFunctions, httpsCallable
-    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyC0QPL0q0maH7L51DvDKwomW9o4BH6j96s",
@@ -1114,18 +1111,49 @@
 
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
-    const functions = getFunctions(app);
-    const callServerReadinessAudit = httpsCallable(functions, "auditAndApproveStaffReadiness");
-    const callServerPatientAccountLink = httpsCallable(functions, "linkPatientAccountToRecord");
-    const callServerStaffAccountLink = httpsCallable(functions, "linkStaffAccountToRole");
-    const callServerSessionReadinessAudit = httpsCallable(functions, "auditAndApproveSessionDoctors");
-    const callServerInitializeManagerRegistry = httpsCallable(functions, "initializeManagerRegistry");
-    const callServerCreateManagerCandidate = httpsCallable(functions, "createManagerCandidate");
-    const callServerGrantManagerRole = httpsCallable(functions, "grantManagerRole");
-    const callServerRevokeManagerRole = httpsCallable(functions, "revokeManagerRole");
-    const callServerListMyAssignedSessions = httpsCallable(functions, "listMyAssignedSessions");
-    const callServerUpdateMyAssignedSessionStatus = httpsCallable(functions, "updateMyAssignedSessionStatus");
     const auth = getAuth(app);
+
+    // Privileged tasks run through the same-origin Cloudflare backend, never through client-side admin credentials.
+    async function callWorkerCallable(name, data = {}) {
+      const user = auth.currentUser;
+      if (!user) {
+        const error = new Error("سجّلي الدخول مرة أخرى قبل تنفيذ العملية.");
+        error.code = "unauthenticated";
+        throw error;
+      }
+      const idToken = await user.getIdToken();
+      let response;
+      try {
+        response = await fetch("/api/ram-clinics/callable/" + encodeURIComponent(name), {
+          method: "POST",
+          headers: { "content-type": "application/json", "authorization": "Bearer " + idToken },
+          cache: "no-store",
+          body: JSON.stringify({ data })
+        });
+      } catch {
+        const error = new Error("تعذر الاتصال بالخادم الآمن. لم يتم تأكيد أي تغيير.");
+        error.code = "unavailable";
+        throw error;
+      }
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload || !Object.hasOwn(payload, "data")) {
+        const error = new Error(payload?.error?.message || "تعذر إكمال العملية بأمان.");
+        const workerCode = payload?.error?.code || "unavailable";
+        error.code = workerCode.startsWith("functions/") ? workerCode : "functions/" + workerCode;
+        throw error;
+      }
+      return { data: payload.data };
+    }
+    const callServerReadinessAudit = (data = {}) => callWorkerCallable("auditAndApproveStaffReadiness", data);
+    const callServerPatientAccountLink = (data = {}) => callWorkerCallable("linkPatientAccountToRecord", data);
+    const callServerStaffAccountLink = (data = {}) => callWorkerCallable("linkStaffAccountToRole", data);
+    const callServerSessionReadinessAudit = (data = {}) => callWorkerCallable("auditAndApproveSessionDoctors", data);
+    const callServerInitializeManagerRegistry = (data = {}) => callWorkerCallable("initializeManagerRegistry", data);
+    const callServerCreateManagerCandidate = (data = {}) => callWorkerCallable("createManagerCandidate", data);
+    const callServerGrantManagerRole = (data = {}) => callWorkerCallable("grantManagerRole", data);
+    const callServerRevokeManagerRole = (data = {}) => callWorkerCallable("revokeManagerRole", data);
+    const callServerListMyAssignedSessions = (data = {}) => callWorkerCallable("listMyAssignedSessions", data);
+    const callServerUpdateMyAssignedSessionStatus = (data = {}) => callWorkerCallable("updateMyAssignedSessionStatus", data);
     const cols = {
       bookings: collection(db, "ram_care_bookings"),
       sessions: collection(db, "ram_care_sessions"),

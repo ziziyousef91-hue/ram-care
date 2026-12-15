@@ -58,11 +58,13 @@ test("owner signup is self-service, requires email verification, and never grant
     "the signup flow must send verification before signing out the newly created account");
   assert.ok(patient.includes('firebaseConfig.projectId === "ram-care-security-test"'));
   assert.ok(staff.includes('firebaseConfig.projectId === "ram-care-security-test"'));
-  assert.ok(booking.includes('const APPROVED_PUBLIC_BOOKING_PROJECT_ID = ""'));
-  assert.ok(booking.includes("const endpointProjectId = ENDPOINT.match("));
+  assert.ok(booking.includes('const ENDPOINT = "/api/ram-clinics/public-booking"'));
+  assert.ok(booking.includes('const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "ram-clinics-f55dd"'));
+  assert.ok(booking.includes("const endpointProjectId = ENDPOINT ==="));
   assert.ok(booking.includes('const endpointIsTestOnly = endpointProjectId === "ram-care-security-test"'));
   assert.ok(booking.includes("if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject)"));
   assert.ok(booking.includes("endpointProjectId === APPROVED_PUBLIC_BOOKING_PROJECT_ID"));
+  assert.doesNotMatch(booking, /cloudfunctions\.net\/submitPublicBooking/);
 });
 
 test("all public auth pages use one Firebase client project and fail closed on the test project", () => {

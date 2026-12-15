@@ -124,10 +124,11 @@
   <script>
     (function () {
       "use strict";
-      const ENDPOINT = "https://us-central1-ram-clinics-f55dd.cloudfunctions.net/submitPublicBooking";
-      // Keep empty until the clinic-owned production Firebase project is approved.
-      const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "";
-      const endpointProjectId = ENDPOINT.match(/^https:\/\/us-central1-([a-z0-9-]+)\.cloudfunctions\.net\/submitPublicBooking$/i)?.[1] || "";
+      const ENDPOINT = "/api/ram-clinics/public-booking";
+      const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "ram-clinics-f55dd";
+      const endpointProjectId = ENDPOINT === "/api/ram-clinics/public-booking"
+        ? APPROVED_PUBLIC_BOOKING_PROJECT_ID
+        : ENDPOINT.match(/^https:\/\/us-central1-([a-z0-9-]+)\.cloudfunctions\.net\/submitPublicBooking$/i)?.[1] || "";
       const form = document.getElementById("publicBookingForm");
       const submitButton = document.getElementById("bookingSubmit");
       const result = document.getElementById("bookingResult");

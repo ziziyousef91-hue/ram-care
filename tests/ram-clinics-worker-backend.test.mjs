@@ -1,0 +1,240 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import worker from "../public/_worker.js";
+import { isVerifiedAdminAccount, validatePublicBookingInput } from "../public/ram-clinics-api.js";
+
+const ORIGIN = "https://ram-clinics-ui.pages.dev";
+
+function request(path, { method = "GET", origin = ORIGIN, body, headers = {} } = {}) {
+  return new Request(new URL(path, ORIGIN), {
+    method,
+    headers: {
+      ...(origin === null ? {} : { origin }),
+      ...(body === undefined ? {} : { "content-type": "application/json" }),
+      ...headers,
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+function addDays(isoDate, days) {
+  const date = new Date(isoDate + "T00:00:00.000Z");
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+function cairoToday(now) {
+  const values = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(now).map(part => [part.type, part.value]));
+  return values.year + "-" + values.month + "-" + values.day;
+}
+function validBooking(now = new Date()) {
+  return {
+    name: "Synthetic Test Patient",
+    phone: "01000000000",
+    branch: "الفرع الرئيسي",
+    visitType: "كشف جديد",
+    date: addDays(cairoToday(now), 1),
+    time: "16:00",
+    consent: true,
+    website: "",
+  };
+}
+
+test("admin access requires a verified, enabled account and a live admin claim", () => {
+  const tokenClaims = { admin: true };
+  const verifiedAdmin = {
+    disabled: false,
+    emailVerified: true,
+    customClaims: { admin: true },
+  };
+  assert.equal(isVerifiedAdminAccount(tokenClaims, verifiedAdmin), true);
+  assert.equal(isVerifiedAdminAccount(tokenClaims, { ...verifiedAdmin, emailVerified: false }), false);
+  assert.equal(isVerifiedAdminAccount(tokenClaims, { ...verifiedAdmin, disabled: true }), false);
+  assert.equal(isVerifiedAdminAccount(tokenClaims, { ...verifiedAdmin, customClaims: {} }), false);
+  assert.equal(isVerifiedAdminAccount({ admin: false }, verifiedAdmin), false);
+});
+
+test("Worker health exposes only safe metadata and stays disabled without explicit settings", async () => {
+  const response = await worker.fetch(request("/api/ram-clinics/health"), {});
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(body.service, "RAM CLINICS");
+  assert.equal(body.mode, "worker-backend");
+  assert.equal(body.projectId, "ram-clinics-f55dd");
+  assert.equal(body.ready, false);
+  assert.equal(JSON.stringify(body).includes("private_key"), false);
+  assert.equal(JSON.stringify(body).includes("service_account"), false);
+});
+
+test("Worker backend rejects other origins before reading backend settings", async () => {
+  const response = await worker.fetch(
+    request("/api/ram-clinics/callable/listMyPatientBookings", {
+      method: "POST",
+      origin: "https://attacker.example",
+      body: { data: {} },
+    }),
+    { RAM_CLINICS_SERVICE_ACCOUNT_JSON: '{"private_key":"DO_NOT_EXPOSE"}' },
+  );
+  const raw = await response.text();
+
+  assert.equal(response.status, 403);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(raw.includes("DO_NOT_EXPOSE"), false);
+  assert.equal(raw.includes("private_key"), false);
+});
+
+test("Worker privileged endpoints fail closed while the backend enable flag is unset", async () => {
+  for (const path of [
+    "/api/ram-clinics/callable/listMyPatientBookings",
+    "/api/ram-clinics/callable/initializeManagerRegistry",
+    "/api/ram-clinics/initialize-first-owner",
+  ]) {
+    const response = await worker.fetch(
+      request(path, { method: "POST", body: { data: {} } }),
+      {},
+    );
+    const body = await response.json();
+
+    assert.equal(response.status, 503, path);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(body.error?.code, "unavailable");
+    assert.equal(JSON.stringify(body).includes("service_account"), false);
+  }
+});
+
+test("Public bookings remain disabled until the clinic explicitly enables the backend", async () => {
+  const response = await worker.fetch(
+    request("/api/ram-clinics/public-booking", { method: "POST", body: validBooking() }),
+    {},
+  );
+  const body = await response.json();
+  assert.equal(response.status, 503);
+  assert.equal(body.success, false);
+  assert.match(body.message, /غير متاحة مؤقتًا/);
+});
+
+test("Worker public booking rejects non-JSON requests before attempting database access", async () => {
+  const response = await worker.fetch(
+    request("/api/ram-clinics/public-booking", {
+      method: "POST",
+      body: validBooking(),
+      headers: { "content-type": "text/plain" },
+    }),
+    { RAM_CLINICS_WORKER_BACKEND_ENABLED: "true" },
+  );
+  const body = await response.json();
+
+  assert.equal(response.status, 415);
+  assert.equal(body.success, false);
+  assert.match(body.message, /JSON/);
+});
+
+test("Worker health does not turn on the backend based on secrets alone", async () => {
+  const response = await worker.fetch(
+    request("/api/ram-clinics/health"),
+    { RAM_CLINICS_SERVICE_ACCOUNT_JSON: '{"type":"service_account"}' },
+  );
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(body.ready, false);
+  assert.equal(JSON.stringify(body).includes('"private_key"'), false);
+});
+
+test("Worker rejects unknown backend routes and unsupported methods", async () => {
+  const unknown = await worker.fetch(
+    request("/api/ram-clinics/not-a-route", { method: "POST", body: {} }),
+    { RAM_CLINICS_WORKER_BACKEND_ENABLED: "true" },
+  );
+  assert.equal(unknown.status, 404);
+
+  const method = await worker.fetch(
+    request("/api/ram-clinics/callable/listMyPatientBookings", { method: "GET" }),
+    { RAM_CLINICS_WORKER_BACKEND_ENABLED: "true" },
+  );
+  assert.equal(method.status, 405);
+});
+
+test("Worker protected route accepts preflight only from the approved origin", async () => {
+  const response = await worker.fetch(
+    request("/api/ram-clinics/callable/listMyPatientBookings", { method: "OPTIONS" }),
+    {},
+  );
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get("access-control-allow-origin"), ORIGIN);
+  assert.match(response.headers.get("access-control-allow-headers"), /Authorization/i);
+});
+
+test("public booking input accepts only safe fields and a future Cairo-local slot", () => {
+  const now = new Date("2032-03-10T08:00:00.000Z");
+  const valid = validatePublicBookingInput(validBooking(now), now);
+  assert.equal(valid.ok, true);
+  assert.equal(valid.spam, false);
+  assert.deepEqual(valid.data, {
+    name: "Synthetic Test Patient",
+    phone: "01000000000",
+    branch: "الفرع الرئيسي",
+    visitType: "كشف جديد",
+    date: addDays(cairoToday(now), 1),
+    time: "16:00",
+  });
+});
+
+test("public booking rejects unknown fields, missing consent and invalid date/time choices", () => {
+  const now = new Date("2032-03-10T08:00:00.000Z");
+  const base = validBooking(now);
+
+  assert.deepEqual(validatePublicBookingInput({ ...base, diagnosis: "must-not-be-accepted" }, now), {
+    ok: false, reason: "unknown_field",
+  });
+  assert.deepEqual(validatePublicBookingInput({ ...base, consent: false }, now), {
+    ok: false, reason: "consent_required",
+  });
+  assert.deepEqual(validatePublicBookingInput({ ...base, date: "2032-02-30" }, now), {
+    ok: false, reason: "invalid_date",
+  });
+  assert.deepEqual(validatePublicBookingInput({ ...base, time: "09:00" }, now), {
+    ok: false, reason: "invalid_time",
+  });
+  assert.deepEqual(validatePublicBookingInput({ ...base, date: addDays(cairoToday(now), 91) }, now), {
+    ok: false, reason: "date_out_of_range",
+  });
+});
+
+test("public booking honeypot never returns data to be written", () => {
+  const now = new Date("2032-03-10T08:00:00.000Z");
+  const result = validatePublicBookingInput({
+    name: "",
+    phone: "",
+    branch: "",
+    visitType: "",
+    date: "",
+    time: "",
+    consent: false,
+    website: "bot-filled-this",
+  }, now);
+
+  assert.deepEqual(result, { ok: true, spam: true });
+});
+
+
+test("first-owner initialization requires a server-only one-time secret before reading or changing account claims", async () => {
+  const source = await readFile(new URL("../public/ram-clinics-api.js", import.meta.url), "utf8");
+  const page = await readFile(new URL("../public/manager-signup.html", import.meta.url), "utf8");
+  const start = source.indexOf("async function initializeFirstOwner(env, tokenClaims, data) {");
+  const end = source.indexOf("\nasync function handleCallable(", start);
+  assert.ok(start >= 0 && end > start, "first-owner initialization implementation should be present");
+  const block = source.slice(start, end);
+  const secretCheck = block.indexOf("constantTimeSecretMatch(configuredBootstrapSecret, data.bootstrapSecret)");
+  const userRead = block.indexOf("const owner = await authUserByUid(env, uid)");
+  const firestoreWrite = block.indexOf("await fsCommit(env, [");
+  assert.ok(secretCheck >= 0 && userRead > secretCheck && firestoreWrite > secretCheck,
+    "the server-only secret must be checked before account or Firestore changes");
+  assert.match(source, /env\.RAM_CLINICS_OWNER_BOOTSTRAP_SECRET/);
+  assert.match(page, /id="firstOwnerBootstrapSecret" type="password"[^>]*required[^>]*minlength="32"/);
+  assert.doesNotMatch(page, /const\s+RAM_CLINICS_OWNER_BOOTSTRAP_SECRET\s*=/,
+    "the bootstrap secret must not be embedded in the public page");
+});

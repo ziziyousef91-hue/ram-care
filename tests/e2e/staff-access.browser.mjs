@@ -283,10 +283,24 @@ async function run() {
       firestore: { rules: proposedRules },
     });
     await testEnv.clearFirestore();
+    // Seed the trusted manager registry and active server-owned marker in the isolated
+    // emulator only. Missing registry/marker must deny admin access in every other case.
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const firestore = context.firestore();
+      await setDoc(doc(firestore, "ram_care_security_config", "managerRegistryV1"), {
+        initialized: true,
+        activeUids: [backupAdminUid],
+        updatedAt: new Date().toISOString(),
+      });
+      await setDoc(doc(firestore, "ram_care_admin_access", backupAdminUid), { active: true });
+    });
 
     // Regression: the manager's six-part patient split writes an ISO updatedAt
     // string to the contacts document; the proposed rules must accept that exact schema.
-    const rulesAdminDb = testEnv.authenticatedContext(backupAdminUid, { admin: true }).firestore();
+    const rulesAdminDb = testEnv.authenticatedContext(backupAdminUid, {
+      admin: true,
+      email_verified: true,
+    }).firestore();
     await assert.doesNotReject(() => setDoc(
       doc(rulesAdminDb, "ram_care_patient_contacts", "rules-contact-updated-at"),
       { name: "Schema Test", phone: "01000000000", updatedAt: new Date().toISOString() }

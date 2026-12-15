@@ -25,8 +25,8 @@ test("UI, production Firestore rules, and proposed role rules share the trusted 
   const rules = readFileSync(rulesPath, "utf8");
   const proposedRules = readFileSync(proposedRulesPath, "utf8");
   assert.match(html, /tokenResult\?\.claims\?\.admin\s*===\s*true/);
-  assert.match(rules, /request\.auth\.token\.admin\s*==\s*true/);
-  assert.match(proposedRules, /request\.auth\.token\.admin\s*==\s*true/);
+  assert.match(rules, /request\.auth\.token\.get\(["\']admin["\'],\s*false\)\s*==\s*true/);
+  assert.match(proposedRules, /request\.auth\.token\.get\(["\']admin["\'],\s*false\)\s*==\s*true/);
   assert.doesNotMatch(html, /if\s*\(user\.uid\s*===\s*ADMIN_UID\)/);
   assert.doesNotMatch(rules, /request\.auth\.uid\s*==\s*["']1Z9LchbFtFhu26Xh452rG0419Ox1["']/);
 });
@@ -133,7 +133,9 @@ test("manager setup links are never generated or displayed in the handoff UI", (
 });
 test("manager registry bootstrap is explicit, one-time, and requires a reviewed UID list", () => {
   assert.match(html, /id="managerRegistryInitForm"/);
-  assert.match(html, /httpsCallable\(functions, "initializeManagerRegistry"\)/);
+  assert.match(html, /callServerInitializeManagerRegistry = \(data = \{\}\) => callWorkerCallable\("initializeManagerRegistry", data\)/);
+  assert.match(html, /fetch\("\/api\/ram-clinics\/callable\/" \+ encodeURIComponent\(name\)/);
+  assert.match(html, /const idToken = await user\.getIdToken\(\)/);
   assert.match(html, /managerRegistryInitForm\.addEventListener\("submit"/);
   assert.ok(html.includes('rawOtherUids.split(/[\\s,;]+/u).filter(Boolean);'));
   assert.ok(html.includes('const managerUids = [activeUserUid, ...otherUids];'));

@@ -13,31 +13,20 @@ service cloud.firestore {
       return /databases/$(database)/documents/ram_care_security_config/managerRegistryV1;
     }
 
-    // Staged migration: legacy behavior remains only while the registry is absent.
-    // Once initialized, both registry membership and an active server-owned marker are required.
+    // Admin access stays closed until a verified manager is in the trusted registry.
+    // Legacy admin claims alone are never sufficient, even when the registry is absent.
     function isAdmin() {
       return signedIn()
-        && request.auth.token.admin == true
-        && (
-          !exists(managerRegistryPath())
-          || (
-            get(managerRegistryPath()).data.initialized == true
-            && get(managerRegistryPath()).data.activeUids is list
-            && get(managerRegistryPath()).data.activeUids.hasAny([request.auth.uid])
-            && exists(adminAccessPath())
-            && get(adminAccessPath()).data.keys().hasOnly(["active"])
-            && get(adminAccessPath()).data.keys().hasAll(["active"])
-            && get(adminAccessPath()).data.active == true
-          )
-        )
-        && (
-          !exists(managerRegistryPath())
-          || get(managerRegistryPath()).data.activeUids.hasAny([request.auth.uid])
-        )
-        && (
-          !exists(adminAccessPath())
-          || get(adminAccessPath()).data.active == true
-        );
+        && request.auth.token.get("admin", false) == true
+        && request.auth.token.get("email_verified", false) == true
+        && exists(managerRegistryPath())
+        && get(managerRegistryPath()).data.initialized == true
+        && get(managerRegistryPath()).data.activeUids is list
+        && get(managerRegistryPath()).data.activeUids.hasAny([request.auth.uid])
+        && exists(adminAccessPath())
+        && get(adminAccessPath()).data.keys().hasOnly(["active"])
+        && get(adminAccessPath()).data.keys().hasAll(["active"])
+        && get(adminAccessPath()).data.active == true;
     }
 
     function userProfilePath() {

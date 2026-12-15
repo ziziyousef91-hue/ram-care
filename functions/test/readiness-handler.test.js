@@ -25,6 +25,11 @@ const COLLECTIONS = [
 
 function fakeDb({ records = {}, markers = {}, failRead = null, failMarkerWrite = false } = {}) {
   const writes = [];
+  const trustedMarkers = {
+    "ram_care_security_config/managerRegistryV1": { initialized: true, activeUids: [ADMIN_UID] },
+    ["ram_care_admin_access/" + ADMIN_UID]: { active: true },
+    ...markers,
+  };
   const db = {
     collection(name) {
       return {
@@ -45,7 +50,7 @@ function fakeDb({ records = {}, markers = {}, failRead = null, failMarkerWrite =
     doc(path) {
       return {
         async get() {
-          const value = markers[path];
+          const value = trustedMarkers[path];
           return { exists: value !== undefined, data: () => value === undefined ? undefined : structuredClone(value) };
         },
         async set(data) {
@@ -62,7 +67,7 @@ function handlerFor(fake, options = {}) {
   const auth = {
     async getUser(uid) {
       if (uid !== ADMIN_UID) throw Object.assign(new Error("not found"), { code: "auth/user-not-found" });
-      return { uid, disabled: false, customClaims: { admin: true } };
+      return { uid, emailVerified: true, disabled: false, customClaims: { admin: true } };
     },
   };
   return createReadinessHandler({
