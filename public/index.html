@@ -227,6 +227,7 @@
     html[dir="ltr"] .drawer-header, html[dir="ltr"] .drawer-item { text-align: left; }
     html[dir="ltr"] .form-grid, html[dir="ltr"] .grid-stats { direction: ltr; }
   </style>
+  <link rel="stylesheet" href="./ram-clinics-themes.css?v=20261215" />
 </head>
 <body>
 
@@ -272,6 +273,7 @@
     <button type="button" class="drawer-item" data-tab="tabInventory">5. الصيدلية والأجهزة والتسعير</button>
     <button type="button" class="drawer-item" data-tab="tabReports">6. التقارير والإحصائيات</button>
     <button type="button" class="drawer-item" data-tab="tabSettings">7. الإعدادات</button>
+    <button type="button" class="drawer-item" data-tab="tabProfile">8. الملف الشخصي والمظهر</button>
   </aside>
 
   <div id="ramAppShell" class="container" inert aria-hidden="true">
@@ -299,7 +301,7 @@
           <option value="ar">العربية</option>
           <option value="en">English</option>
         </select>
-        <button id="themeBtn" class="secondary" type="button">الوضع النهاري</button>
+        <button id="themeBtn" class="secondary" type="button">اختيار المظهر</button>
         <button id="ramLogoutBtn" class="danger" type="button" hidden>تسجيل الخروج</button>
       </div>
     </header>
@@ -775,7 +777,7 @@
           <div class="label">المظهر</div>
           <div class="value" style="font-size:1rem">الوضع النهاري / الليلي</div>
           <p class="muted">تغيير المظهر على هذا الجهاز فقط.</p>
-          <button type="button" id="settingsThemeBtn" class="primary">تغيير الوضع</button>
+          <button type="button" id="settingsThemeBtn" class="primary">اختيار الثيم من الملف الشخصي</button>
         </div>
         <div class="stat-card">
           <div class="label">حالة الاتصال</div>
@@ -896,6 +898,51 @@
         <button type="submit" id="staffAccountLinkSubmit">اعتماد البريد وتعيين الدور</button>
       </form>
       <div id="staffAccountLinkResult" class="notice" role="status" aria-live="polite" style="margin-top:12px;"></div>
+    </section>
+  </div>
+
+
+  <!-- الملف الشخصي: اختيار اختياري للمظهر بعد تسجيل الدخول، ولا تُفتح هذه الشاشة تلقائيًا. -->
+  <div id="tabProfile" class="tab-section" aria-labelledby="ramProfileHeading">
+    <section class="panel theme-profile-panel">
+      <h2 id="ramProfileHeading">الملف الشخصي والمظهر</h2>
+      <p class="muted">اختاري المظهر الذي يناسبك. يتغير شكل التطبيق فقط، ولا تتغير بيانات المرضى أو صلاحيات الحساب.</p>
+      <div class="theme-profile-hero">
+        <div class="theme-icon" aria-hidden="true">◉</div>
+        <div>
+          <strong>اختاري ثيم RAM CLINICS</strong>
+          <div class="muted">خمسة أنماط واضحة ومناسبة لبيئة عيادة تستقبل الرجال والنساء.</div>
+        </div>
+      </div>
+      <div class="theme-picker-grid" role="group" aria-label="اختيار المظهر">
+        <button type="button" class="theme-choice" data-theme-choice="classic" aria-pressed="false">
+          <span class="theme-preview classic" aria-hidden="true"><span class="theme-preview-card"><span class="theme-preview-pill"></span><span class="theme-preview-pill"></span></span><span class="theme-preview-card"><span class="theme-preview-pill"></span></span></span>
+          <span class="theme-choice-head"><span class="theme-choice-name">الطبي الكلاسيكي</span><span class="theme-choice-check" aria-hidden="true">✓</span></span>
+          <span class="theme-choice-description">أبيض وأزرق طبي ولمسات بتروليّة.</span>
+        </button>
+        <button type="button" class="theme-choice" data-theme-choice="calm" aria-pressed="false">
+          <span class="theme-preview calm" aria-hidden="true"><span class="theme-preview-card"><span class="theme-preview-pill"></span><span class="theme-preview-pill"></span></span><span class="theme-preview-card"><span class="theme-preview-pill"></span></span></span>
+          <span class="theme-choice-head"><span class="theme-choice-name">الهدوء العلاجي</span><span class="theme-choice-check" aria-hidden="true">✓</span></span>
+          <span class="theme-choice-description">أخضر مريح ودرجات كريمية.</span>
+        </button>
+        <button type="button" class="theme-choice" data-theme-choice="dark" aria-pressed="false">
+          <span class="theme-preview dark" aria-hidden="true"><span class="theme-preview-card"><span class="theme-preview-pill"></span><span class="theme-preview-pill"></span></span><span class="theme-preview-card"><span class="theme-preview-pill"></span></span></span>
+          <span class="theme-choice-head"><span class="theme-choice-name">الوضع الليلي</span><span class="theme-choice-check" aria-hidden="true">✓</span></span>
+          <span class="theme-choice-description">ألوان داكنة مريحة في الإضاءة المنخفضة.</span>
+        </button>
+        <button type="button" class="theme-choice" data-theme-choice="luxury" aria-pressed="false">
+          <span class="theme-preview luxury" aria-hidden="true"><span class="theme-preview-card"><span class="theme-preview-pill"></span><span class="theme-preview-pill"></span></span><span class="theme-preview-card"><span class="theme-preview-pill"></span></span></span>
+          <span class="theme-choice-head"><span class="theme-choice-name">الفخامة الطبية</span><span class="theme-choice-check" aria-hidden="true">✓</span></span>
+          <span class="theme-choice-description">عاجي وكحلي ولمسات ذهبية راقية.</span>
+        </button>
+        <button type="button" class="theme-choice" data-theme-choice="pink" aria-pressed="false">
+          <span class="theme-preview pink" aria-hidden="true"><span class="theme-preview-card"><span class="theme-preview-pill"></span><span class="theme-preview-pill"></span></span><span class="theme-preview-card"><span class="theme-preview-pill"></span></span></span>
+          <span class="theme-choice-head"><span class="theme-choice-name">Pink Wellness — بينك غامق</span><span class="theme-choice-check" aria-hidden="true">✓</span></span>
+          <span class="theme-choice-description">فوشيا وبينك عميق مع رسمة بيضاء محايدة للتغذية والرشاقة، بلا أشخاص.</span>
+        </button>
+      </div>
+      <div id="themeSavedMessage" class="theme-saved-message" role="status" aria-live="polite">اختيار المظهر اختياري، ولا تظهر هذه الشاشة تلقائيًا بعد تسجيل الدخول.</div>
+      <p class="muted">يُحفظ اختيارك محليًا لهذا الحساب على هذا الجهاز. لا يتم تغيير أي إعداد في Firebase عند تغيير الثيم.</p>
     </section>
   </div>
 
@@ -1308,7 +1355,9 @@
     const protectedDashboardNodes = [
       document.getElementById("drawerBackdrop"),
       document.getElementById("sideDrawer"),
-      document.getElementById("ramAppShell")
+      document.getElementById("ramAppShell"),
+      document.getElementById("tabSettings"),
+      document.getElementById("tabProfile")
     ];
 
     function setDashboardLocked(locked) {
@@ -1629,11 +1678,11 @@
     // UI visibility follows a server-validated profile; Firestore rules enforce real access.
     const roleSelect = document.getElementById("roleSelect");
     const STAFF_ALLOWED_TABS = Object.freeze({
-      reception: Object.freeze(["tabPatients", "tabBookings", "tabSettings"]),
-      doctor: Object.freeze(["tabPatients", "tabBookings", "tabSettings"]),
-      nursing: Object.freeze(["tabPatients", "tabBookings", "tabSettings"]),
-      intern: Object.freeze(["tabSettings"]),
-      session_doctor: Object.freeze(["tabSessions", "tabSettings"])
+      reception: Object.freeze(["tabPatients", "tabBookings", "tabSettings", "tabProfile"]),
+      doctor: Object.freeze(["tabPatients", "tabBookings", "tabSettings", "tabProfile"]),
+      nursing: Object.freeze(["tabPatients", "tabBookings", "tabSettings", "tabProfile"]),
+      intern: Object.freeze(["tabSettings", "tabProfile"]),
+      session_doctor: Object.freeze(["tabSessions", "tabSettings", "tabProfile"])
     });
 
     function roleCanAccessTab(role, targetId) {
@@ -2351,6 +2400,7 @@
         const authNotice = pendingAuthNotice;
         pendingAuthNotice = "";
         managerRegistryReady = false;
+        window.dispatchEvent(new CustomEvent("ram-clinics:signed-out"));
         clearLocalStateWhileLoggedOut();
         roleSelect.disabled = false;
         setDashboardLocked(true);
@@ -2430,6 +2480,7 @@
         roleSelect.disabled = true;
         if (needsLocalRestore) restoreLocalDataForAdmin(user.uid);
         applyPermissions();
+        window.dispatchEvent(new CustomEvent("ram-clinics:authenticated", { detail: { uid: user.uid, role: currentRole } }));
         setDashboardLocked(false);
         loginGate.style.display = "none";
         logoutBtn.hidden = false;
@@ -2472,6 +2523,7 @@
         roleSelect.disabled = true;
         restoreLocalDataForStaff(user.uid, currentRole);
         applyPermissions();
+        window.dispatchEvent(new CustomEvent("ram-clinics:authenticated", { detail: { uid: user.uid, role: currentRole } }));
         setDashboardLocked(false);
         loginGate.style.display = "none";
         logoutBtn.hidden = false;
@@ -4252,6 +4304,32 @@
       ["يلزم اتصال بالخادم. لم تتغير الصلاحيات.","A server connection is required. Permissions were not changed."],
       ["أدخلي UID صحيحًا ومختلفًا عن الحساب الحالي.","Enter a valid UID different from the current account."],
       ["أدخلي UID صحيحًا ومختلفًا عن الحساب الحالي.","Enter a valid UID different from the current account."],
+
+      ["8. الملف الشخصي والمظهر","8. Profile & Appearance"],
+      ["اختيار المظهر","Choose appearance"],
+      ["اختيار المظهر من الملف الشخصي","Choose appearance in Profile"],
+      ["اختيار الثيم من الملف الشخصي","Choose a theme in Profile"],
+      ["الملف الشخصي والمظهر","Profile & Appearance"],
+      ["اختاري المظهر الذي يناسبك. يتغير شكل التطبيق فقط، ولا تتغير بيانات المرضى أو صلاحيات الحساب.","Choose the appearance you prefer. Only the app design changes; patient data and account permissions stay unchanged."],
+      ["اختيار المظهر اختياري، ولا تظهر هذه الشاشة تلقائيًا بعد تسجيل الدخول.","Appearance is optional; this screen does not open automatically after sign-in."],
+      ["اختاري ثيم RAM CLINICS","Choose a RAM CLINICS theme"],
+      ["خمسة أنماط واضحة ومناسبة لبيئة عيادة تستقبل الرجال والنساء.","Five clear styles for a clinic serving men and women."],
+      ["الطبي الكلاسيكي","Classic Medical"],
+      ["أبيض وأزرق طبي ولمسات بتروليّة.","White, medical blue, and teal accents."],
+      ["الهدوء العلاجي","Therapeutic Calm"],
+      ["أخضر مريح ودرجات كريمية.","Calming green and cream tones."],
+      ["الوضع الليلي","Dark Mode"],
+      ["ألوان داكنة مريحة في الإضاءة المنخفضة.","Comfortable dark colors for low-light environments."],
+      ["الفخامة الطبية","Medical Luxury"],
+      ["عاجي وكحلي ولمسات ذهبية راقية.","Ivory, navy, and refined gold accents."],
+      ["Pink Wellness — بينك غامق","Pink Wellness — Deep Pink"],
+      ["فوشيا وبينك عميق مع رسمة بيضاء محايدة للتغذية والرشاقة، بلا أشخاص.","Deep pink and fuchsia with neutral white nutrition and wellness line art, no people."],
+      ["اختيارك محفوظ لهذا الحساب على هذا الجهاز. يمكنك تغييره في أي وقت.","Your choice is saved for this account on this device. You can change it any time."],
+      ["تم حفظ الثيم لهذا الحساب على هذا الجهاز.","Theme saved for this account on this device."],
+      ["تم تطبيق الثيم لهذه الجلسة، لكن تعذر حفظه على هذا الجهاز.","Theme applied for this session, but it could not be saved on this device."],
+      ["سجّلي الدخول أولًا لحفظ اختيار مستقل لهذا الحساب.","Sign in first to save a separate choice for this account."],
+      ["افتحي الملف الشخصي من القائمة لتغيير المظهر.","Open Profile from the menu to change appearance."],
+      ["يُحفظ اختيارك محليًا لهذا الحساب على هذا الجهاز. لا يتم تغيير أي إعداد في Firebase عند تغيير الثيم.","Your choice is stored locally for this account on this device. Changing the theme does not change Firebase settings."],
       ["09:00 م","09:00 PM"]
     ];
     const ramArabicToEnglish = new Map(ramLanguagePairs);
@@ -4379,5 +4457,6 @@
 
     applyPermissions();
   </script>
+  <script src="./ram-clinics-themes.js?v=20261215"></script>
 </body>
 </html>
