@@ -16,6 +16,24 @@ test("the published Pages root links to distinct portal pages in the public outp
   }
 });
 
+test("account deletion guidance is public, bilingual, and does not request passwords or medical details", async () => {
+  const html = await page("account-deletion.html");
+
+  assert.match(html, /<title>طلب حذف الحساب - RAM CLINICS<\\/title>/);
+  assert.match(html, /id="arabic"/);
+  assert.match(html, /id="english"/);
+  assert.match(html, /id="arButton"/);
+  assert.match(html, /id="enButton"/);
+  assert.match(html, /href="mailto:ramclinics8080@gmail.com\\?subject=/);
+  assert.match(html, /does not automatically delete accounts or records/i);
+  assert.match(html, /لا تنفّذ حذف الحساب أو السجلات تلقائيًا/);
+  assert.match(html, /Do not include your password or medical details/i);
+  assert.match(html, /لا ترسل كلمة المرور أو أي تفاصيل طبية/);
+  assert.match(html, /required by law|القانون أو متطلبات الرعاية/);
+  assert.match(html, /href="\\.\/privacy.html"/);
+  assert.match(html, /href="\\.\/patient.html"/);
+});
+
 test("the public booking page is a separate no-password form and fails closed on unapproved hosts/projects", async () => {
   const html = await page("booking.html");
 
