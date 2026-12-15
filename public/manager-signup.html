@@ -115,6 +115,7 @@
     const firstOwnerProjectConfirm = document.getElementById("firstOwnerProjectConfirm");
     const firstOwnerEmailConfirm = document.getElementById("firstOwnerEmailConfirm");
     const firstOwnerConfirmCheck = document.getElementById("firstOwnerConfirmCheck");
+    let firstOwnerBootstrapCompleted = false;
 
     function showMessage(text, kind = "") {
       notice.textContent = text;
@@ -144,7 +145,7 @@
       const app = initializeApp(firebaseConfig, "ramClinicsOwnerSignupPortal");
       const auth = getAuth(app);
       function updateFirstOwnerFormState(user) {
-        const show = Boolean(user && user.emailVerified);
+        const show = Boolean(user && user.emailVerified && !firstOwnerBootstrapCompleted);
         firstOwnerBootstrapForm.hidden = !show;
         firstOwnerBootstrapHelp.hidden = !show;
         if (show) {
@@ -209,6 +210,7 @@
             throw new Error(payload?.error?.message || "تعذرت تهيئة أول مدير بأمان. / Secure first-owner setup failed.");
           }
           await user.getIdToken(true);
+          firstOwnerBootstrapCompleted = true;
           firstOwnerBootstrapForm.hidden = true;
           firstOwnerBootstrapHelp.hidden = true;
           showMessage("تمت تهيئة أول مدير. حدّثي رمز الدخول ثم افتحي شاشة إدارة العيادة. / The first manager was initialized. Refresh your sign-in token, then open the clinic dashboard.", "success");
