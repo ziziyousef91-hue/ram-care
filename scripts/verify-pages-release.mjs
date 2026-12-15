@@ -190,7 +190,7 @@ export async function verifyDeployedPages({
         for (const marker of route.required) {
           if (!html.includes(marker)) addError(errors, route.path, "Missing expected booking marker: " + marker);
         }
-        const endpoint = html.match(/const ENDPOINT\\s*=\\s*["']([^"']+)["']/)?.[1] || "";
+        const endpoint = html.match(/const ENDPOINT\s*=\s*["']([^"']+)["']/)?.[1] || "";
         const approvedBookingProjectId = extractStringConstant(html, "APPROVED_PUBLIC_BOOKING_PROJECT_ID");
         const expectedEndpoint = "/api/ram-clinics/public-booking";
         if (endpoint !== expectedEndpoint) {
