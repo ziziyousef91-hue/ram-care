@@ -785,8 +785,8 @@ test("registry initialization rejects an unverified manager email", async () => 
   const env = environment({
     registryInitialized: false,
     users: [
-      { uid: "manager-a", email: "manager-a@example.test", emailVerified: false, disabled: false, customClaims: { admin: true } },
-      { uid: "manager-b", email: "manager-b@example.test", emailVerified: true, disabled: false, customClaims: { admin: true } },
+      { uid: "manager-a", email: "manager-a@example.test", emailVerified: true, disabled: false, customClaims: { admin: true } },
+      { uid: "manager-b", email: "manager-b@example.test", emailVerified: false, disabled: false, customClaims: { admin: true } },
     ],
   });
   const initialize = handler(env, createInitializeManagerRegistryHandler);
