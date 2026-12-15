@@ -79,7 +79,7 @@ Do not use this workflow to claim an existing populated clinic project or to rea
 
 - [ ] Confirm the service account belongs only to \`ram-clinics-f55dd\` and its IAM permissions are minimal.
 - [ ] Keep \`RAM_CLINICS_WORKER_BACKEND_ENABLED\` off during testing.
-- [ ] Pass the new Worker fail-closed tests and the existing Pages, Firestore emulator, server, and browser tests.
+- [ ] Pass the new Worker fail-closed and booking-validation tests and the existing Pages, Firestore emulator, server, and browser tests.
 - [ ] Review Auth REST API behavior and account-list pagination against a non-production emulator/test project.
 - [ ] Review Firestore REST read/write shapes and preconditions using synthetic data only.
 - [ ] Reconcile the role-aware Firestore rules with every direct Firestore operation in the current UI.
