@@ -283,7 +283,7 @@ async function fsList(env, collectionName, maxDocs) {
     const result = await googleJson(env, restRoot() + "/" + encodedPath(collectionName) + "?" + query.toString());
     for (const document of result.documents || []) {
       const id = document.name.split("/").pop();
-      rows.push({ id: decodeURIComponent(id), data: decodeFields(document.fields || {}), updateTime: document.updateTime || null });
+      rows.push({ id, data: decodeFields(document.fields || {}), updateTime: document.updateTime || null });
       if (rows.length > maxDocs) return { rows, overLimit: true, count: rows.length };
     }
     pageToken = result.nextPageToken || "";
@@ -304,7 +304,7 @@ async function fsQueryEqual(env, collectionName, field, value, limit) {
   return (Array.isArray(result) ? result : []).filter((row) => row.document).map((row) => {
     const document = row.document;
     return {
-      id: decodeURIComponent(document.name.split("/").pop()),
+      id: document.name.split("/").pop(),
       path: document.name.replace("projects/" + APPROVED_PROJECT_ID + "/databases/(default)/documents/", ""),
       data: decodeFields(document.fields || {}),
       updateTime: document.updateTime || null,
@@ -383,7 +383,7 @@ async function authListUsers(env) {
       method: "POST",
       body: JSON.stringify({ returnUserInfo: true, limit: 500, offset }),
     });
-    const users = result.userInfo || result.users || (Number(result.recordsCount || result.records_count || 0) === 0 ? [] : null);
+    const users = result.userInfo || result.users;
     if (!Array.isArray(users)) fail("unavailable", "تعذر فحص حسابات Firebase بأمان.", 503);
     all.push(...users);
     if (users.length < 500) return all;
@@ -900,16 +900,23 @@ async function initializeManagerRegistry(env, claims, data) {
 }
 async function firestoreIsEmpty(env) {
   const root = "https://firestore.googleapis.com/v1/projects/" + APPROVED_PROJECT_ID + "/databases/(default)/documents";
-  const result = await googleJson(env, root + ":listCollectionIds", {
-    method: "POST", body: JSON.stringify({ pageSize: 1000 }),
-  });
-  const collectionIds = result.collectionIds || [];
-  if (!Array.isArray(collectionIds)) fail("unavailable", "تعذر التحقق من خلو قاعدة البيانات؛ لم يتم منح الصلاحية.", 503);
-  for (const collectionName of collectionIds) {
-    const page = await googleJson(env, root + "/" + encodedPath(collectionName) + "?pageSize=1&showMissing=true");
-    if ((page.documents || []).length > 0 || page.nextPageToken) return false;
+  let pageToken = "";
+  for (let pageNumber = 0; pageNumber < 20; pageNumber += 1) {
+    const body = { pageSize: 1000 };
+    if (pageToken) body.pageToken = pageToken;
+    const result = await googleJson(env, root + ":listCollectionIds", {
+      method: "POST", body: JSON.stringify(body),
+    });
+    if (!Array.isArray(result.collectionIds)) {
+      fail("unavailable", "تعذر التحقق من خلو قاعدة البيانات؛ لم يتم منح الصلاحية.", 503);
+    }
+    // A collection ID at the database root means documents exist somewhere under it,
+    // including missing parent documents with nested subcollections. Never bootstrap over it.
+    if (result.collectionIds.length > 0) return false;
+    pageToken = result.nextPageToken || "";
+    if (!pageToken) return true;
   }
-  return true;
+  fail("failed-precondition", "تعذر إكمال فحص خلو قاعدة البيانات ضمن الحد الآمن؛ لم يتم منح الصلاحية.", 409);
 }
 async function initializeFirstOwner(env, tokenClaims, data) {
   const uid = tokenClaims.sub;
