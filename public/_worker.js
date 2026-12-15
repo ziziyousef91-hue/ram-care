@@ -1,3 +1,5 @@
+import { handleRamClinicsApiRequest } from "./ram-clinics-api.js";
+
 /**
  * RAM CLINICS — isolated Cloudflare Pages Advanced Mode prototype.
  *
@@ -161,6 +163,9 @@ async function staticCheck(request, env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/api/ram-clinics/")) {
+      return handleRamClinicsApiRequest(request, env, url);
+    }
     if (!url.pathname.startsWith(PROTOTYPE_PREFIX)) {
       if (!env || !env.ASSETS || typeof env.ASSETS.fetch !== "function") {
         return new Response("Static assets unavailable.", {
