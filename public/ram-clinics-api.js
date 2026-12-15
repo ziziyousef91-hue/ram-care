@@ -415,7 +415,7 @@ export function isVerifiedAdminAccount(tokenClaims, user) {
     && user?.customClaims?.admin === true;
 }
 
-async function requireCurrentAdmin(env, tokenClaims) {
+async function requireCurrentAdmin(env, tokenClaims, { allowUninitializedRegistry = false } = {}) {
   const uid = tokenClaims.sub;
   if (tokenClaims.admin !== true) fail("permission-denied", "يلزم حساب مدير موثّق لتنفيذ العملية.", 403);
   const user = await authUserByUid(env, uid);
@@ -425,25 +425,20 @@ async function requireCurrentAdmin(env, tokenClaims) {
   const marker = await fsGet(env, ADMIN_MARKER_PREFIX + uid);
   if (marker && marker.data.active !== true) fail("permission-denied", "تم إغلاق صلاحية هذا المدير.", 403);
   const registry = await fsGet(env, ADMIN_REGISTRY_PATH);
-  if (registry) {
-    if (registry.data.initialized !== true || !Array.isArray(registry.data.activeUids)
-      || !registry.data.activeUids.includes(uid)) {
-      fail("permission-denied", "الحساب غير موجود في سجل المديرين المعتمد.", 403);
+  if (!registry) {
+    if (!allowUninitializedRegistry) {
+      fail("failed-precondition", "يجب تهيئة سجل المديرين المعتمد قبل العمليات الإدارية.", 409);
     }
-    if (!marker || marker.data.active !== true) fail("permission-denied", "هذا المدير لا يملك علامة وصول نشطة من الخادم.", 403);
+    return { uid, user };
+  }
+  if (registry.data.initialized !== true || !Array.isArray(registry.data.activeUids)
+    || !registry.data.activeUids.includes(uid)) {
+    fail("permission-denied", "الحساب غير موجود في سجل المديرين المعتمد.", 403);
+  }
+  if (!marker || marker.data.active !== true) {
+    fail("permission-denied", "هذا المدير لا يملك علامة وصول نشطة من الخادم.", 403);
   }
   return { uid, user };
-}
-async function requireInitializedManagerRegistry(env, actorUid) {
-  const registry = await fsGet(env, ADMIN_REGISTRY_PATH);
-  const activeUids = registry?.data?.activeUids;
-  if (!registry || registry.data.initialized !== true || !Array.isArray(activeUids)) {
-    fail("failed-precondition", "يجب تهيئة سجل المديرين المعتمد قبل ترشيح مدير أو منحه الصلاحية.", 409);
-  }
-  if (!activeUids.includes(actorUid)) fail("permission-denied", "يلزم أن يكون المدير الحالي ضمن سجل المديرين النشط.", 403);
-  const marker = await fsGet(env, ADMIN_MARKER_PREFIX + actorUid);
-  if (!marker || marker.data.active !== true) fail("permission-denied", "المدير الحالي لا يملك علامة وصول نشطة من الخادم.", 403);
-  return registry;
 }
 function sortedKeys(data) {
   return Object.keys(data || {}).sort().join(",");
@@ -884,7 +879,7 @@ async function revokeManagerRole(env, claims, data) {
   return { success: true, uid, email: target.email || "", role: "unassigned" };
 }
 async function initializeManagerRegistry(env, claims, data) {
-  const actor = await requireCurrentAdmin(env, claims);
+  const actor = await requireCurrentAdmin(env, claims, { allowUninitializedRegistry: true });
   const managerUids = data.managerUids;
   if (!Array.isArray(managerUids) || managerUids.length < 1 || managerUids.length > 20
     || managerUids.some((uid) => !validUid(uid)) || new Set(managerUids).size !== managerUids.length
