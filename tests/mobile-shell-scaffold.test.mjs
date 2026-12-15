@@ -45,7 +45,6 @@ test("mobile preview workflow builds a debug-signed Android preview and unsigned
   assert.match(workflow, /xcodebuild/);
   assert.match(workflow, /actions\/upload-artifact/);
   assert.match(workflow, /CODE_SIGNING_ALLOWED=NO/);
-  assert.match(workflow, /CODE_SIGNING_ALLOWED=NO/);
   assert.doesNotMatch(workflow, /RAM_CLINICS_NATIVE_RELEASE\\s*=\\s*true/,
     "preview builds must never set the production-native opt-in marker");
   assert.doesNotMatch(workflow, /fastlane supply|altool --upload|pilot upload|play-publisher|firebase deploy|wrangler pages deploy/i);
