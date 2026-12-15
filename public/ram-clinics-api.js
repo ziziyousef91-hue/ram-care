@@ -1,0 +1,1033 @@
+const APPROVED_PROJECT_ID = "ram-clinics-f55dd";
+const APPROVED_ORIGIN = "https://ram-clinics-ui.pages.dev";
+const MAX_BODY_BYTES = 24 * 1024;
+const ADMIN_REGISTRY_PATH = "ram_care_security_config/managerRegistryV1";
+const ADMIN_MARKER_PREFIX = "ram_care_admin_access/";
+const USER_PROFILE_PREFIX = "ram_care_users/";
+const CANDIDATE_PREFIX = "ram_care_manager_candidates/";
+const STAFF_MARKER_PATH = "ram_care_security_config/staffCollectionsV1";
+const SESSION_MARKER_PATH = "ram_care_security_config/sessionDoctorAccessV1";
+const STAFF_ROLES = new Set(["reception", "doctor", "nursing", "intern", "session_doctor"]);
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
+
+let cachedFirebaseKeys = { until: 0, keys: [] };
+let cachedGoogleToken = { key: "", until: 0, token: "" };
+
+class ApiError extends Error {
+  constructor(code, message, status = 400) {
+    super(message);
+    this.name = "ApiError";
+    this.code = code;
+    this.status = status;
+  }
+}
+function fail(code, message, status) {
+  throw new ApiError(code, message, status);
+}
+function json(body, status = 200, headers = {}) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "no-referrer",
+      ...headers,
+    },
+  });
+}
+function normalizeEmail(value) {
+  return typeof value === "string" ? value.trim().toLowerCase() : "";
+}
+function validUid(value) {
+  return typeof value === "string" && value.length > 0 && value.length <= 128
+    && !value.includes("/") && value !== "." && value !== ".." && !/^__.*__$/u.test(value);
+}
+function validDocumentId(value) {
+  return typeof value === "string" && value.length > 0 && value.length <= 512
+    && value === value.trim() && !value.includes("/") && value !== "." && value !== ".."
+    && !/^__.*__$/u.test(value);
+}
+function base64UrlEncode(bytes) {
+  let binary = "";
+  for (const value of bytes) binary += String.fromCharCode(value);
+  return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+}
+function base64UrlDecode(value) {
+  if (typeof value !== "string" || !/^[A-Za-z0-9_-]+$/u.test(value)) {
+    throw new Error("Invalid base64url value.");
+  }
+  const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - value.length % 4) % 4);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+function decodeJwtPart(value) {
+  return JSON.parse(new TextDecoder().decode(base64UrlDecode(value)));
+}
+async function getFirebaseSigningKeys() {
+  if (cachedFirebaseKeys.until > Date.now() && cachedFirebaseKeys.keys.length) return cachedFirebaseKeys.keys;
+  const response = await fetch("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com", {
+    headers: { accept: "application/json" },
+    cf: { cacheTtl: 1800, cacheEverything: true },
+  });
+  if (!response.ok) fail("unavailable", "تعذر التحقق الآمن من جلسة Firebase. حاولي مرة أخرى.", 503);
+  const result = await response.json();
+  if (!Array.isArray(result.keys) || !result.keys.length) {
+    fail("unavailable", "مفاتيح التحقق من Firebase غير متاحة. حاولي مرة أخرى.", 503);
+  }
+  cachedFirebaseKeys = { keys: result.keys, until: Date.now() + 30 * 60 * 1000 };
+  return cachedFirebaseKeys.keys;
+}
+async function verifyFirebaseIdToken(token) {
+  const parts = typeof token === "string" ? token.split(".") : [];
+  if (parts.length !== 3) fail("unauthenticated", "سجّلي الدخول مرة أخرى.", 401);
+  let header;
+  let payload;
+  try {
+    header = decodeJwtPart(parts[0]);
+    payload = decodeJwtPart(parts[1]);
+  } catch {
+    fail("unauthenticated", "رمز تسجيل الدخول غير صالح.", 401);
+  }
+  if (header.alg !== "RS256" || typeof header.kid !== "string"
+    || payload.aud !== APPROVED_PROJECT_ID
+    || payload.iss !== "https://securetoken.google.com/" + APPROVED_PROJECT_ID
+    || typeof payload.sub !== "string" || !payload.sub || payload.sub.length > 128
+    || typeof payload.exp !== "number" || payload.exp <= Math.floor(Date.now() / 1000)
+    || typeof payload.iat !== "number" || payload.iat > Math.floor(Date.now() / 1000) + 300
+    || payload.iat < Math.floor(Date.now() / 1000) - 24 * 60 * 60
+    || (typeof payload.auth_time === "number" && payload.auth_time > Math.floor(Date.now() / 1000) + 300)) {
+    fail("unauthenticated", "انتهت جلسة تسجيل الدخول أو لا تخص مشروع العيادة.", 401);
+  }
+  const keys = await getFirebaseSigningKeys();
+  const jwk = keys.find((item) => item.kid === header.kid && item.kty === "RSA");
+  if (!jwk) fail("unauthenticated", "تعذر التحقق من جلسة Firebase.", 401);
+  let valid = false;
+  try {
+    const publicKey = await crypto.subtle.importKey(
+      "jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"],
+    );
+    valid = await crypto.subtle.verify(
+      { name: "RSASSA-PKCS1-v1_5" }, publicKey, base64UrlDecode(parts[2]),
+      new TextEncoder().encode(parts[0] + "." + parts[1]),
+    );
+  } catch {
+    valid = false;
+  }
+  if (!valid) fail("unauthenticated", "رمز تسجيل الدخول غير موثوق.", 401);
+  return payload;
+}
+function parseServiceAccount(env) {
+  if (env.RAM_CLINICS_WORKER_BACKEND_ENABLED !== "true") {
+    fail("unavailable", "خدمة الخادم الآمن غير مفعّلة بعد. لم يتم تعديل أي بيانات.", 503);
+  }
+  if (typeof env.RAM_CLINICS_SERVICE_ACCOUNT_JSON !== "string" || !env.RAM_CLINICS_SERVICE_ACCOUNT_JSON) {
+    fail("unavailable", "إعداد اتصال الخادم الآمن غير مكتمل. لم يتم تعديل أي بيانات.", 503);
+  }
+  let account;
+  try {
+    account = JSON.parse(env.RAM_CLINICS_SERVICE_ACCOUNT_JSON);
+  } catch {
+    fail("unavailable", "إعداد اتصال الخادم الآمن غير صالح. لم يتم تعديل أي بيانات.", 503);
+  }
+  if (!account || account.type !== "service_account" || account.project_id !== APPROVED_PROJECT_ID
+    || typeof account.client_email !== "string" || typeof account.private_key !== "string"
+    || !account.private_key.includes("PRIVATE KEY")) {
+    fail("failed-precondition", "بيانات خدمة الخادم لا تطابق مشروع Firebase المعتمد. لم يتم تعديل أي بيانات.", 503);
+  }
+  return account;
+}
+async function googleAccessToken(env) {
+  const account = parseServiceAccount(env);
+  const cacheKey = account.project_id + "|" + account.client_email + "|" + (account.private_key_id || "");
+  if (cachedGoogleToken.key === cacheKey && cachedGoogleToken.until > Date.now() + 60000) {
+    return cachedGoogleToken.token;
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const header = { alg: "RS256", typ: "JWT" };
+  if (account.private_key_id) header.kid = account.private_key_id;
+  const claims = {
+    iss: account.client_email,
+    scope: "https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/identitytoolkit",
+    aud: "https://oauth2.googleapis.com/token",
+    iat: now,
+    exp: now + 3600,
+  };
+  const unsigned = base64UrlEncode(new TextEncoder().encode(JSON.stringify(header))) + "."
+    + base64UrlEncode(new TextEncoder().encode(JSON.stringify(claims)));
+  const pem = account.private_key.replace(/\\n/g, "\n").replace(/-----BEGIN PRIVATE KEY-----/g, "")
+    .replace(/-----END PRIVATE KEY-----/g, "").replace(/\s+/g, "");
+  let privateKeyBytes;
+  try {
+    privateKeyBytes = base64UrlDecode(pem.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, ""));
+  } catch {
+    const binary = atob(pem);
+    privateKeyBytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+  }
+  let key;
+  try {
+    key = await crypto.subtle.importKey("pkcs8", privateKeyBytes, {
+      name: "RSASSA-PKCS1-v1_5", hash: "SHA-256",
+    }, false, ["sign"]);
+  } catch {
+    fail("failed-precondition", "مفتاح خدمة Firebase غير صالح. لم يتم تعديل أي بيانات.", 503);
+  }
+  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned));
+  const assertion = unsigned + "." + base64UrlEncode(new Uint8Array(signature));
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion,
+    }),
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok || typeof body.access_token !== "string") {
+    fail("unavailable", "تعذر الاتصال بخدمات Google الموثوقة. لم يتم تعديل أي بيانات.", 503);
+  }
+  cachedGoogleToken = {
+    key: cacheKey,
+    token: body.access_token,
+    until: Date.now() + Math.max(60, Number(body.expires_in) || 3600) * 1000,
+  };
+  return body.access_token;
+}
+function encodeValue(value) {
+  if (value === null) return { nullValue: null };
+  if (value instanceof Date) return { timestampValue: value.toISOString() };
+  if (typeof value === "string") return { stringValue: value };
+  if (typeof value === "boolean") return { booleanValue: value };
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new Error("Non-finite number cannot be stored.");
+    return Number.isSafeInteger(value) ? { integerValue: String(value) } : { doubleValue: value };
+  }
+  if (Array.isArray(value)) return { arrayValue: { values: value.map(encodeValue) } };
+  if (value && typeof value === "object") return { mapValue: { fields: encodeFields(value) } };
+  throw new Error("Unsupported Firestore field value.");
+}
+function encodeFields(data) {
+  return Object.fromEntries(Object.entries(data).map(([key, value]) => [key, encodeValue(value)]));
+}
+function decodeValue(value) {
+  if (!value || typeof value !== "object") return null;
+  if (Object.hasOwn(value, "nullValue")) return null;
+  if (Object.hasOwn(value, "stringValue")) return value.stringValue;
+  if (Object.hasOwn(value, "booleanValue")) return value.booleanValue;
+  if (Object.hasOwn(value, "integerValue")) return Number(value.integerValue);
+  if (Object.hasOwn(value, "doubleValue")) return Number(value.doubleValue);
+  if (Object.hasOwn(value, "timestampValue")) return value.timestampValue;
+  if (Object.hasOwn(value, "arrayValue")) return (value.arrayValue.values || []).map(decodeValue);
+  if (Object.hasOwn(value, "mapValue")) return decodeFields(value.mapValue.fields || {});
+  if (Object.hasOwn(value, "referenceValue")) return value.referenceValue;
+  if (Object.hasOwn(value, "bytesValue")) return value.bytesValue;
+  return null;
+}
+function decodeFields(fields) {
+  return Object.fromEntries(Object.entries(fields || {}).map(([key, value]) => [key, decodeValue(value)]));
+}
+function docResource(path) {
+  return "projects/" + APPROVED_PROJECT_ID + "/databases/(default)/documents/" + path;
+}
+function encodedPath(path) {
+  return path.split("/").map((part) => encodeURIComponent(part)).join("/");
+}
+async function googleJson(env, url, options = {}) {
+  const token = await googleAccessToken(env);
+  const response = await fetch(url, {
+    ...options,
+    headers: {
+      authorization: "Bearer " + token,
+      accept: "application/json",
+      ...(options.body ? { "content-type": "application/json" } : {}),
+      ...(options.headers || {}),
+    },
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const status = response.status === 401 || response.status === 403 ? 503
+      : response.status === 404 ? 404 : response.status === 409 || response.status === 412 ? 409 : 503;
+    const code = response.status === 404 ? "not-found" : response.status === 409 || response.status === 412 ? "aborted" : "unavailable";
+    const message = response.status === 404 ? "السجل المطلوب غير موجود."
+      : response.status === 409 || response.status === 412 ? "تم تغيير البيانات بالتزامن. أعيدي المحاولة."
+      : "تعذر الوصول إلى خدمة البيانات الموثوقة. لم يتم تأكيد أي تغيير.";
+    throw new ApiError(code, message, status);
+  }
+  return body;
+}
+function restRoot() {
+  return "https://firestore.googleapis.com/v1/projects/" + APPROVED_PROJECT_ID
+    + "/databases/(default)/documents";
+}
+async function fsGet(env, path) {
+  const url = restRoot() + "/" + encodedPath(path);
+  const token = await googleAccessToken(env);
+  const response = await fetch(url, { headers: { authorization: "Bearer " + token, accept: "application/json" } });
+  if (response.status === 404) return null;
+  if (!response.ok) fail("unavailable", "تعذر قراءة إعدادات البيانات الآمنة.", 503);
+  const document = await response.json();
+  return {
+    path,
+    data: decodeFields(document.fields || {}),
+    updateTime: document.updateTime || null,
+    createTime: document.createTime || null,
+  };
+}
+async function fsList(env, collectionName, maxDocs) {
+  const rows = [];
+  let pageToken = "";
+  do {
+    const query = new URLSearchParams({ pageSize: String(Math.min(1000, maxDocs + 1 - rows.length)) });
+    if (pageToken) query.set("pageToken", pageToken);
+    const result = await googleJson(env, restRoot() + "/" + encodedPath(collectionName) + "?" + query.toString());
+    for (const document of result.documents || []) {
+      const id = document.name.split("/").pop();
+      rows.push({ id: decodeURIComponent(id), data: decodeFields(document.fields || {}), updateTime: document.updateTime || null });
+      if (rows.length > maxDocs) return { rows, overLimit: true, count: rows.length };
+    }
+    pageToken = result.nextPageToken || "";
+  } while (pageToken);
+  return { rows, overLimit: false, count: rows.length };
+}
+async function fsQueryEqual(env, collectionName, field, value, limit) {
+  const result = await googleJson(env, restRoot() + ":runQuery", {
+    method: "POST",
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: collectionName }],
+        where: { fieldFilter: { field: { fieldPath: field }, op: "EQUAL", value: encodeValue(value) } },
+        limit,
+      },
+    }),
+  });
+  return (Array.isArray(result) ? result : []).filter((row) => row.document).map((row) => {
+    const document = row.document;
+    return {
+      id: decodeURIComponent(document.name.split("/").pop()),
+      path: document.name.replace("projects/" + APPROVED_PROJECT_ID + "/databases/(default)/documents/", ""),
+      data: decodeFields(document.fields || {}),
+      updateTime: document.updateTime || null,
+    };
+  });
+}
+function makeWrite(path, data, oldSnapshot, options = {}) {
+  const update = { name: docResource(path), fields: encodeFields(data) };
+  const currentDocument = options.createOnly ? { exists: false }
+    : oldSnapshot?.updateTime ? { updateTime: oldSnapshot.updateTime } : { exists: false };
+  const fieldPaths = options.patch ? Object.keys(data)
+    : [...new Set([...(oldSnapshot ? Object.keys(oldSnapshot.data) : []), ...Object.keys(data)])];
+  const write = { update, updateMask: { fieldPaths }, currentDocument };
+  return write;
+}
+async function fsSet(env, path, data, options = {}) {
+  const oldSnapshot = options.createOnly ? null : await fsGet(env, path);
+  if (options.createOnly && await fsGet(env, path)) fail("already-exists", "السجل موجود بالفعل ولم يتم استبداله.", 409);
+  if (!options.createOnly && options.mustExist && !oldSnapshot) fail("not-found", "السجل المطلوب غير موجود.", 404);
+  const write = makeWrite(path, data, oldSnapshot, options);
+  await googleJson(env, restRoot() + ":commit", { method: "POST", body: JSON.stringify({ writes: [write] }) });
+  return true;
+}
+async function fsCommit(env, writes) {
+  await googleJson(env, restRoot() + ":commit", { method: "POST", body: JSON.stringify({ writes }) });
+}
+function firestoreDocumentFromSnapshot(path, data, updateTime, patch = false) {
+  const fields = encodeFields(data);
+  const write = { update: { name: docResource(path), fields } };
+  const oldFields = arguments.length > 4 && arguments[4] ? arguments[4] : {};
+  const fieldPaths = patch ? Object.keys(data) : [...new Set([...Object.keys(oldFields), ...Object.keys(data)])];
+  write.updateMask = { fieldPaths };
+  write.currentDocument = updateTime ? { updateTime } : { exists: false };
+  return write;
+}
+async function authUserByUid(env, uid) {
+  if (!validUid(uid)) fail("invalid-argument", "معرّف الحساب غير صالح.");
+  const result = await googleJson(env, "https://identitytoolkit.googleapis.com/v1/projects/" + APPROVED_PROJECT_ID + "/accounts:lookup", {
+    method: "POST", body: JSON.stringify({ localId: [uid] }),
+  });
+  const user = (result.users || [])[0];
+  if (!user) fail("not-found", "حساب Firebase المطلوب غير موجود.", 404);
+  let customClaims = {};
+  try { customClaims = user.customAttributes ? JSON.parse(user.customAttributes) : {}; } catch { fail("failed-precondition", "صلاحيات الحساب غير سليمة وتحتاج مراجعة."); }
+  if (!customClaims || typeof customClaims !== "object" || Array.isArray(customClaims)) customClaims = {};
+  return {
+    uid: user.localId || uid,
+    email: user.email || "",
+    emailVerified: user.emailVerified === true,
+    disabled: user.disabled === true,
+    customClaims,
+  };
+}
+async function authUserByEmail(env, email) {
+  const result = await googleJson(env, "https://identitytoolkit.googleapis.com/v1/projects/" + APPROVED_PROJECT_ID + "/accounts:query", {
+    method: "POST",
+    body: JSON.stringify({ expression: [{ email }], returnUserInfo: true, limit: 10 }),
+  });
+  const users = result.userInfo || result.users || [];
+  const target = users.find((user) => normalizeEmail(user.email) === normalizeEmail(email));
+  if (!target) fail("not-found", "لا يوجد حساب مسجّل بهذا البريد حتى الآن.", 404);
+  let customClaims = {};
+  try { customClaims = target.customAttributes ? JSON.parse(target.customAttributes) : {}; } catch { fail("failed-precondition", "صلاحيات الحساب غير سليمة وتحتاج مراجعة."); }
+  return {
+    uid: target.localId || target.userId,
+    email: target.email || "",
+    emailVerified: target.emailVerified === true,
+    disabled: target.disabled === true,
+    customClaims: customClaims && typeof customClaims === "object" && !Array.isArray(customClaims) ? customClaims : {},
+  };
+}
+async function authListUsers(env) {
+  const all = [];
+  for (let offset = 0; offset <= 5000; offset += 500) {
+    const result = await googleJson(env, "https://identitytoolkit.googleapis.com/v1/projects/" + APPROVED_PROJECT_ID + "/accounts:query", {
+      method: "POST",
+      body: JSON.stringify({ returnUserInfo: true, limit: 500, offset }),
+    });
+    const users = result.userInfo || result.users;
+    if (!Array.isArray(users)) fail("unavailable", "تعذر فحص حسابات Firebase بأمان.", 503);
+    all.push(...users);
+    if (users.length < 500) return all;
+  }
+  fail("failed-precondition", "عدد حسابات Firebase تجاوز حد الفحص الآمن؛ لم يتم تغيير أي صلاحية.", 409);
+}
+async function authSetClaims(env, uid, customClaims) {
+  const claims = customClaims && typeof customClaims === "object" && !Array.isArray(customClaims) ? customClaims : {};
+  const serialized = JSON.stringify(claims);
+  if (new TextEncoder().encode(serialized).length > 1000) fail("failed-precondition", "بيانات الصلاحيات أكبر من الحد الآمن.", 400);
+  await googleJson(env, "https://identitytoolkit.googleapis.com/v1/projects/" + APPROVED_PROJECT_ID + "/accounts:update", {
+    method: "POST",
+    body: JSON.stringify({ localId: uid, customAttributes: serialized }),
+  });
+}
+async function authRevokeRefreshTokens(env, uid) {
+  try {
+    await googleJson(env, "https://identitytoolkit.googleapis.com/v1/projects/" + APPROVED_PROJECT_ID + "/accounts:update", {
+      method: "POST",
+      body: JSON.stringify({ localId: uid, validSince: String(Math.floor(Date.now() / 1000)) }),
+    });
+  } catch {}
+}
+async function requireCurrentAdmin(env, tokenClaims) {
+  const uid = tokenClaims.sub;
+  if (tokenClaims.admin !== true) fail("permission-denied", "يلزم حساب مدير موثّق لتنفيذ العملية.", 403);
+  const user = await authUserByUid(env, uid);
+  if (user.disabled || user.customClaims.admin !== true) fail("permission-denied", "تم إلغاء صلاحية المدير أو تعطيل الحساب.", 403);
+  const marker = await fsGet(env, ADMIN_MARKER_PREFIX + uid);
+  if (marker && marker.data.active !== true) fail("permission-denied", "تم إغلاق صلاحية هذا المدير.", 403);
+  const registry = await fsGet(env, ADMIN_REGISTRY_PATH);
+  if (registry) {
+    if (registry.data.initialized !== true || !Array.isArray(registry.data.activeUids)
+      || !registry.data.activeUids.includes(uid)) {
+      fail("permission-denied", "الحساب غير موجود في سجل المديرين المعتمد.", 403);
+    }
+    if (!marker || marker.data.active !== true) fail("permission-denied", "هذا المدير لا يملك علامة وصول نشطة من الخادم.", 403);
+  }
+  return { uid, user };
+}
+async function requireInitializedManagerRegistry(env, actorUid) {
+  const registry = await fsGet(env, ADMIN_REGISTRY_PATH);
+  const activeUids = registry?.data?.activeUids;
+  if (!registry || registry.data.initialized !== true || !Array.isArray(activeUids)) {
+    fail("failed-precondition", "يجب تهيئة سجل المديرين المعتمد قبل ترشيح مدير أو منحه الصلاحية.", 409);
+  }
+  if (!activeUids.includes(actorUid)) fail("permission-denied", "يلزم أن يكون المدير الحالي ضمن سجل المديرين النشط.", 403);
+  const marker = await fsGet(env, ADMIN_MARKER_PREFIX + actorUid);
+  if (!marker || marker.data.active !== true) fail("permission-denied", "المدير الحالي لا يملك علامة وصول نشطة من الخادم.", 403);
+  return registry;
+}
+function sortedKeys(data) {
+  return Object.keys(data || {}).sort().join(",");
+}
+function validIsoDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/u.test(value)) return false;
+  const parsed = new Date(value + "T00:00:00.000Z");
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+function validTime(value) {
+  return typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/u.test(value);
+}
+function validTimestamp(value) {
+  return typeof value === "string" && value.length > 0 && value.length <= 100 && Number.isFinite(Date.parse(value));
+}
+function plainObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function onlyKeys(data, allowed) {
+  return plainObject(data) && Object.keys(data).every((key) => allowed.includes(key));
+}
+function requiredKeys(data, required) {
+  return plainObject(data) && required.every((key) => Object.hasOwn(data, key));
+}
+function textField(data, key, max, required = false, nonEmpty = false) {
+  if (!Object.hasOwn(data, key)) return !required;
+  const value = data[key];
+  return typeof value === "string" && value.length <= max && (!nonEmpty || value.trim().length > 0);
+}
+function validContact(data) {
+  return onlyKeys(data, ["name", "phone", "updatedAt"]) && requiredKeys(data, ["name", "phone"])
+    && textField(data, "name", 150, true, true) && textField(data, "phone", 30, true, true)
+    && (!Object.hasOwn(data, "updatedAt") || validTimestamp(data.updatedAt));
+}
+function validBookingRecord(data) {
+  return onlyKeys(data, ["name", "phone", "branch", "visitType", "date", "time", "status", "arrived", "updatedAt", "patientId"])
+    && requiredKeys(data, ["name", "phone", "branch", "visitType", "date", "time", "status"])
+    && textField(data, "name", 150, true, true) && textField(data, "phone", 30, true, true)
+    && textField(data, "branch", 120, true, true) && textField(data, "visitType", 80, true, true)
+    && validIsoDate(data.date) && validTime(data.time) && textField(data, "status", 80, true)
+    && (!Object.hasOwn(data, "arrived") || typeof data.arrived === "boolean")
+    && (!Object.hasOwn(data, "patientId") || (validDocumentId(data.patientId) && data.patientId.length <= 512))
+    && (!Object.hasOwn(data, "updatedAt") || validTimestamp(data.updatedAt));
+}
+function validMedical(data) {
+  return onlyKeys(data, ["history", "diagnosis", "clinicalNotes", "updatedAt", "updatedBy"])
+    && textField(data, "history", 10000) && textField(data, "diagnosis", 10000)
+    && textField(data, "clinicalNotes", 10000) && textField(data, "updatedBy", 200)
+    && (!Object.hasOwn(data, "updatedAt") || validTimestamp(data.updatedAt));
+}
+function validTreatment(data) {
+  return onlyKeys(data, ["medicationPlan", "treatmentPlan", "sessionsPlan", "updatedAt", "updatedBy"])
+    && textField(data, "medicationPlan", 10000) && textField(data, "treatmentPlan", 10000)
+    && textField(data, "sessionsPlan", 5000) && textField(data, "updatedBy", 200)
+    && (!Object.hasOwn(data, "updatedAt") || validTimestamp(data.updatedAt));
+}
+function validAdminPatient(data) {
+  return onlyKeys(data, ["address", "age", "job", "branch", "type", "doctor", "stage", "updatedAt"])
+    && requiredKeys(data, ["address", "age", "job", "branch", "type", "doctor", "stage", "updatedAt"])
+    && textField(data, "address", 500, true) && textField(data, "age", 20, true)
+    && textField(data, "job", 200, true) && textField(data, "branch", 160, true)
+    && textField(data, "type", 160, true) && textField(data, "doctor", 200, true)
+    && textField(data, "stage", 160, true) && validTimestamp(data.updatedAt);
+}
+function validPayment(payment) {
+  if (!onlyKeys(payment, ["id", "amount", "date", "method", "reference", "note", "createdAt", "createdBy"])
+    || !requiredKeys(payment, ["id", "amount", "date", "method"])) return false;
+  if (!textField(payment, "id", 160, true, true) || payment.id.includes("/")
+    || typeof payment.amount !== "number" || !Number.isFinite(payment.amount) || payment.amount <= 0 || payment.amount > 100000000
+    || !validIsoDate(payment.date) || !textField(payment, "method", 80, true, true)
+    || !textField(payment, "reference", 160) || !textField(payment, "note", 500)
+    || !textField(payment, "createdBy", 160)) return false;
+  return !Object.hasOwn(payment, "createdAt") || payment.createdAt === "" || validTimestamp(payment.createdAt);
+}
+function validFinance(data) {
+  if (!onlyKeys(data, ["examFee", "medsCost", "payments", "updatedAt"])
+    || !requiredKeys(data, ["examFee", "medsCost", "payments", "updatedAt"])) return false;
+  if (typeof data.examFee !== "number" || !Number.isFinite(data.examFee) || data.examFee < 0
+    || typeof data.medsCost !== "number" || !Number.isFinite(data.medsCost) || data.medsCost < 0
+    || !Array.isArray(data.payments) || !validTimestamp(data.updatedAt)) return false;
+  const seen = new Set();
+  for (const payment of data.payments) {
+    if (!validPayment(payment) || seen.has(payment.id)) return false;
+    seen.add(payment.id);
+  }
+  return true;
+}
+function validReceptionNotes(data) {
+  return onlyKeys(data, ["receptionNotes", "updatedAt"])
+    && requiredKeys(data, ["receptionNotes", "updatedAt"])
+    && textField(data, "receptionNotes", 5000, true)
+    && validTimestamp(data.updatedAt);
+}
+const readinessValidators = {
+  contacts: validContact,
+  admin: validAdminPatient,
+  medical: validMedical,
+  treatment: validTreatment,
+  finance: validFinance,
+  receptionNotes: validReceptionNotes,
+  bookings: validBookingRecord,
+};
+async function auditAndApproveStaffReadiness(env, claims) {
+  await requireCurrentAdmin(env, claims);
+  const names = {
+    contacts: "ram_care_patient_contacts",
+    admin: "ram_care_patient_admin",
+    medical: "ram_care_patient_medical",
+    treatment: "ram_care_patient_treatment",
+    finance: "ram_care_patient_finance",
+    receptionNotes: "ram_care_patient_reception_notes",
+    bookings: "ram_care_bookings",
+    legacyPatientRecords: "ram_care_patients",
+  };
+  const collections = {};
+  try {
+    const entries = await Promise.all(Object.entries(names).map(async ([key, name]) =>
+      [key, await fsList(env, name, 5000)]));
+    for (const [key, result] of entries) collections[key] = result;
+  } catch {
+    try {
+      await fsSet(env, STAFF_MARKER_PATH, { contactsReady: false, bookingsReady: false, medicalReady: false, treatmentReady: false });
+    } catch {}
+    fail("unavailable", "تعذر فحص البيانات بأمان؛ تم إغلاق وصول الموظفين.", 503);
+  }
+  const overLimit = Object.values(collections).some((item) => item.overLimit);
+  if (overLimit) {
+    await fsSet(env, STAFF_MARKER_PATH, { contactsReady: false, bookingsReady: false, medicalReady: false, treatmentReady: false });
+    return {
+      approved: false,
+      reason: "collection_over_audit_limit",
+      counts: Object.fromEntries(Object.entries(collections).map(([key, value]) => [key, value.count])),
+      message: "تجاوزت مجموعة حد الفحص الآمن، لذلك يظل وصول الموظفين مغلقًا.",
+    };
+  }
+  const groups = ["contacts", "admin", "medical", "treatment", "finance", "receptionNotes", "bookings"];
+  const counts = Object.fromEntries(groups.map((group) => [group, collections[group].rows.length]));
+  counts.legacyPatientRecords = collections.legacyPatientRecords.rows.length;
+  const invalid = Object.fromEntries(groups.map((group) => [
+    group, collections[group].rows.reduce((total, row) => total + (readinessValidators[group](row.data) ? 0 : 1), 0),
+  ]));
+  const splitGroups = ["contacts", "admin", "medical", "treatment", "finance", "receptionNotes"];
+  const ids = Object.fromEntries(splitGroups.map((group) => [group, new Set(collections[group].rows.map((row) => row.id))]));
+  const allIds = new Set(splitGroups.flatMap((group) => [...ids[group]]));
+  const incompletePatientSplits = [...allIds].filter((id) => splitGroups.some((group) => !ids[group].has(id))).length;
+  const noPatientRecords = splitGroups.every((group) => counts[group] === 0) && counts.legacyPatientRecords === 0;
+  const schemasValid = Object.values(invalid).every((value) => value === 0);
+  const cleanLaunchReady = noPatientRecords && counts.bookings === 0 && schemasValid && incompletePatientSplits === 0;
+  const populatedStoreReady = counts.contacts > 0 && schemasValid && incompletePatientSplits === 0 && counts.legacyPatientRecords === 0;
+  const approved = cleanLaunchReady || populatedStoreReady;
+  const marker = { contactsReady: approved, bookingsReady: approved, medicalReady: approved, treatmentReady: approved };
+  await fsSet(env, STAFF_MARKER_PATH, marker);
+  return { approved, cleanLaunchReady, counts, invalid, incompletePatientSplits, marker,
+    message: approved ? "اجتاز فحص سلامة البيانات." : "فشل فحص سلامة البيانات؛ يظل وصول الموظفين مغلقًا." };
+}
+function validSessionRecord(id, data) {
+  const allowed = ["id", "patientName", "type", "price", "doctor", "doctorUid", "docPercent", "docShare", "date", "status", "updatedAt"];
+  return onlyKeys(data, allowed) && requiredKeys(data, allowed) && data.id === id && validDocumentId(data.id)
+    && data.id.length <= 160 && typeof data.patientName === "string" && data.patientName.trim().length > 0 && data.patientName.length <= 150
+    && typeof data.type === "string" && data.type.trim().length > 0 && data.type.length <= 160
+    && typeof data.doctor === "string" && data.doctor.trim().length > 0 && data.doctor.length <= 200
+    && validUid(data.doctorUid) && validIsoDate(data.date) && ["لم تتم بعد", "تمت"].includes(data.status)
+    && validTimestamp(data.updatedAt)
+    && typeof data.price === "number" && Number.isFinite(data.price) && data.price >= 0 && data.price <= 100000000
+    && typeof data.docPercent === "number" && Number.isFinite(data.docPercent) && data.docPercent >= 0 && data.docPercent <= 100
+    && typeof data.docShare === "number" && Number.isFinite(data.docShare) && data.docShare >= 0 && data.docShare <= 100000000
+    && data.docShare === Math.round(data.price * data.docPercent / 100);
+}
+async function auditAndApproveSessionDoctors(env, claims) {
+  await requireCurrentAdmin(env, claims);
+  let result;
+  try { result = await fsList(env, "ram_care_sessions", 5000); }
+  catch {
+    try { await fsSet(env, SESSION_MARKER_PATH, { sessionsReady: false, invalidCount: 1, sessionsCount: 0 }); } catch {}
+    fail("unavailable", "تعذر فحص الجلسات؛ يظل وصول أطباء الجلسات مغلقًا.", 503);
+  }
+  let invalidCount = 0;
+  if (result.overLimit) {
+    invalidCount = result.count - 5000;
+  } else {
+    const users = new Map();
+    for (const session of result.rows) {
+      if (!validSessionRecord(session.id, session.data)) { invalidCount += 1; continue; }
+      const uid = session.data.doctorUid;
+      let userPromise = users.get(uid);
+      if (!userPromise) {
+        userPromise = (async () => {
+          const profile = await fsGet(env, USER_PROFILE_PREFIX + uid);
+          const user = await authUserByUid(env, uid);
+          return { profile: profile?.data || {}, user };
+        })();
+        users.set(uid, userPromise);
+      }
+      try {
+        const account = await userPromise;
+        if (sortedKeys(account.profile) !== "active,role" || account.profile.role !== "session_doctor" || account.profile.active !== true
+          || account.user.disabled || !account.user.emailVerified || account.user.customClaims.admin === true) invalidCount += 1;
+      } catch { invalidCount += 1; }
+    }
+  }
+  const sessionsReady = !result.overLimit && invalidCount === 0;
+  const marker = { sessionsReady, invalidCount, sessionsCount: result.count };
+  await fsSet(env, SESSION_MARKER_PATH, marker);
+  return { approved: sessionsReady, sessionsCount: result.count, invalidCount,
+    message: sessionsReady ? "تم اعتماد سجلات أطباء الجلسات." : "وصول أطباء الجلسات يظل مغلقًا حتى إصلاح السجلات." };
+}
+async function linkPatientAccountToRecord(env, claims, data) {
+  await requireCurrentAdmin(env, claims);
+  const email = normalizeEmail(data.email);
+  const patientId = data.patientId;
+  if (!emailPattern.test(email) || email.length > 254) fail("invalid-argument", "أدخلي بريد مريض صالحًا.");
+  if (!validDocumentId(patientId)) fail("invalid-argument", "معرّف ملف المريض غير صالح.");
+  const contact = await fsGet(env, "ram_care_patient_contacts/" + patientId);
+  if (!contact) fail("not-found", "ملف المريض المحدد غير موجود.", 404);
+  if (typeof contact.data.name !== "string" || !contact.data.name.trim()
+    || typeof contact.data.phone !== "string" || !contact.data.phone.trim()) {
+    fail("failed-precondition", "بيانات اتصال المريض غير مكتملة.");
+  }
+  const user = await authUserByEmail(env, email);
+  if (user.disabled || user.customClaims.admin === true || !user.emailVerified || user.uid === claims.sub) {
+    fail("failed-precondition", "حساب المريض يجب أن يكون مفعّلًا ومؤكد البريد وألا يكون حساب مدير أو الحساب الحالي.");
+  }
+  const path = USER_PROFILE_PREFIX + user.uid;
+  const existing = await fsGet(env, path);
+  if (existing) {
+    const profile = existing.data;
+    if (profile.role !== "patient") fail("already-exists", "الحساب مرتبط بدور موظف ولا يمكن تحويله إلى مريض هنا.", 409);
+    if (sortedKeys(profile) !== "active,patientId,role") fail("failed-precondition", "ملف الحساب يحتوي حقولًا غير متوقعة ويحتاج مراجعة.");
+    if (profile.patientId !== patientId) fail("already-exists", "الحساب مرتبط بملف مريض آخر.", 409);
+    if (profile.active !== true) fail("failed-precondition", "بوابة هذا المريض معطّلة وتحتاج مراجعة.");
+    return { linked: true, alreadyLinked: true, patientId };
+  }
+  await fsSet(env, path, { role: "patient", active: true, patientId }, { createOnly: true });
+  return { linked: true, alreadyLinked: false, patientId };
+}
+async function linkStaffAccountToRole(env, claims, data) {
+  await requireCurrentAdmin(env, claims);
+  const email = normalizeEmail(data.email);
+  const role = data.role;
+  if (!emailPattern.test(email) || email.length > 254) fail("invalid-argument", "أدخلي بريد موظف صالحًا.");
+  if (typeof role !== "string" || !STAFF_ROLES.has(role)) fail("invalid-argument", "اختاري دور موظف مدعومًا.");
+  if (role === "session_doctor") {
+    const marker = await fsGet(env, SESSION_MARKER_PATH);
+    if (!marker || marker.data.sessionsReady !== true || marker.data.invalidCount !== 0
+      || !Number.isInteger(marker.data.sessionsCount) || marker.data.sessionsCount < 0) {
+      fail("failed-precondition", "يجب اجتياز فحص سجلات الجلسات قبل تعيين دور طبيب الجلسات.", 409);
+    }
+  }
+  const user = await authUserByEmail(env, email);
+  if (user.disabled || user.customClaims.admin === true || !user.emailVerified || user.uid === claims.sub) {
+    fail("failed-precondition", "حساب الموظف يجب أن يكون مفعّلًا ومؤكد البريد وألا يكون مديرًا أو الحساب الحالي.");
+  }
+  const path = USER_PROFILE_PREFIX + user.uid;
+  const existing = await fsGet(env, path);
+  if (existing) {
+    const profile = existing.data;
+    if (sortedKeys(profile) !== "active,role" || !STAFF_ROLES.has(profile.role) || typeof profile.active !== "boolean") {
+      fail("failed-precondition", "ملف الحساب غير متوافق أو غير سليم؛ لم يتغير الدور.");
+    }
+    if (profile.role !== role) fail("already-exists", "الحساب له دور آخر بالفعل؛ راجعيه صراحة قبل تغييره.", 409);
+    if (profile.active !== true) fail("failed-precondition", "حساب الموظف معطّل ويحتاج مراجعة قبل إعادة التفعيل.");
+    return { assigned: true, alreadyAssigned: true, role, uid: user.uid };
+  }
+  await fsSet(env, path, { role, active: true }, { createOnly: true });
+  return { assigned: true, alreadyAssigned: false, role, uid: user.uid };
+}
+async function listMyPatientBookings(env, claims) {
+  if (claims.email_verified !== true) fail("failed-precondition", "أكدي البريد قبل عرض المواعيد.", 409);
+  const profileDoc = await fsGet(env, USER_PROFILE_PREFIX + claims.sub);
+  if (!profileDoc) fail("permission-denied", "هذا الحساب غير مرتبط بملف مريض.", 403);
+  const profile = profileDoc.data;
+  if (sortedKeys(profile) !== "active,patientId,role" || profile.role !== "patient" || profile.active !== true
+    || !validDocumentId(profile.patientId)) fail("permission-denied", "هذا الحساب ليس له ملف مريض نشط.", 403);
+  const results = await fsQueryEqual(env, "ram_care_bookings", "patientId", profile.patientId, 100);
+  const bookings = results.filter((row) => {
+    const data = row.data;
+    return validBookingRecord(data) && data.patientId === profile.patientId;
+  }).map((row) => ({
+    id: row.id, branch: row.data.branch, visitType: row.data.visitType,
+    date: row.data.date, time: row.data.time, status: row.data.status,
+  })).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  return { bookings, count: bookings.length, limited: results.length >= 100 };
+}
+async function requireSessionDoctor(env, claims) {
+  if (claims.admin === true) fail("permission-denied", "يلزم حساب طبيب جلسات نشط.", 403);
+  const user = await authUserByUid(env, claims.sub);
+  if (user.disabled || !user.emailVerified || user.customClaims.admin === true) {
+    fail("permission-denied", "الحساب غير مؤهل للوصول إلى جلسات الطبيب.", 403);
+  }
+  const profileDoc = await fsGet(env, USER_PROFILE_PREFIX + claims.sub);
+  const readinessDoc = await fsGet(env, SESSION_MARKER_PATH);
+  const profile = profileDoc?.data || {};
+  if (sortedKeys(profile) !== "active,role" || profile.role !== "session_doctor" || profile.active !== true) {
+    fail("permission-denied", "الحساب ليس له دور طبيب جلسات نشط.", 403);
+  }
+  const readiness = readinessDoc?.data || {};
+  if (readiness.sessionsReady !== true || readiness.invalidCount !== 0 || !Number.isInteger(readiness.sessionsCount) || readiness.sessionsCount < 0) {
+    fail("failed-precondition", "الوصول مغلق حتى اجتياز فحص الجلسات.", 409);
+  }
+  return claims.sub;
+}
+async function listMyAssignedSessions(env, claims) {
+  const uid = await requireSessionDoctor(env, claims);
+  const rows = await fsQueryEqual(env, "ram_care_sessions", "doctorUid", uid, 1001);
+  if (rows.length > 1000) fail("resource-exhausted", "عدد الجلسات كبير؛ يلزم تفعيل التصفح بالصفحات.", 429);
+  const sessions = [];
+  for (const row of rows) {
+    if (row.data.doctorUid !== uid || !validSessionRecord(row.id, row.data)) {
+      fail("failed-precondition", "أحد سجلات الجلسات غير سليم؛ تم إيقاف الوصول.", 409);
+    }
+    sessions.push({ id: row.id, patientName: row.data.patientName, type: row.data.type, date: row.data.date, status: row.data.status });
+  }
+  sessions.sort((a, b) => String(a.date).localeCompare(String(b.date)) || a.id.localeCompare(b.id));
+  return { sessions };
+}
+async function updateMyAssignedSessionStatus(env, claims, data) {
+  const uid = await requireSessionDoctor(env, claims);
+  if (!plainObject(data) || Object.keys(data).some((key) => !["sessionId", "status"].includes(key))
+    || !validDocumentId(data.sessionId) || data.sessionId.length > 160
+    || !["تمت", "لم تتم بعد"].includes(data.status)) {
+    fail("invalid-argument", "معرّف الجلسة أو الحالة غير صالح.");
+  }
+  const path = "ram_care_sessions/" + data.sessionId;
+  const existing = await fsGet(env, path);
+  if (!existing) fail("not-found", "الجلسة غير موجودة.", 404);
+  if (existing.data.doctorUid !== uid) fail("permission-denied", "الجلسة غير مرتبطة بحسابك.", 403);
+  if (!validSessionRecord(data.sessionId, existing.data)) fail("failed-precondition", "سجل الجلسة غير سليم؛ راجعي المدير.");
+  await fsCommit(env, [firestoreDocumentFromSnapshot(path, {
+    status: data.status,
+    updatedAt: new Date().toISOString(),
+  }, existing.updateTime, true)]);
+  return { session: {
+    id: data.sessionId, patientName: existing.data.patientName, type: existing.data.type,
+    date: existing.data.date, status: data.status,
+  } };
+}
+async function createManagerCandidate(env, claims, data) {
+  const actor = await requireCurrentAdmin(env, claims);
+  const registry = await requireInitializedManagerRegistry(env, actor.uid);
+  const email = normalizeEmail(data.email);
+  if (!emailPattern.test(email) || email.length > 254) fail("invalid-argument", "أدخلي بريدًا إلكترونيًا صالحًا.");
+  const user = await authUserByEmail(env, email);
+  if (user.disabled || !user.emailVerified || !user.email || normalizeEmail(user.email) !== email || user.customClaims.admin === true) {
+    fail("failed-precondition", "يجب أن يكون حساب المالك موجودًا ومفعّلًا ومؤكد البريد وألا يكون مديرًا قائمًا.");
+  }
+  if (await fsGet(env, USER_PROFILE_PREFIX + user.uid)) fail("failed-precondition", "للحساب دور موظف أو مريض؛ استخدمي حساب مدير منفصل.");
+  if (await fsGet(env, CANDIDATE_PREFIX + user.uid)) fail("already-exists", "يوجد ترشيح سابق لهذا الحساب.", 409);
+  await fsSet(env, CANDIDATE_PREFIX + user.uid, { email, createdBy: actor.uid, status: "pending" }, { createOnly: true });
+  return { uid: user.uid, email, activated: false, awaitingManagerApproval: true };
+}
+async function grantManagerRole(env, claims, data) {
+  const actor = await requireCurrentAdmin(env, claims);
+  let registry = await requireInitializedManagerRegistry(env, actor.uid);
+  const uid = data.uid;
+  if (!validUid(uid) || uid === actor.uid) fail("invalid-argument", "اختاري حساب مرشح مختلفًا وصالحًا.");
+  const target = await authUserByUid(env, uid);
+  if (!target.email || target.disabled || !target.emailVerified) fail("failed-precondition", "يجب تأكيد بريد المرشح وأن يكون حسابه مفعّلًا.");
+  if (target.customClaims.admin === true) fail("already-exists", "هذا الحساب لديه صلاحية مدير بالفعل.", 409);
+  const candidatePath = CANDIDATE_PREFIX + uid;
+  const candidateDoc = await fsGet(env, candidatePath);
+  const candidate = candidateDoc?.data;
+  if (!candidate || candidate.status !== "pending" || typeof candidate.createdBy !== "string"
+    || candidate.email !== normalizeEmail(target.email)) fail("failed-precondition", "لا يمكن منح الصلاحية إلا لمرشح مُسجّل ومؤكد من مسار التسليم الآمن.");
+  if (await fsGet(env, USER_PROFILE_PREFIX + uid)) fail("failed-precondition", "للحساب ملف موظف أو مريض؛ استخدمي حساب مدير منفصل.");
+  if (!Array.isArray(registry.data.activeUids) || registry.data.activeUids.includes(uid)) {
+    fail("already-exists", "الحساب موجود بالفعل في سجل المديرين.", 409);
+  }
+  if (!registry.data.activeUids.includes(candidate.createdBy)) fail("failed-precondition", "المدير الذي رشّح الحساب لم يعد نشطًا.");
+  const markerPath = ADMIN_MARKER_PREFIX + uid;
+  if (await fsGet(env, markerPath)) fail("failed-precondition", "يوجد مؤشر وصول سابق لهذا الحساب؛ يلزم مراجعته قبل منحه الصلاحية.");
+  const registryUpdated = { initialized: true, activeUids: [...registry.data.activeUids, uid], updatedAt: new Date().toISOString() };
+  await fsCommit(env, [
+    makeWrite(ADMIN_REGISTRY_PATH, registryUpdated, registry),
+    makeWrite(markerPath, { active: true }, null, { createOnly: true }),
+    makeWrite(candidatePath, { ...candidate, status: "granted" }, candidateDoc),
+  ]);
+  try {
+    await authSetClaims(env, uid, { ...(target.customClaims || {}), admin: true });
+  } catch {
+    try {
+      const latestRegistry = await fsGet(env, ADMIN_REGISTRY_PATH);
+      const latestMarker = await fsGet(env, markerPath);
+      const latestCandidate = await fsGet(env, candidatePath);
+      if (latestRegistry && latestMarker && latestMarker.data.active === true
+        && latestRegistry.data.activeUids.includes(uid) && latestCandidate?.data.status === "granted") {
+        const rollbackRegistry = { initialized: true, activeUids: latestRegistry.data.activeUids.filter((item) => item !== uid), updatedAt: new Date().toISOString() };
+        await fsCommit(env, [
+          makeWrite(ADMIN_REGISTRY_PATH, rollbackRegistry, latestRegistry),
+          makeWrite(markerPath, { active: false }, latestMarker),
+          makeWrite(candidatePath, { ...latestCandidate.data, status: "pending" }, latestCandidate),
+        ]);
+      }
+    } catch {}
+    fail("unavailable", "تعذر إكمال منح صلاحية المدير. أُغلقت علامة الوصول احتياطيًا إن أمكن؛ أعيدي الفحص قبل المحاولة.", 503);
+  }
+  return { success: true, uid, email: target.email, role: "admin" };
+}
+async function revokeManagerRole(env, claims, data) {
+  const actor = await requireCurrentAdmin(env, claims);
+  const uid = data.uid;
+  if (!validUid(uid) || uid === actor.uid) fail("failed-precondition", "لا يمكن سحب صلاحيتك من هذه الشاشة.");
+  const target = await authUserByUid(env, uid);
+  const registryDoc = await fsGet(env, ADMIN_REGISTRY_PATH);
+  const markerPath = ADMIN_MARKER_PREFIX + uid;
+  const markerDoc = await fsGet(env, markerPath);
+  const activeUids = registryDoc?.data?.activeUids;
+  if (registryDoc?.data?.initialized === true && Array.isArray(activeUids)
+    && !activeUids.includes(uid) && markerDoc?.data?.active === false) {
+    if (target.customClaims.admin === true) {
+      const remainingClaims = { ...(target.customClaims || {}) };
+      delete remainingClaims.admin;
+      await authSetClaims(env, uid, remainingClaims);
+      await authRevokeRefreshTokens(env, uid);
+    }
+    return { success: true, uid, email: target.email || "", role: "unassigned", alreadyRevoked: true };
+  }
+  if (target.customClaims.admin !== true) fail("failed-precondition", "الحساب المحدد ليس مديرًا.");
+  if (!registryDoc || registryDoc.data.initialized !== true || !Array.isArray(activeUids)) {
+    fail("failed-precondition", "سجل المديرين غير مهيّأ؛ يلزم فحص الوصول يدويًا قبل السحب.", 409);
+  }
+  if (!activeUids.includes(actor.uid)) fail("permission-denied", "الحساب الحالي غير نشط في سجل المديرين.", 403);
+  if (!activeUids.includes(uid)) fail("failed-precondition", "المدير المحدد غير نشط في السجل.");
+  if (markerDoc && markerDoc.data.active !== true) fail("failed-precondition", "تم إغلاق وصول هذا المدير بالفعل.");
+  const remaining = activeUids.filter((item) => item !== uid);
+  if (!remaining.length) fail("failed-precondition", "يجب الإبقاء على مدير نشط واحد على الأقل.", 409);
+  await fsCommit(env, [
+    makeWrite(ADMIN_REGISTRY_PATH, { initialized: true, activeUids: remaining, updatedAt: new Date().toISOString() }, registryDoc),
+    makeWrite(markerPath, { active: false }, markerDoc),
+  ]);
+  const remainingClaims = { ...(target.customClaims || {}) };
+  delete remainingClaims.admin;
+  try {
+    await authSetClaims(env, uid, remainingClaims);
+    await authRevokeRefreshTokens(env, uid);
+  } catch {
+    fail("unavailable", "تم إغلاق وصول Firestore، لكن تنظيف مطالبة Auth لم يكتمل؛ أعيدي محاولة السحب.", 503);
+  }
+  return { success: true, uid, email: target.email || "", role: "unassigned" };
+}
+async function initializeManagerRegistry(env, claims, data) {
+  const actor = await requireCurrentAdmin(env, claims);
+  const managerUids = data.managerUids;
+  if (!Array.isArray(managerUids) || managerUids.length < 1 || managerUids.length > 20
+    || managerUids.some((uid) => !validUid(uid)) || new Set(managerUids).size !== managerUids.length
+    || !managerUids.includes(actor.uid)) fail("invalid-argument", "قدّمي قائمة UID فريدة تضم حساب المدير الحالي (من 1 إلى 20).");
+  const verified = [];
+  for (const uid of managerUids) {
+    const user = await authUserByUid(env, uid);
+    if (user.disabled || user.customClaims.admin !== true || !user.emailVerified) {
+      fail("failed-precondition", "كل حساب مدرج يجب أن يكون مديرًا قائمًا مفعّلًا ومؤكد البريد.");
+    }
+    verified.push(uid);
+  }
+  if (await fsGet(env, ADMIN_REGISTRY_PATH)) fail("already-exists", "تم إنشاء سجل المديرين بالفعل؛ التهيئة لا تُكرر.", 409);
+  const writes = [makeWrite(ADMIN_REGISTRY_PATH, { initialized: true, activeUids: verified, updatedAt: new Date().toISOString() }, null, { createOnly: true })];
+  for (const uid of verified) {
+    const markerPath = ADMIN_MARKER_PREFIX + uid;
+    const marker = await fsGet(env, markerPath);
+    if (marker && marker.data.active !== true) fail("failed-precondition", "أحد الحسابات المدرجة لديه علامة وصول مغلقة؛ يلزم مراجعتها.");
+    if (!marker) writes.push(makeWrite(markerPath, { active: true }, null, { createOnly: true }));
+  }
+  await fsCommit(env, writes);
+  return { success: true, initialized: true, managerCount: verified.length };
+}
+async function firestoreIsEmpty(env) {
+  const root = "https://firestore.googleapis.com/v1/projects/" + APPROVED_PROJECT_ID + "/databases/(default)/documents";
+  const result = await googleJson(env, root + ":listCollectionIds", {
+    method: "POST", body: JSON.stringify({ pageSize: 1000 }),
+  });
+  if (!Array.isArray(result.collectionIds)) fail("unavailable", "تعذر التحقق من خلو قاعدة البيانات؛ لم يتم منح الصلاحية.", 503);
+  for (const collectionName of result.collectionIds) {
+    const page = await googleJson(env, root + "/" + encodedPath(collectionName) + "?pageSize=1&showMissing=true");
+    if ((page.documents || []).length > 0 || page.nextPageToken) return false;
+  }
+  return true;
+}
+async function initializeFirstOwner(env, tokenClaims, data) {
+  const uid = tokenClaims.sub;
+  const email = normalizeEmail(tokenClaims.email);
+  if (tokenClaims.email_verified !== true || !emailPattern.test(email)) {
+    fail("failed-precondition", "أكدي بريد حساب المالك قبل تفعيل الإدارة.", 409);
+  }
+  if (data.confirmProjectId !== APPROVED_PROJECT_ID || normalizeEmail(data.confirmOwnerEmail) !== email
+    || data.confirmed !== true) {
+    fail("failed-precondition", "اكتبي معرّف مشروع Firebase والبريد نفسه وأكدي الطلب صراحة قبل تهيئة أول مالك.", 409);
+  }
+  const owner = await authUserByUid(env, uid);
+  if (owner.disabled || !owner.emailVerified || normalizeEmail(owner.email) !== email || owner.customClaims.admin === true) {
+    fail("failed-precondition", "حساب المالك يجب أن يكون مفعّلًا ومؤكد البريد وغير مفعّل كمدير سابقًا.", 409);
+  }
+  if (await fsGet(env, ADMIN_REGISTRY_PATH)) fail("failed-precondition", "سجل المديرين موجود؛ لا يمكن استخدام تهيئة أول مالك.", 409);
+  const users = await authListUsers(env);
+  if (users.some((item) => {
+    let parsed = {};
+    try { parsed = item.customAttributes ? JSON.parse(item.customAttributes) : {}; } catch { return true; }
+    return parsed && parsed.admin === true;
+  })) fail("failed-precondition", "يوجد حساب لديه مطالبة مدير بالفعل؛ استخدمي مسار نقل إدارة مُراجع.", 409);
+  const [profile, marker, candidate] = await Promise.all([
+    fsGet(env, USER_PROFILE_PREFIX + uid),
+    fsGet(env, ADMIN_MARKER_PREFIX + uid),
+    fsGet(env, CANDIDATE_PREFIX + uid),
+  ]);
+  if (profile || marker || candidate) fail("failed-precondition", "توجد سجلات صلاحيات سابقة للحساب؛ يلزم فحص يدوي.", 409);
+  if (!await firestoreIsEmpty(env)) fail("failed-precondition", "قاعدة البيانات ليست فارغة تمامًا؛ تهيئة أول مالك مسموحة للمشروع الجديد فقط.", 409);
+  const registry = { initialized: true, activeUids: [uid], updatedAt: new Date().toISOString() };
+  await fsCommit(env, [
+    makeWrite(ADMIN_REGISTRY_PATH, registry, null, { createOnly: true }),
+    makeWrite(ADMIN_MARKER_PREFIX + uid, { active: true }, null, { createOnly: true }),
+  ]);
+  try {
+    await authSetClaims(env, uid, { ...(owner.customClaims || {}), admin: true });
+  } catch {
+    try {
+      const latestRegistry = await fsGet(env, ADMIN_REGISTRY_PATH);
+      const latestMarker = await fsGet(env, ADMIN_MARKER_PREFIX + uid);
+      if (latestRegistry && latestMarker) {
+        await fsCommit(env, [
+          makeWrite(ADMIN_REGISTRY_PATH, { initialized: true, activeUids: [], updatedAt: new Date().toISOString() }, latestRegistry),
+          makeWrite(ADMIN_MARKER_PREFIX + uid, { active: false }, latestMarker),
+        ]);
+      }
+    } catch {}
+    fail("unavailable", "لم تكتمل تهيئة المالك؛ تم إغلاق الوصول احتياطيًا إن أمكن. لا تعيدي المحاولة قبل مراجعة حالة الصلاحيات.", 503);
+  }
+  return { success: true, initialized: true, ownerUid: uid, role: "admin", requiresTokenRefresh: true };
+}
+async function handleCallable(env, tokenClaims, name, data) {
+  if (!plainObject(data)) fail("invalid-argument", "بيانات الطلب غير صالحة.");
+  switch (name) {
+    case "auditAndApproveStaffReadiness": return auditAndApproveStaffReadiness(env, tokenClaims);
+    case "linkPatientAccountToRecord": return linkPatientAccountToRecord(env, tokenClaims, data);
+    case "linkStaffAccountToRole": return linkStaffAccountToRole(env, tokenClaims, data);
+    case "auditAndApproveSessionDoctors": return auditAndApproveSessionDoctors(env, tokenClaims);
+    case "initializeManagerRegistry": return initializeManagerRegistry(env, tokenClaims, data);
+    case "createManagerCandidate": return createManagerCandidate(env, tokenClaims, data);
+    case "grantManagerRole": return grantManagerRole(env, tokenClaims, data);
+    case "revokeManagerRole": return revokeManagerRole(env, tokenClaims, data);
+    case "listMyAssignedSessions": return listMyAssignedSessions(env, tokenClaims);
+    case "updateMyAssignedSessionStatus": return updateMyAssignedSessionStatus(env, tokenClaims, data);
+    case "listMyPatientBookings": return listMyPatientBookings(env, tokenClaims);
+    case "initializeFirstOwner": return initializeFirstOwner(env, tokenClaims, data);
+    default: fail("not-found", "عملية الخادم غير معروفة.", 404);
+  }
+}
+async function readJsonBody(request) {
+  const declaredLength = Number(request.headers.get("content-length") || 0);
+  if (declaredLength > MAX_BODY_BYTES) fail("invalid-argument", "حجم الطلب أكبر من المسموح.", 413);
+  const raw = await request.text();
+  if (new TextEncoder().encode(raw).length > MAX_BODY_BYTES) fail("invalid-argument", "حجم الطلب أكبر من المسموح.", 413);
+  try { return JSON.parse(raw); } catch { fail("invalid-argument", "صيغة JSON غير صحيحة."); }
+}
+export async function handleRamClinicsApiRequest(request, env, url = new URL(request.url)) {
+  const origin = request.headers.get("origin") || "";
+  const corsHeaders = origin === APPROVED_ORIGIN ? {
+    "access-control-allow-origin": APPROVED_ORIGIN,
+    "access-control-allow-methods": "GET, POST, OPTIONS",
+    "access-control-allow-headers": "Authorization, Content-Type",
+    "access-control-max-age": "600",
+    "vary": "Origin",
+  } : {};
+  const send = (body, status) => json(body, status, corsHeaders);
+  if (origin !== APPROVED_ORIGIN) return send({ error: { code: "permission-denied", message: "هذا المسار متاح فقط من تطبيق RAM CLINICS الأصلي." } }, 403);
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
+  if (url.pathname === "/api/ram-clinics/health") {
+    if (request.method !== "GET") return send({ error: { code: "method-not-allowed", message: "Method not allowed." } }, 405);
+    return send({ service: "RAM CLINICS", mode: "worker-backend", projectId: APPROVED_PROJECT_ID,
+      ready: env.RAM_CLINICS_WORKER_BACKEND_ENABLED === "true"
+        && typeof env.RAM_CLINICS_SERVICE_ACCOUNT_JSON === "string" }, 200);
+  }
+  if (request.method !== "POST") return send({ error: { code: "method-not-allowed", message: "Method not allowed." } }, 405);
+  const isBootstrapPath = url.pathname === "/api/ram-clinics/initialize-first-owner";
+  const match = /^\/api\/ram-clinics\/callable\/([A-Za-z0-9]+)$/u.exec(url.pathname);
+  if (!isBootstrapPath && !match) return send({ error: { code: "not-found", message: "Not found." } }, 404);
+  if (env.RAM_CLINICS_WORKER_BACKEND_ENABLED !== "true") {
+    return send({ error: { code: "unavailable", message: "خدمة الخادم الآمن غير مفعّلة؛ لم يتم تعديل أي بيانات." } }, 503);
+  }
+  const authHeader = request.headers.get("authorization") || "";
+  const tokenMatch = /^Bearer\s+(.+)$/iu.exec(authHeader);
+  if (!tokenMatch) return send({ error: { code: "unauthenticated", message: "سجّلي الدخول مرة أخرى." } }, 401);
+  try {
+    const tokenClaims = await verifyFirebaseIdToken(tokenMatch[1]);
+    const user = await authUserByUid(env, tokenClaims.sub);
+    if (user.disabled) fail("permission-denied", "الحساب معطّل في Firebase Authentication.", 403);
+    const parsed = await readJsonBody(request);
+    const data = plainObject(parsed) && Object.hasOwn(parsed, "data") ? parsed.data : parsed;
+    const result = isBootstrapPath
+      ? await initializeFirstOwner(env, tokenClaims, data)
+      : await handleCallable(env, tokenClaims, match[1], data);
+    return send({ data: result }, 200);
+  } catch (error) {
+    const status = error instanceof ApiError ? error.status : 503;
+    const code = error instanceof ApiError ? error.code : "unavailable";
+    const message = error instanceof ApiError ? error.message : "تعذر إكمال الطلب بأمان. لم يتم تأكيد أي تغيير.";
+    return send({ error: { code, message } }, status);
+  }
+}
