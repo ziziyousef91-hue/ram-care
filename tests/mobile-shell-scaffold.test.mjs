@@ -13,6 +13,11 @@ test("Capacitor wrapper packages the existing public app and does not use a remo
   assert.equal(config.webDir, "../public");
   assert.equal(config.server, undefined, "the shell must load packaged files rather than a remote website");
 
+  assert.equal(pkg.devDependencies?.["@capawesome/capacitor-assets"], "5.0.1");
+  const logo = read("../mobile/assets/logo.svg");
+  assert.match(logo, /RAM CLINICS/);
+  assert.match(logo, /width="1024" height="1024"/);
+
   for (const name of ["@capacitor/core", "@capacitor/android", "@capacitor/ios", "@capacitor/cli"]) {
     const version = pkg.dependencies?.[name] ?? pkg.devDependencies?.[name];
     assert.equal(version, "9.2.0", "Capacitor dependencies must be pinned to the reviewed version: " + name);
@@ -30,6 +35,8 @@ test("live Firebase host guards only allow native localhost when Capacitor ident
 
 test("mobile preview workflow builds unsigned debug/simulator outputs and has no store deployment step", () => {
   const workflow = read("../.github/workflows/mobile-preview-build.yml");
+  assert.match(workflow, /capacitor-assets generate --android/);
+  assert.match(workflow, /capacitor-assets generate --ios/);
   assert.match(workflow, /assembleDebug/);
   assert.match(workflow, /xcodebuild/);
   assert.match(workflow, /actions\/upload-artifact/);
