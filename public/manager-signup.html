@@ -185,6 +185,11 @@
             updateFirstOwnerFormState(user);
             return;
           }
+          if (String(user.email || "").trim().toLowerCase() !== "ramclinics8080@gmail.com") {
+            showMessage("تهيئة أول مدير مخصصة لبريد مالك العيادة المعتمد ramclinics8080@gmail.com. / First-manager setup is restricted to the approved clinic owner email ramclinics8080@gmail.com.", "error");
+            updateFirstOwnerFormState(user);
+            return;
+          }
           const enteredEmail = document.getElementById("firstOwnerEmailConfirm").value.trim().toLowerCase();
           if (document.getElementById("firstOwnerProjectConfirm").value.trim() !== approvedFirebaseProjectId
             || enteredEmail !== String(user.email || "").trim().toLowerCase()

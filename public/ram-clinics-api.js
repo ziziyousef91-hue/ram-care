@@ -9,6 +9,7 @@ const STAFF_MARKER_PATH = "ram_care_security_config/staffCollectionsV1";
 const SESSION_MARKER_PATH = "ram_care_security_config/sessionDoctorAccessV1";
 const STAFF_ROLES = new Set(["reception", "doctor", "nursing", "intern", "session_doctor"]);
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
+const APPROVED_FIRST_OWNER_EMAIL = "ramclinics8080@gmail.com";
 
 let cachedFirebaseKeys = { until: 0, keys: [] };
 let cachedGoogleToken = { key: "", until: 0, token: "" };
@@ -38,6 +39,9 @@ function json(body, status = 200, headers = {}) {
 }
 function normalizeEmail(value) {
   return typeof value === "string" ? value.trim().toLowerCase() : "";
+}
+export function isApprovedFirstOwnerEmail(value) {
+  return normalizeEmail(value) === APPROVED_FIRST_OWNER_EMAIL;
 }
 function validUid(value) {
   return typeof value === "string" && value.length > 0 && value.length <= 128
@@ -953,6 +957,9 @@ async function initializeFirstOwner(env, tokenClaims, data) {
   const email = normalizeEmail(tokenClaims.email);
   if (tokenClaims.email_verified !== true || !emailPattern.test(email)) {
     fail("failed-precondition", "أكدي بريد حساب المالك قبل تفعيل الإدارة.", 409);
+  }
+  if (!isApprovedFirstOwnerEmail(email)) {
+    fail("permission-denied", "تهيئة أول مالك مقصورة على بريد مالك العيادة المعتمد. / First-owner setup is restricted to the approved clinic owner email.", 403);
   }
   if (data.confirmProjectId !== APPROVED_PROJECT_ID || normalizeEmail(data.confirmOwnerEmail) !== email
     || data.confirmed !== true) {

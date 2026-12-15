@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import worker from "../public/_worker.js";
-import { isVerifiedAdminAccount, validatePublicBookingInput } from "../public/ram-clinics-api.js";
+import { isApprovedFirstOwnerEmail, isVerifiedAdminAccount, validatePublicBookingInput } from "../public/ram-clinics-api.js";
 
 const ORIGIN = "https://ram-clinics-ui.pages.dev";
 
@@ -40,6 +40,13 @@ function validBooking(now = new Date()) {
     website: "",
   };
 }
+
+test("first-manager bootstrap is pinned to the approved clinic handoff email", () => {
+  assert.equal(isApprovedFirstOwnerEmail("ramclinics8080@gmail.com"), true);
+  assert.equal(isApprovedFirstOwnerEmail(" RAMCLINICS8080@GMAIL.COM "), true);
+  assert.equal(isApprovedFirstOwnerEmail("seller@example.com"), false);
+  assert.equal(isApprovedFirstOwnerEmail("ramclinics8080+buyer@gmail.com"), false);
+});
 
 test("admin access requires a verified, enabled account and a live admin claim", () => {
   const tokenClaims = { admin: true };
