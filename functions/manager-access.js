@@ -28,7 +28,11 @@ function registryUids(data) {
   return data.activeUids;
 }
 
-export async function requireCurrentAdmin(request, { db, auth, HttpsError }) {
+export async function requireCurrentAdmin(
+  request,
+  { db, auth, HttpsError },
+  { allowUninitializedRegistry = false } = {},
+) {
   const uid = request?.auth?.uid;
   if (typeof uid !== "string" || !uid || request.auth.token?.admin !== true) {
     fail(HttpsError, "permission-denied", "Only a trusted manager may manage manager accounts.");
@@ -39,8 +43,8 @@ export async function requireCurrentAdmin(request, { db, auth, HttpsError }) {
   } catch {
     fail(HttpsError, "unauthenticated", "The current manager account could not be verified.");
   }
-  if (user.disabled === true || user.customClaims?.admin !== true) {
-    fail(HttpsError, "permission-denied", "Manager access has been revoked or disabled.");
+  if (user.disabled === true || user.emailVerified !== true || user.customClaims?.admin !== true) {
+    fail(HttpsError, "permission-denied", "Manager access requires an enabled account, a verified email, and a live admin claim.");
   }
   let marker;
   try {
@@ -53,14 +57,18 @@ export async function requireCurrentAdmin(request, { db, auth, HttpsError }) {
   }
   try {
     const registrySnapshot = await db.doc(MANAGER_REGISTRY_PATH).get();
-    if (registrySnapshot.exists) {
-      const activeUids = registryUids(registrySnapshot.data());
-      if (!activeUids.includes(uid)) {
-        fail(HttpsError, "permission-denied", "This account is not active in the trusted manager registry.");
+    if (!registrySnapshot.exists) {
+      if (!allowUninitializedRegistry) {
+        fail(HttpsError, "failed-precondition", "The trusted manager registry must be initialized before administrative operations.");
       }
-      if (!marker.exists || marker.data()?.active !== true) {
-        fail(HttpsError, "permission-denied", "This manager has no active server-owned access marker.");
-      }
+      return uid;
+    }
+    const activeUids = registryUids(registrySnapshot.data());
+    if (!activeUids.includes(uid)) {
+      fail(HttpsError, "permission-denied", "This account is not active in the trusted manager registry.");
+    }
+    if (!marker.exists || marker.data()?.active !== true) {
+      fail(HttpsError, "permission-denied", "This manager has no active server-owned access marker.");
     }
   } catch (error) {
     if (error?.code === "permission-denied" || error?.code === "failed-precondition") throw error;
@@ -101,7 +109,11 @@ async function requireInitializedManagerRegistry(actorUid, { db, HttpsError }) {
 export function createInitializeManagerRegistryHandler({ db, auth, HttpsError, projectId, approvedProjectId }) {
   return async function initializeManagerRegistry(request) {
     assertManagerProjectAllowed(HttpsError, projectId, approvedProjectId);
-    const actorUid = await requireCurrentAdmin(request, { db, auth, HttpsError });
+    const actorUid = await requireCurrentAdmin(
+      request,
+      { db, auth, HttpsError },
+      { allowUninitializedRegistry: true },
+    );
     const requested = request.data?.managerUids;
     if (!Array.isArray(requested) || requested.length < 1 || requested.length > 20
       || requested.some(uid => !validUid(uid))
