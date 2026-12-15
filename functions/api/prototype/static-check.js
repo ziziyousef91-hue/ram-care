@@ -94,6 +94,8 @@ export async function onRequest(context) {
     && cleanBookingHtml.includes("event.preventDefault();")
     && cleanBookingHtml.includes('const ENDPOINT = "/api/ram-clinics/public-booking"')
     && cleanBookingHtml.includes('const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "ram-clinics-f55dd"')
+    && cleanBookingHtml.includes('const readinessResponse = await fetch("/api/ram-clinics/health"')
+    && cleanBookingHtml.includes("readinessBody.bookingReady !== true")
     && cleanBookingHtml.includes("if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject)");
 
   const bookingFailSafeIndex = bookingHtml.indexOf(
@@ -132,6 +134,8 @@ export async function onRequest(context) {
     bookingDisabledStylePresent: /button:disabled\s*\{[^}]*cursor:not-allowed[^}]*background:\s*#475569/i.test(bookingHtml),
     bookingUsesApprovedWorkerRoute: bookingHtml.includes('const ENDPOINT = "/api/ram-clinics/public-booking"')
       && bookingHtml.includes('const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "ram-clinics-f55dd"'),
+    bookingAvailabilityGatedByWorkerReadiness: bookingHtml.includes('const readinessResponse = await fetch("/api/ram-clinics/health"')
+      && bookingHtml.includes("readinessBody.bookingReady !== true"),
     bookingFailSafeSubmitInterceptorPresent: bookingFailSafeIndex >= 0
       && bookingHtml.indexOf("event.preventDefault();", bookingFailSafeIndex) > bookingFailSafeIndex
       && bookingGuardIndex > bookingFailSafeIndex,
