@@ -1240,6 +1240,14 @@ export async function handleRamClinicsApiRequest(request, env, url = new URL(req
       ready: backendEnabled && serviceAccountReady,
       bookingReady: backendEnabled && serviceAccountReady && rateLimitReady,
       ownerBootstrapConfigured: backendEnabled && serviceAccountReady && ownerBootstrapSecretReady,
+      diagnostics: {
+        backendEnabled,
+        serviceAccountVariablePresent: typeof env.RAM_CLINICS_SERVICE_ACCOUNT_JSON === "string"
+          && env.RAM_CLINICS_SERVICE_ACCOUNT_JSON.length > 0,
+        serviceAccountConfigurationValid: serviceAccountReady,
+        rateLimitSecretConfigured: rateLimitReady,
+        ownerBootstrapSecretConfigured: ownerBootstrapSecretReady,
+      },
     }, 200);
   }
   if (request.method !== "POST") return send({ error: { code: "method-not-allowed", message: "Method not allowed." } }, 405);
