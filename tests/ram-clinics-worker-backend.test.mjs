@@ -102,6 +102,22 @@ test("Public bookings remain disabled until the clinic explicitly enables the ba
   assert.match(body.message, /غير متاحة مؤقتًا/);
 });
 
+test("Worker public booking rejects non-JSON requests before attempting database access", async () => {
+  const response = await worker.fetch(
+    request("/api/ram-clinics/public-booking", {
+      method: "POST",
+      body: validBooking(),
+      headers: { "content-type": "text/plain" },
+    }),
+    { RAM_CLINICS_WORKER_BACKEND_ENABLED: "true" },
+  );
+  const body = await response.json();
+
+  assert.equal(response.status, 415);
+  assert.equal(body.success, false);
+  assert.match(body.message, /JSON/);
+});
+
 test("Worker health does not turn on the backend based on secrets alone", async () => {
   const response = await worker.fetch(
     request("/api/ram-clinics/health"),
