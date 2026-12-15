@@ -103,7 +103,8 @@
     const approvedHosts = new Set(["ram-clinics-ui.pages.dev"]);
     const isApprovedNativeShell = typeof window.Capacitor?.isNativePlatform === "function"
       && window.Capacitor.isNativePlatform()
-      && location.hostname === "localhost";
+      && location.hostname === "localhost"
+      && window.RAM_CLINICS_NATIVE_RELEASE === true;
     const allowedHost = approvedHosts.has(location.hostname) || isApprovedNativeShell;
     const form = document.getElementById("ownerSignupForm");
     const submit = document.getElementById("ownerSignupSubmit");
