@@ -19,19 +19,19 @@ test("the published Pages root links to distinct portal pages in the public outp
 test("account deletion guidance is public, bilingual, and does not request passwords or medical details", async () => {
   const html = await page("account-deletion.html");
 
-  assert.match(html, /<title>طلب حذف الحساب - RAM CLINICS<\\/title>/);
+  assert.ok(html.includes("<title>طلب حذف الحساب - RAM CLINICS</title>"));
   assert.match(html, /id="arabic"/);
   assert.match(html, /id="english"/);
   assert.match(html, /id="arButton"/);
   assert.match(html, /id="enButton"/);
-  assert.match(html, /href="mailto:ramclinics8080@gmail.com\\?subject=/);
+  assert.ok(html.includes('href="mailto:ramclinics8080@gmail.com?subject='));
   assert.match(html, /does not automatically delete accounts or records/i);
   assert.match(html, /لا تنفّذ حذف الحساب أو السجلات تلقائيًا/);
   assert.match(html, /Do not include your password or medical details/i);
   assert.match(html, /لا ترسل كلمة المرور أو أي تفاصيل طبية/);
   assert.match(html, /required by law|القانون أو متطلبات الرعاية/);
-  assert.match(html, /href="\\.\/privacy.html"/);
-  assert.match(html, /href="\\.\/patient.html"/);
+  assert.ok(html.includes('href="./privacy.html"'));
+  assert.ok(html.includes('href="./patient.html"'));
 });
 
 test("the public booking page is a separate no-password form and fails closed on unapproved hosts/projects", async () => {
@@ -138,6 +138,7 @@ test("the PWA refreshes cached HTML after the fail-closed booking change", async
   assert.doesNotMatch(worker, /"\.\/icon-512\.png"/);
   assert.match(worker, /"\.\/index\.html"/);
   assert.match(worker, /"\.\/booking\.html"/);
+  assert.ok(worker.includes('"./account-deletion.html"'));
   assert.match(worker, /key !== CACHE_NAME/);
   assert.match(worker, /caches\.delete\(key\)/);
 });
