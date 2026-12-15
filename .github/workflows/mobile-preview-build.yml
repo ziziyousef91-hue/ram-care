@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - 'feature/ram-clinics-native-preview-build-*'
+      - 'feature/ram-clinics-store-deletion-page-2026-12-15'
   pull_request:
     branches:
       - 'ram-care-security-launch-2026-12-09'
