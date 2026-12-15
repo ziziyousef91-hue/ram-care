@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import worker from "../public/_worker.js";
-import { validatePublicBookingInput } from "../public/ram-clinics-api.js";
+import { isVerifiedAdminAccount, validatePublicBookingInput } from "../public/ram-clinics-api.js";
 
 const ORIGIN = "https://ram-clinics-ui.pages.dev";
 
@@ -40,6 +40,20 @@ function validBooking(now = new Date()) {
     website: "",
   };
 }
+
+test("admin access requires a verified, enabled account and a live admin claim", () => {
+  const tokenClaims = { admin: true };
+  const verifiedAdmin = {
+    disabled: false,
+    emailVerified: true,
+    customClaims: { admin: true },
+  };
+  assert.equal(isVerifiedAdminAccount(tokenClaims, verifiedAdmin), true);
+  assert.equal(isVerifiedAdminAccount(tokenClaims, { ...verifiedAdmin, emailVerified: false }), false);
+  assert.equal(isVerifiedAdminAccount(tokenClaims, { ...verifiedAdmin, disabled: true }), false);
+  assert.equal(isVerifiedAdminAccount(tokenClaims, { ...verifiedAdmin, customClaims: {} }), false);
+  assert.equal(isVerifiedAdminAccount({ admin: false }, verifiedAdmin), false);
+});
 
 test("Worker health exposes only safe metadata and stays disabled without explicit settings", async () => {
   const response = await worker.fetch(request("/api/ram-clinics/health"), {});
