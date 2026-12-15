@@ -134,6 +134,11 @@ test("synthetic split payloads reconcile in the Firestore emulator and retain ro
 
   await testEnv.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
+    await setDoc(doc(db, "ram_care_security_config", "managerRegistryV1"), {
+      initialized: true,
+      activeUids: [ADMIN_UID],
+    });
+    await setDoc(doc(db, "ram_care_admin_access", ADMIN_UID), { active: true });
 
     for (const [role, uid] of Object.entries(STAFF)) {
       await setDoc(doc(db, "ram_care_users", uid), { role, active: true });
