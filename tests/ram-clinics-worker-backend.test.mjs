@@ -204,7 +204,7 @@ test("first-owner initialization requires a server-only one-time secret before r
   assert.ok(secretCheck >= 0 && userRead > secretCheck && firestoreWrite > secretCheck,
     "the server-only secret must be checked before account or Firestore changes");
   assert.match(source, /env\.RAM_CLINICS_OWNER_BOOTSTRAP_SECRET/);
-  assert.match(page, /id="firstOwnerBootstrapSecret" type="password" required minlength="32"/);
+  assert.match(page, /id="firstOwnerBootstrapSecret" type="password"[^>]*required[^>]*minlength="32"/);
   assert.doesNotMatch(page, /const\s+RAM_CLINICS_OWNER_BOOTSTRAP_SECRET\s*=/,
     "the bootstrap secret must not be embedded in the public page");
 });
