@@ -8,6 +8,7 @@ import {
   createManagerCandidateHandler,
   createGrantManagerRoleHandler,
   createRevokeManagerRoleHandler,
+  requireCurrentAdmin,
 } from "../manager-access.js";
 
 const functionsRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -207,6 +208,37 @@ function handler(env, factory, options = {}) {
     ...options,
   });
 }
+
+test("general admin guard fails closed when manager registry is absent", async () => {
+  const env = environment({ registryInitialized: false });
+  await assert.rejects(
+    requireCurrentAdmin(env.adminRequest, {
+      db: env.db,
+      auth: env.auth,
+      HttpsError: FakeHttpsError,
+    }),
+    error => error.code === "failed-precondition",
+  );
+  assert.equal(env.db.inspect("ram_care_security_config/managerRegistryV1"), undefined);
+});
+
+test("general admin guard rejects an unverified manager account", async () => {
+  const env = environment({
+    users: [
+      { uid: "manager-a", email: "manager-a@example.test", emailVerified: false, disabled: false, customClaims: { admin: true } },
+      { uid: "manager-b", email: "manager-b@example.test", emailVerified: true, disabled: false, customClaims: { admin: true } },
+      { uid: "candidate", email: "candidate@example.test", emailVerified: true, disabled: false, customClaims: {} },
+    ],
+  });
+  await assert.rejects(
+    requireCurrentAdmin(env.adminRequest, {
+      db: env.db,
+      auth: env.auth,
+      HttpsError: FakeHttpsError,
+    }),
+    error => error.code === "permission-denied",
+  );
+});
 
 test("every deployed callable is wrapped in the shared approved-project guard", () => {
   const source = readFileSync(resolve(functionsRoot, "index.js"), "utf8");
