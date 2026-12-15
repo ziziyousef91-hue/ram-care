@@ -6,6 +6,7 @@ This directory adds a **preview-only Capacitor wrapper** around the existing sta
 
 - Android: an unsigned debug APK for installation and smoke testing.
 - iOS: an unsigned iOS Simulator app for compile/smoke testing.
+- The launcher icons and splash artwork are generated from the existing approved gold R mark in `mobile/assets/logo.svg`; the generated Capacitor placeholder icon is not intended for distribution.
 
 The native projects are generated during CI from the pinned Capacitor toolchain; they are not yet committed as complete Android Studio/Xcode projects. These preview artifacts are not suitable for store submission.
 
@@ -18,4 +19,4 @@ The native projects are generated during CI from the pinned Capacitor toolchain;
 5. Store releases require real-device testing, native signing, clinic-controlled Play Console and Apple Developer accounts, privacy/data-safety disclosures, and a reviewed rollback process. Do not commit keystores, certificates, provisioning profiles, private keys, service-account JSON, or any other credentials.
 6. CI artifacts are unsigned previews only. No workflow here uploads to Google Play, App Store Connect, Firebase, or Cloudflare Pages.
 
-Capacitor packages are pinned to 9.2.0 for repeatable direct dependency selection. Re-check upstream platform requirements when preparing a real store release.
+Capacitor packages are pinned to 9.2.0 and the icon generator to 5.0.1 for repeatable direct dependency selection. Re-check upstream platform requirements when preparing a real store release.
