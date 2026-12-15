@@ -127,6 +127,25 @@ async function run() {
 
     assert.equal(await page.locator('a[href="./manager-signup.html"]').count(), 1,
       "the login screen should link to the buyer-owned manager account signup page");
+    assert.equal(await page.locator('a[href="./account-deletion.html"]').count(), 1,
+      "the main page should expose account deletion guidance without hiding it in the privacy policy");
+
+    const deletionPage = await browser.newPage({ serviceWorkers: "block" });
+    await deletionPage.goto("http://127.0.0.1:" + address.port + "/account-deletion.html", { waitUntil: "domcontentloaded" });
+    assert.match(await deletionPage.title(), /طلب حذف الحساب.*RAM CLINICS/i,
+      "account deletion should have a dedicated public web page");
+    assert.equal(await deletionPage.locator("#arabic").isVisible(), true,
+      "account deletion page should default to Arabic");
+    assert.equal(await deletionPage.locator("#english").isVisible(), false);
+    assert.equal(await deletionPage.locator("#deleteRequestAr").getAttribute("href")
+      .then(href => href.startsWith("mailto:ramclinics8080@gmail.com?subject=")), true,
+      "account deletion request must point to the official clinic contact");
+    await deletionPage.locator("#enButton").click();
+    assert.equal(await deletionPage.locator("#english").isVisible(), true,
+      "account deletion page should provide an English version");
+    assert.match(await deletionPage.locator("#english").innerText(), /does not automatically delete accounts or records/i);
+    assert.match(await deletionPage.locator("#english").innerText(), /Do not include your password or medical details/i);
+    await deletionPage.close();
 
     const ownerSignupPage = await browser.newPage({ serviceWorkers: "block" });
     await ownerSignupPage.goto("http://127.0.0.1:" + address.port + "/manager-signup.html", { waitUntil: "domcontentloaded" });
@@ -153,6 +172,8 @@ async function run() {
     await ownerSignupPage.locator("#backToOwnerSignupButton").click();
     assert.equal(await ownerSignupPage.locator("#ownerSignupForm").isVisible(), true,
       "owners should be able to return to the signup form");
+    assert.equal(await ownerSignupPage.locator('a[href="./account-deletion.html"]').count(), 1,
+      "owner account creation should also expose account deletion guidance");
 
 
     const bookingPage = await browser.newPage({ serviceWorkers: "block" });
@@ -222,6 +243,8 @@ async function run() {
       "the patient portal should offer booking both before login and from the linked patient dashboard");
     assert.equal(await patientPage.locator('a[href="./index.html"]').count(), 1,
       "the patient portal should link back to staff/clinic login");
+    assert.equal(await patientPage.locator('a[href="./account-deletion.html"]').count(), 1,
+      "the patient portal should provide a direct account deletion request link");
 
     const staffRequestPage = await browser.newPage({ serviceWorkers: "block" });
     await staffRequestPage.goto("http://127.0.0.1:" + address.port + "/staff-request.html", { waitUntil: "domcontentloaded" });
@@ -231,6 +254,8 @@ async function run() {
       "unapproved preview hosts must not create staff authentication accounts");
     assert.match(await staffRequestPage.locator("#staffRequestNotice").innerText(), /نسخة معاينة غير متصلة بنظام الحسابات/,
       "staff registration should be blocked on local/preview hosts");
+    assert.equal(await staffRequestPage.locator('a[href="./account-deletion.html"]').count(), 1,
+      "staff account creation should also expose account deletion guidance");
 
     assert.ok(pageErrors.every(message => message.includes("Blocked Firebase production initialization on unapproved hostname: 127.0.0.1")),
       "the only staff-app browser module error should be the expected production-Firebase host guard");
