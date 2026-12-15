@@ -121,7 +121,6 @@
     import {
       getFirestore, doc, getDoc
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-    import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyC0QPL0q0maH7L51DvDKwomW9o4BH6j96s",
@@ -193,8 +192,29 @@
       const app = initializeApp(firebaseConfig, "ramClinicsPatientPortal");
       const auth = getAuth(app);
       const db = getFirestore(app);
-      const functions = getFunctions(app, "us-central1");
-      const listMyPatientBookings = httpsCallable(functions, "listMyPatientBookings");
+      async function listMyPatientBookings(data = {}) {
+        const user = auth.currentUser;
+        if (!user) throw new Error("سجّلي الدخول مرة أخرى لعرض المواعيد.");
+        const idToken = await user.getIdToken();
+        let response;
+        try {
+          response = await fetch("/api/ram-clinics/callable/listMyPatientBookings", {
+            method: "POST",
+            headers: { "content-type": "application/json", "authorization": "Bearer " + idToken },
+            cache: "no-store",
+            body: JSON.stringify({ data })
+          });
+        } catch {
+          throw new Error("تعذر الاتصال بالخادم الآمن لتحميل المواعيد.");
+        }
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || !payload || !Object.hasOwn(payload, "data")) {
+          const error = new Error(payload?.error?.message || "تعذر تحميل المواعيد.");
+          error.code = payload?.error?.code || "unavailable";
+          throw error;
+        }
+        return { data: payload.data };
+      }
       await setPersistence(auth, browserLocalPersistence);
       document.getElementById("loginButton").disabled = false;
       document.getElementById("registerButton").disabled = false;
