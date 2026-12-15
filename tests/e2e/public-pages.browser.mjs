@@ -174,7 +174,9 @@ async function run() {
     await unavailableBookingPage.locator("#bookingResult").getByText("خدمة الحجز غير متاحة مؤقتًا", { exact: false }).waitFor({ state: "visible" });
     assert.equal(await unavailableBookingPage.locator("#bookingSubmit").isDisabled(), true,
       "booking must remain disabled when the Worker readiness endpoint reports bookingReady=false");
-    await unavailableBookingPage.locator("#bookingSubmit").click();
+    await unavailableBookingPage.locator("#publicBookingForm").evaluate(form => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
     assert.equal(unavailableSubmissionAttempted, false,
       "an unavailable booking service must not send the user-entered payload");
     await unavailableBookingPage.close();
