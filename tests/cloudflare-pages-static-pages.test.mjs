@@ -105,6 +105,17 @@ test("main dashboard login only initializes the explicitly approved Firebase pro
     "login should only be enabled after the project guard and immediately before the configured submit handler");
 });
 
+
+test("native host access requires explicit release opt-in on every Firebase entrypoint", async () => {
+  for (const route of ["index.html", "patient.html", "staff-request.html", "manager-signup.html"]) {
+    const html = await page(route);
+    const releaseGuard = html.indexOf("window.RAM_CLINICS_NATIVE_RELEASE === true");
+    const initialization = html.indexOf("initializeApp(firebaseConfig");
+    assert.ok(releaseGuard >= 0 && initialization > releaseGuard,
+      route + " must require the native release opt-in before Firebase initialization");
+  }
+});
+
 test("the staff dashboard is inert and hidden from assistive technology until authorization succeeds", async () => {
   const html = await page("index.html");
 
