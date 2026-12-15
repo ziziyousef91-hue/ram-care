@@ -39,7 +39,7 @@ function authPage(route, { configuredProjectId = PROJECT_ID, allowlistProjectId 
     initialize = 'const app = initializeApp(firebaseConfig, "ramClinicsStaffRequestPortal");';
   }
 
-  return `<!doctype html><html><head><title>${title}</title></head><body>${body}<script>
+  return `<!doctype html><html><head><title>${title}</title></head><body>${body}<a href="./account-deletion.html">Account deletion</a><script>
 ${config}
 const ${allowlistName} = "${allowlistProjectId}";
 ${hostSetup}
@@ -50,18 +50,31 @@ ${initialize}
 </script></body></html>`;
 }
 
-function bookingPage({ endpointProjectId = PROJECT_ID, allowlistProjectId = PROJECT_ID } = {}) {
+function bookingPage({ endpoint = "/api/ram-clinics/public-booking", allowlistProjectId = PROJECT_ID } = {}) {
   return `<!doctype html><html><head><title>RAM CLINICS | حجز موعد</title></head><body>
-<button id="bookingSubmit"></button>
+<button id="bookingSubmit" disabled></button>
 <script>
-const ENDPOINT = "https://us-central1-${endpointProjectId}.cloudfunctions.net/submitPublicBooking";
+const ENDPOINT = "${endpoint}";
 const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "${allowlistProjectId}";
 const approvedHost = location.hostname === "ram-clinics-ui.pages.dev";
 const endpointIsTestOnly = ENDPOINT.includes("ram-care-security-test");
-const endpointMatchesApprovedProject = Boolean(APPROVED_PUBLIC_BOOKING_PROJECT_ID) && endpointProjectId === APPROVED_PUBLIC_BOOKING_PROJECT_ID;
+const endpointMatchesApprovedProject = Boolean(APPROVED_PUBLIC_BOOKING_PROJECT_ID);
 if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject) { return; }
+async function checkBookingReadiness() {
+ const readinessResponse = await fetch("/api/ram-clinics/health");
+ const readinessBody = { bookingReady: true };
+ if (!readinessResponse.ok || readinessBody.bookingReady !== true) return;
+}
 async function submit() { await fetch(ENDPOINT); }
 </script></body></html>`;
+}
+
+function accountDeletionPage() {
+  return `<!doctype html><html><head><title>طلب حذف الحساب - RAM CLINICS</title></head><body>
+<section id="arabic">لا تنفّذ حذف الحساب أو السجلات تلقائيًا</section>
+<section id="english">This page does not automatically delete accounts or records.</section>
+<a href="mailto:ramclinics8080@gmail.com?subject=Account%20Deletion">Request deletion</a>
+</body></html>`;
 }
 function createFixtureFetch({ overrides = {}, statusByPath = {} } = {}) {
   const calls = [];
@@ -69,7 +82,9 @@ function createFixtureFetch({ overrides = {}, statusByPath = {} } = {}) {
     const parsed = new URL(url);
     calls.push({ path: parsed.pathname, options });
     const html = overrides[parsed.pathname] ?? (
-      parsed.pathname === "/booking.html" ? bookingPage() : authPage(parsed.pathname)
+      parsed.pathname === "/booking.html" ? bookingPage()
+        : parsed.pathname === "/account-deletion.html" ? accountDeletionPage()
+          : authPage(parsed.pathname)
     );
     const status = statusByPath[parsed.pathname] ?? 200;
     return new Response(html, {
@@ -80,13 +95,14 @@ function createFixtureFetch({ overrides = {}, statusByPath = {} } = {}) {
   return { fetchImpl, calls };
 }
 
-test("release gate accepts five distinct served routes with matching approved project guards", async () => {
+test("release gate accepts six distinct served routes with matching project guards and account deletion guidance", async () => {
   const { fetchImpl, calls } = createFixtureFetch();
   const result = await verifyDeployedPages({ baseUrl: BASE_URL, expectedProjectId: PROJECT_ID, fetchImpl });
 
   assert.equal(result.ok, true, JSON.stringify(result.errors));
-  assert.equal(result.checkedPages.length, 5);
-  assert.equal(calls.length, 5);
+  assert.equal(result.checkedPages.length, 6);
+  assert.equal(calls.length, 6);
+  assert.ok(calls.some(call => call.path === "/account-deletion.html"));
   assert.ok(calls.every(call => call.options.cache === "no-store"));
   assert.deepEqual(result.errors, []);
 });
@@ -122,6 +138,7 @@ test("release gate rejects stale same-HTML fallback pages", async () => {
       "/patient.html": stale,
       "/staff-request.html": stale,
       "/booking.html": stale,
+      "/account-deletion.html": stale,
     },
   });
   const result = await verifyDeployedPages({ baseUrl: BASE_URL, expectedProjectId: PROJECT_ID, fetchImpl });
@@ -129,6 +146,7 @@ test("release gate rejects stale same-HTML fallback pages", async () => {
   assert.equal(result.ok, false);
   assert.ok(result.errors.some(item => item.route === "/manager-signup.html" && /Missing expected page/.test(item.message)));
   assert.ok(result.errors.some(item => item.route === "/booking.html" && /Missing expected booking marker/.test(item.message)));
+  assert.ok(result.errors.some(item => item.route === "/account-deletion.html" && /Missing expected account deletion marker/.test(item.message)));
 });
 
 test("release gate rejects a client config that differs from the intended clinic project", async () => {
@@ -141,10 +159,10 @@ test("release gate rejects a client config that differs from the intended clinic
   assert.ok(result.errors.some(item => item.route === "/patient.html" && /client project does not match/.test(item.message)));
 });
 
-test("release gate rejects a public booking endpoint or allowlist that points to another project", async () => {
+test("release gate rejects a public booking endpoint or allowlist that differs from the approved Worker configuration", async () => {
   for (const overrides of [
-    { "/booking.html": bookingPage({ endpointProjectId: "ram-care-security-test", allowlistProjectId: PROJECT_ID }) },
-    { "/booking.html": bookingPage({ endpointProjectId: PROJECT_ID, allowlistProjectId: "another-clinic-prod" }) },
+    { "/booking.html": bookingPage({ endpoint: "/api/unapproved-booking", allowlistProjectId: PROJECT_ID }) },
+    { "/booking.html": bookingPage({ endpoint: "/api/ram-clinics/public-booking", allowlistProjectId: "another-clinic-prod" }) },
   ]) {
     const { fetchImpl } = createFixtureFetch({ overrides });
     const result = await verifyDeployedPages({ baseUrl: BASE_URL, expectedProjectId: PROJECT_ID, fetchImpl });
@@ -217,6 +235,7 @@ test("release verifier recognizes page markers and guard order in all reviewed H
     "/patient.html": "public/patient.html",
     "/staff-request.html": "public/staff-request.html",
     "/booking.html": "public/booking.html",
+    "/account-deletion.html": "public/account-deletion.html",
   };
   const overrides = Object.fromEntries(
     Object.entries(sourceByRoute).map(([route, path]) => [
