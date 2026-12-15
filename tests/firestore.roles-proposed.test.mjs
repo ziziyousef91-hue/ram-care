@@ -53,6 +53,11 @@ beforeEach(async () => {
   await testEnv.clearFirestore();
   await testEnv.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
+    await setDoc(doc(db, "ram_care_security_config", "managerRegistryV1"), {
+      initialized: true,
+      activeUids: [ADMIN_UID],
+    });
+    await setDoc(doc(db, "ram_care_admin_access", ADMIN_UID), { active: true });
     const profiles = [
       [TEST_UIDS.reception, { role: "reception", active: true }],
       [TEST_UIDS.doctor, { role: "doctor", active: true }],
