@@ -122,14 +122,37 @@ async function verifyFirebaseIdToken(token) {
   if (!valid) fail("unauthenticated", "رمز تسجيل الدخول غير موثوق.", 401);
   return payload;
 }
-function hasValidServiceAccountConfiguration(raw) {
-  if (typeof raw !== "string" || !raw) return false;
+function serviceAccountConfigurationDiagnostics(raw) {
+  const diagnostics = {
+    serviceAccountVariablePresent: typeof raw === "string" && raw.length > 0,
+    serviceAccountJsonParses: false,
+    serviceAccountTypeMatches: false,
+    serviceAccountProjectMatches: false,
+    serviceAccountEmailPresent: false,
+    serviceAccountPrivateKeyLooksPresent: false,
+  };
+  if (!diagnostics.serviceAccountVariablePresent) return diagnostics;
   let account;
-  try { account = JSON.parse(raw); } catch { return false; }
-  return Boolean(account && account.type === "service_account"
-    && account.project_id === APPROVED_PROJECT_ID
-    && typeof account.client_email === "string" && account.client_email.trim()
-    && typeof account.private_key === "string" && account.private_key.includes("PRIVATE KEY"));
+  try {
+    account = JSON.parse(raw);
+    diagnostics.serviceAccountJsonParses = Boolean(account && typeof account === "object" && !Array.isArray(account));
+  } catch {
+    return diagnostics;
+  }
+  diagnostics.serviceAccountTypeMatches = account.type === "service_account";
+  diagnostics.serviceAccountProjectMatches = account.project_id === APPROVED_PROJECT_ID;
+  diagnostics.serviceAccountEmailPresent = typeof account.client_email === "string" && account.client_email.trim().length > 0;
+  diagnostics.serviceAccountPrivateKeyLooksPresent = typeof account.private_key === "string"
+    && account.private_key.includes("PRIVATE KEY");
+  return diagnostics;
+}
+function hasValidServiceAccountConfiguration(raw) {
+  const diagnostics = serviceAccountConfigurationDiagnostics(raw);
+  return diagnostics.serviceAccountJsonParses
+    && diagnostics.serviceAccountTypeMatches
+    && diagnostics.serviceAccountProjectMatches
+    && diagnostics.serviceAccountEmailPresent
+    && diagnostics.serviceAccountPrivateKeyLooksPresent;
 }
 function parseServiceAccount(env) {
   if (env.RAM_CLINICS_WORKER_BACKEND_ENABLED !== "true") {
@@ -1225,6 +1248,7 @@ export async function handleRamClinicsApiRequest(request, env, url = new URL(req
   if (url.pathname === "/api/ram-clinics/health") {
     if (request.method !== "GET") return send({ error: { code: "method-not-allowed", message: "Method not allowed." } }, 405);
     const backendEnabled = env.RAM_CLINICS_WORKER_BACKEND_ENABLED === "true";
+    const serviceAccountDiagnostics = serviceAccountConfigurationDiagnostics(env.RAM_CLINICS_SERVICE_ACCOUNT_JSON);
     const serviceAccountReady = hasValidServiceAccountConfiguration(env.RAM_CLINICS_SERVICE_ACCOUNT_JSON);
     const rateLimitSecret = env.RAM_CLINICS_RATE_LIMIT_HASH_SECRET;
     const rateLimitReady = typeof rateLimitSecret === "string"
@@ -1242,8 +1266,7 @@ export async function handleRamClinicsApiRequest(request, env, url = new URL(req
       ownerBootstrapConfigured: backendEnabled && serviceAccountReady && ownerBootstrapSecretReady,
       diagnostics: {
         backendEnabled,
-        serviceAccountVariablePresent: typeof env.RAM_CLINICS_SERVICE_ACCOUNT_JSON === "string"
-          && env.RAM_CLINICS_SERVICE_ACCOUNT_JSON.length > 0,
+        ...serviceAccountDiagnostics,
         serviceAccountConfigurationValid: serviceAccountReady,
         rateLimitSecretConfigured: rateLimitReady,
         ownerBootstrapSecretConfigured: ownerBootstrapSecretReady,
