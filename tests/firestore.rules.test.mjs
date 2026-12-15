@@ -6,7 +6,7 @@ import {
   assertFails,
   assertSucceeds,
 } from "@firebase/rules-unit-testing";
-import { collection, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from "firebase/firestore";
 
 const PROJECT_ID = "demo-ram-care-security-test";
 const ADMIN_UID = "synthetic-test-admin-uid";
@@ -286,7 +286,7 @@ test("session-doctor clients cannot read or write raw session docs, even after r
   await assertFails(setDoc(doc(db, "ram_care_sessions", "injected-session"),
     syntheticSession("injected-session", SESSION_DOCTOR_UID)));
 
-  const adminDb = testEnv.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, { admin: true, email_verified: true }).firestore();
   await assertSucceeds(getDoc(doc(adminDb, "ram_care_sessions", "synthetic-session")));
 });
 
@@ -360,8 +360,29 @@ test("client-provided admin-like fields and the legacy manager UID do not grant 
   }
 });
 
+test("admin claims are denied when the manager registry is missing", async () => {
+  await testEnv.withSecurityRulesDisabled(async context => {
+    await deleteDoc(doc(context.firestore(), "ram_care_security_config", "managerRegistryV1"));
+  });
+  const db = testEnv.authenticatedContext(ADMIN_UID, {
+    admin: true,
+    email_verified: true,
+  }).firestore();
+  await assertFails(getDoc(doc(db, "ram_care_patient_finance", PATIENT_ID)));
+  await assertFails(getDoc(doc(db, "ram_care_sessions", "synthetic-session")));
+});
+
+test("admin claims are denied when the live token does not confirm the email", async () => {
+  const db = testEnv.authenticatedContext(ADMIN_UID, {
+    admin: true,
+    email_verified: false,
+  }).firestore();
+  await assertFails(getDoc(doc(db, "ram_care_patient_finance", PATIENT_ID)));
+  await assertFails(getDoc(doc(db, "ram_care_admin_access", ADMIN_UID)));
+});
+
 test("manager candidate approval records remain server-only", async () => {
-  const db = testEnv.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
+  const db = testEnv.authenticatedContext(ADMIN_UID, { admin: true, email_verified: true }).firestore();
   await assertFails(getDoc(doc(db, "ram_care_manager_candidates", "synthetic-candidate")));
   await assertFails(setDoc(doc(db, "ram_care_manager_candidates", "synthetic-candidate"), {
     email: "candidate@example.test",
@@ -376,7 +397,7 @@ test("revoked manager marker overrides a stale admin token and remains server-ow
       active: false,
     });
   });
-  const staleAdmin = testEnv.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
+  const staleAdmin = testEnv.authenticatedContext(ADMIN_UID, { admin: true, email_verified: true }).firestore();
   await assertFails(getDoc(doc(staleAdmin, "ram_care_patient_finance", PATIENT_ID)));
   await assertFails(getDoc(doc(staleAdmin, "ram_care_admin_access", ADMIN_UID)));
   await assertFails(setDoc(doc(staleAdmin, "ram_care_admin_access", ADMIN_UID), { active: true }));
@@ -391,7 +412,7 @@ test("active manager marker permits admin access but cannot be changed from a br
       active: true,
     });
   });
-  const db = testEnv.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
+  const db = testEnv.authenticatedContext(ADMIN_UID, { admin: true, email_verified: true }).firestore();
   await assertSucceeds(getDoc(doc(db, "ram_care_patient_finance", PATIENT_ID)));
   await assertSucceeds(getDoc(doc(db, "ram_care_admin_access", ADMIN_UID)));
   await assertFails(getDoc(doc(db, "ram_care_admin_access", "synthetic-other-manager")));
@@ -399,7 +420,7 @@ test("active manager marker permits admin access but cannot be changed from a br
 });
 
 test("only a trusted admin custom claim unlocks legacy and financial records", async () => {
-  const db = testEnv.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
+  const db = testEnv.authenticatedContext(ADMIN_UID, { admin: true, email_verified: true }).firestore();
   await assertSucceeds(getDoc(doc(db, "ram_care_patient_finance", PATIENT_ID)));
   await assertSucceeds(getDoc(doc(db, "ram_care_sessions", "synthetic-session")));
   await assertSucceeds(getDocs(collection(db, "ram_care_users")));
