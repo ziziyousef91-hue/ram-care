@@ -12,6 +12,7 @@ test("Capacitor wrapper packages the existing public app and does not use a remo
   assert.equal(config.appId, "com.ramclinics.app");
   assert.equal(config.webDir, "../public");
   assert.equal(config.server, undefined, "the shell must load packaged files rather than a remote website");
+  assert.equal(pkg.engines?.node, ">=24");
 
   assert.equal(pkg.devDependencies?.["@capawesome/capacitor-assets"], "5.0.1");
   const logo = read("../mobile/assets/logo.svg");
