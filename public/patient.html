@@ -135,7 +135,8 @@
 
     const isApprovedNativeShell = typeof window.Capacitor?.isNativePlatform === "function"
       && window.Capacitor.isNativePlatform()
-      && location.hostname === "localhost";
+      && location.hostname === "localhost"
+      && window.RAM_CLINICS_NATIVE_RELEASE === true;
     const allowedHost = location.hostname === "ram-clinics-ui.pages.dev" || isApprovedNativeShell;
     const authNotice = document.getElementById("authNotice");
     const authCard = document.getElementById("authCard");

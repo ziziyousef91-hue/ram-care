@@ -75,7 +75,8 @@
     const approvedFirebaseProjectId = "ram-clinics-f55dd";
     const isApprovedNativeShell = typeof window.Capacitor?.isNativePlatform === "function"
       && window.Capacitor.isNativePlatform()
-      && location.hostname === "localhost";
+      && location.hostname === "localhost"
+      && window.RAM_CLINICS_NATIVE_RELEASE === true;
     const allowedHost = location.hostname === "ram-clinics-ui.pages.dev" || isApprovedNativeShell;
     const submit = document.getElementById("staffRegisterButton");
     const form = document.getElementById("staffRegisterForm");

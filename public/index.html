@@ -1079,7 +1079,8 @@
     // Ordinary localhost and all branch-preview hostnames remain blocked.
     const isApprovedNativeShell = typeof window.Capacitor?.isNativePlatform === "function"
       && window.Capacitor.isNativePlatform()
-      && location.hostname === "localhost";
+      && location.hostname === "localhost"
+      && window.RAM_CLINICS_NATIVE_RELEASE === true;
     if (!approvedProductionHosts.has(location.hostname) && !isApprovedNativeShell) {
       const notice = "نسخة معاينة غير متصلة ببيانات العيادة الحقيقية. لا تستخدمي بيانات دخول حقيقية هنا.";
       const message = document.getElementById("ramLoginMessage");
