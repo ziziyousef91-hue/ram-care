@@ -31,6 +31,7 @@ test("live Firebase host guards only allow native localhost when Capacitor ident
     assert.match(html, /window\.Capacitor\?\.isNativePlatform/);
     assert.match(html, /location\.hostname\s*===\s*["']localhost["']/);
     assert.match(html, /isApprovedNativeShell/);
+    assert.match(html, /window\.RAM_CLINICS_NATIVE_RELEASE === true/);
   }
 });
 
