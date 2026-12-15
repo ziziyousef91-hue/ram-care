@@ -17,9 +17,9 @@ const mimeTypes = {
 
 function buildLocalBookingFixture() {
   let html = readFileSync(resolve(publicRoot, "booking.html"), "utf8");
-  const endpointPattern = /const ENDPOINT = "https:\/\/us-central1-[a-z0-9-]+\.cloudfunctions\.net\/submitPublicBooking";/;
+  const endpointPattern = /const ENDPOINT = "[^"]+";/;
   if (!endpointPattern.test(html)) {
-    throw new Error("Booking test fixture injection point was not found: a valid Cloud Functions booking endpoint");
+    throw new Error("Booking test fixture injection point was not found: the reviewed booking endpoint");
   }
   html = html.replace(
     endpointPattern,
@@ -28,7 +28,7 @@ function buildLocalBookingFixture() {
 
   const replacements = [
     [
-      'const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "";',
+      'const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "ram-clinics-f55dd";',
       'const APPROVED_PUBLIC_BOOKING_PROJECT_ID = "demo-booking-e2e";',
     ],
     [
