@@ -118,6 +118,15 @@ async function verifyFirebaseIdToken(token) {
   if (!valid) fail("unauthenticated", "رمز تسجيل الدخول غير موثوق.", 401);
   return payload;
 }
+function hasValidServiceAccountConfiguration(raw) {
+  if (typeof raw !== "string" || !raw) return false;
+  let account;
+  try { account = JSON.parse(raw); } catch { return false; }
+  return Boolean(account && account.type === "service_account"
+    && account.project_id === APPROVED_PROJECT_ID
+    && typeof account.client_email === "string" && account.client_email.trim()
+    && typeof account.private_key === "string" && account.private_key.includes("PRIVATE KEY"));
+}
 function parseServiceAccount(env) {
   if (env.RAM_CLINICS_WORKER_BACKEND_ENABLED !== "true") {
     fail("unavailable", "خدمة الخادم الآمن غير مفعّلة بعد. لم يتم تعديل أي بيانات.", 503);
@@ -1200,13 +1209,26 @@ export async function handleRamClinicsApiRequest(request, env, url = new URL(req
     "vary": "Origin",
   } : {};
   const send = (body, status) => json(body, status, corsHeaders);
-  if (origin !== APPROVED_ORIGIN) return send({ error: { code: "permission-denied", message: "هذا المسار متاح فقط من تطبيق RAM CLINICS الأصلي." } }, 403);
+  const isOriginlessHealthRead = !origin && request.method === "GET"
+    && url.pathname === "/api/ram-clinics/health";
+  if (origin !== APPROVED_ORIGIN && !isOriginlessHealthRead) {
+    return send({ error: { code: "permission-denied", message: "هذا المسار متاح فقط من تطبيق RAM CLINICS الأصلي." } }, 403);
+  }
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
   if (url.pathname === "/api/ram-clinics/health") {
     if (request.method !== "GET") return send({ error: { code: "method-not-allowed", message: "Method not allowed." } }, 405);
-    return send({ service: "RAM CLINICS", mode: "worker-backend", projectId: APPROVED_PROJECT_ID,
-      ready: env.RAM_CLINICS_WORKER_BACKEND_ENABLED === "true"
-        && typeof env.RAM_CLINICS_SERVICE_ACCOUNT_JSON === "string" }, 200);
+    const backendEnabled = env.RAM_CLINICS_WORKER_BACKEND_ENABLED === "true";
+    const serviceAccountReady = hasValidServiceAccountConfiguration(env.RAM_CLINICS_SERVICE_ACCOUNT_JSON);
+    const rateLimitSecret = env.RAM_CLINICS_RATE_LIMIT_HASH_SECRET;
+    const rateLimitReady = typeof rateLimitSecret === "string"
+      && new TextEncoder().encode(rateLimitSecret).length >= 32;
+    return send({
+      service: "RAM CLINICS",
+      mode: "worker-backend",
+      projectId: APPROVED_PROJECT_ID,
+      ready: backendEnabled && serviceAccountReady,
+      bookingReady: backendEnabled && serviceAccountReady && rateLimitReady,
+    }, 200);
   }
   if (request.method !== "POST") return send({ error: { code: "method-not-allowed", message: "Method not allowed." } }, 405);
   const isBootstrapPath = url.pathname === "/api/ram-clinics/initialize-first-owner";
