@@ -23,7 +23,7 @@ test("dashboard exposes five themes only inside the profile section", () => {
 });
 
 test("theme choice is scoped to the verified account UID and never opens automatically", () => {
-  assert.match(themeJs, /THEME_KEY_PREFIX + currentUid/);
+  assert.match(themeJs, /THEME_KEY_PREFIX \+ currentUid/);
   assert.match(themeJs, /ram-clinics:authenticated/);
   assert.match(themeJs, /ram-clinics:signed-out/);
   assert.match(themeJs, /No picker is opened automatically after authentication/);
