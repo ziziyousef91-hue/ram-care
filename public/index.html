@@ -1137,7 +1137,8 @@
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || !payload || !Object.hasOwn(payload, "data")) {
         const error = new Error(payload?.error?.message || "تعذر إكمال العملية بأمان.");
-        error.code = payload?.error?.code || "unavailable";
+        const workerCode = payload?.error?.code || "unavailable";
+        error.code = workerCode.startsWith("functions/") ? workerCode : "functions/" + workerCode;
         throw error;
       }
       return { data: payload.data };
