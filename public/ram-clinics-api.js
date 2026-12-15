@@ -408,11 +408,20 @@ async function authRevokeRefreshTokens(env, uid) {
     });
   } catch {}
 }
+export function isVerifiedAdminAccount(tokenClaims, user) {
+  return tokenClaims?.admin === true
+    && user?.disabled === false
+    && user?.emailVerified === true
+    && user?.customClaims?.admin === true;
+}
+
 async function requireCurrentAdmin(env, tokenClaims) {
   const uid = tokenClaims.sub;
   if (tokenClaims.admin !== true) fail("permission-denied", "يلزم حساب مدير موثّق لتنفيذ العملية.", 403);
   const user = await authUserByUid(env, uid);
-  if (user.disabled || user.customClaims.admin !== true) fail("permission-denied", "تم إلغاء صلاحية المدير أو تعطيل الحساب.", 403);
+  if (!isVerifiedAdminAccount(tokenClaims, user)) {
+    fail("permission-denied", "حساب المدير يجب أن يكون مفعّلًا وبريده موثّقًا وصلاحيته الحالية مؤكدة.", 403);
+  }
   const marker = await fsGet(env, ADMIN_MARKER_PREFIX + uid);
   if (marker && marker.data.active !== true) fail("permission-denied", "تم إغلاق صلاحية هذا المدير.", 403);
   const registry = await fsGet(env, ADMIN_REGISTRY_PATH);
