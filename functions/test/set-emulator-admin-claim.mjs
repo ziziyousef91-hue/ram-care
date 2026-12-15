@@ -17,8 +17,12 @@ if (!uid || uid.length > 128) {
 
 const app = initializeApp({ projectId }, `ram-clinics-emulator-claims-${process.pid}`);
 try {
+  // This helper is guarded to demo-* projects and the Auth Emulator only.
+  // Seed the account's verification state as well as the test-only admin claim,
+  // matching the verified-email requirements in the reviewed rules.
+  await getAuth(app).updateUser(uid, { emailVerified: true });
   await getAuth(app).setCustomUserClaims(uid, { admin: true });
-  console.log(`Assigned the synthetic admin claim in the Auth Emulator for ${uid}.`);
+  console.log(`Assigned a verified synthetic admin account in the Auth Emulator for ${uid}.`);
 } finally {
   await deleteApp(app);
 }
