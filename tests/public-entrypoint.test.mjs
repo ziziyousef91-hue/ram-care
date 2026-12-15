@@ -108,16 +108,18 @@ test("staff navigation exposes only approved role-specific sections", () => {
   const roleFunctionStart = html.indexOf("function roleCanAccessTab(role, targetId) {", accessStart);
   assert.ok(accessStart >= 0 && roleFunctionStart > accessStart, "role-aware tab allowlist must exist");
   const accessBlock = html.slice(accessStart, roleFunctionStart);
-  assert.ok(accessBlock.includes('reception: Object.freeze(["tabPatients", "tabBookings", "tabSettings"])'));
-  assert.ok(accessBlock.includes('doctor: Object.freeze(["tabPatients", "tabBookings", "tabSettings"])'));
-  assert.ok(accessBlock.includes('nursing: Object.freeze(["tabPatients", "tabBookings", "tabSettings"])'));
-  assert.ok(accessBlock.includes('intern: Object.freeze(["tabSettings"])'));
+  assert.ok(accessBlock.includes('reception: Object.freeze(["tabPatients", "tabBookings", "tabSettings", "tabProfile"])'));
+  assert.ok(accessBlock.includes('doctor: Object.freeze(["tabPatients", "tabBookings", "tabSettings", "tabProfile"])'));
+  assert.ok(accessBlock.includes('nursing: Object.freeze(["tabPatients", "tabBookings", "tabSettings", "tabProfile"])'));
+  assert.ok(accessBlock.includes('intern: Object.freeze(["tabSettings", "tabProfile"])'));
   const legacyStaffRoles = accessBlock.split("session_doctor:")[0];
   assert.doesNotMatch(legacyStaffRoles, /tabSessions|tabSubscriptions|tabInventory|tabReports/,
     "legacy staff roles must not receive sessions or unapproved data sections");
-  assert.ok(accessBlock.includes('session_doctor: Object.freeze(["tabSessions", "tabSettings"])'),
+  assert.ok(accessBlock.includes('session_doctor: Object.freeze(["tabSessions", "tabSettings", "tabProfile"])'),
     "session doctors should receive only sessions and settings");
   assert.ok(html.includes('if (btn.style.display === "none")'));
+  assert.ok(accessBlock.includes('"tabProfile"'), "staff may access only the appearance profile in addition to their prior tabs");
+  assert.doesNotMatch(accessBlock, /tabReports|tabInventory|tabSubscriptions/, "appearance profile must not expand staff data access");
   assert.ok(html.includes('const allowed = roleCanAccessTab(currentRole, targetId);'));
   assert.ok(html.includes('document.getElementById("sessionFormPanel").style.display = isAdmin ? "block" : "none";'));
   assert.ok(html.includes('document.getElementById("subFormPanel").style.display = isAdmin ? "block" : "none";'));
