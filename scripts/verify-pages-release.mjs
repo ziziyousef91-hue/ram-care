@@ -8,7 +8,7 @@ const ROUTES = [
   {
     path: "/",
     name: "clinic app",
-    required: ['id="ramLoginForm"', "approvedProductionFirebaseProjectId"],
+    required: ['id="ramLoginForm"', "approvedProductionFirebaseProjectId", 'href="./account-deletion.html"'],
     projectAllowlist: "approvedProductionFirebaseProjectId",
     initializeSnippet: "const app = initializeApp(firebaseConfig);",
     hostGuard: "if (!approvedProductionHosts.has(location.hostname) && !isApprovedNativeShell) {",
@@ -18,7 +18,7 @@ const ROUTES = [
   {
     path: "/manager-signup.html",
     name: "buyer-owned manager signup",
-    required: ['id="ownerSignupForm"', "approvedFirebaseProjectId"],
+    required: ['id="ownerSignupForm"', "approvedFirebaseProjectId", 'href="./account-deletion.html"'],
     projectAllowlist: "approvedFirebaseProjectId",
     initializeSnippet: 'const app = initializeApp(firebaseConfig, "ramClinicsOwnerSignupPortal");',
     hostGuard: "if (!allowedHost) {",
@@ -28,7 +28,7 @@ const ROUTES = [
   {
     path: "/patient.html",
     name: "patient portal",
-    required: ['id="loginButton"', "approvedFirebaseProjectId"],
+    required: ['id="loginButton"', "approvedFirebaseProjectId", 'href="./account-deletion.html"'],
     projectAllowlist: "approvedFirebaseProjectId",
     initializeSnippet: 'const app = initializeApp(firebaseConfig, "ramClinicsPatientPortal");',
     hostGuard: "if (!allowedHost) {",
@@ -38,7 +38,7 @@ const ROUTES = [
   {
     path: "/staff-request.html",
     name: "staff account request",
-    required: ['id="staffRegisterButton"', "approvedFirebaseProjectId"],
+    required: ['id="staffRegisterButton"', "approvedFirebaseProjectId", 'href="./account-deletion.html"'],
     projectAllowlist: "approvedFirebaseProjectId",
     initializeSnippet: 'const app = initializeApp(firebaseConfig, "ramClinicsStaffRequestPortal");',
     hostGuard: "if (!allowedHost) {",
@@ -160,6 +160,11 @@ export async function verifyDeployedPages({
     name: "public booking",
     required: ['id="bookingSubmit"', "APPROVED_PUBLIC_BOOKING_PROJECT_ID"],
     booking: true,
+  }, {
+    path: "/account-deletion.html",
+    name: "public account deletion request",
+    required: ['id="arabic"', 'id="english"', 'href="mailto:ramclinics8080@gmail.com?subject=', "لا تنفّذ حذف الحساب أو السجلات تلقائيًا", "does not automatically delete accounts or records"],
+    accountDeletion: true,
   }].map(async route => {
     const url = new URL(route.path, originUrl.origin).toString();
     try {
@@ -187,19 +192,29 @@ export async function verifyDeployedPages({
         }
         const endpoint = html.match(/const ENDPOINT\s*=\s*["']([^"']+)["']/)?.[1] || "";
         const approvedBookingProjectId = extractStringConstant(html, "APPROVED_PUBLIC_BOOKING_PROJECT_ID");
-        const expectedEndpoint = "https://us-central1-" + expectedProjectId + ".cloudfunctions.net/submitPublicBooking";
+        const expectedEndpoint = "/api/ram-clinics/public-booking";
         if (endpoint !== expectedEndpoint) {
-          addError(errors, route.path, "The public booking endpoint does not target the approved clinic project.");
+          addError(errors, route.path, "The public booking endpoint does not use the approved same-origin Worker route.");
         }
         if (!approvedBookingProjectId) {
           addError(errors, route.path, "The public booking endpoint project allowlist is empty or missing.");
         } else if (approvedBookingProjectId !== expectedProjectId) {
           addError(errors, route.path, "The public booking project allowlist does not match the approved project ID.");
         }
-        const bookingGuardIndex = html.indexOf("if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject) {");
+        const bookingGuardIndex = html.indexOf("if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject)");
         const endpointRequestIndex = html.indexOf("fetch(ENDPOINT");
         if (bookingGuardIndex < 0 || endpointRequestIndex < 0 || bookingGuardIndex > endpointRequestIndex) {
           addError(errors, route.path, "The public booking host/project fail-closed guard is missing or runs after the endpoint request.");
+        }
+        if (!html.includes('const readinessResponse = await fetch("/api/ram-clinics/health"')
+          || !html.includes("readinessBody.bookingReady !== true")) {
+          addError(errors, route.path, "Public booking does not fail closed when the Worker readiness check is false or unavailable.");
+        }
+      } else if (route.accountDeletion) {
+        for (const marker of route.required) {
+          if (!html.includes(marker)) {
+            addError(errors, route.path, "Missing expected account deletion marker: " + marker);
+          }
         }
       } else {
         validateClientPage({ route, html, expectedProjectId, errors });
