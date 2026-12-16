@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import worker from "../public/_worker.js";
-import { buildBookingSlotReservationWrites, bookingSlotLockPath, isActiveConfirmedBooking, isApprovedFirstOwnerEmail, isVerifiedAdminAccount, validatePublicBookingInput } from "../public/ram-clinics-api.js";
+import { buildBookingSlotReservationWrites, bookingSlotLockPath, isActiveConfirmedBooking, isApprovedFirstOwnerEmail, isVerifiedAdminAccount, validatePublicBookingInput, validBookingRecord } from "../public/ram-clinics-api.js";
 
 const ORIGIN = "https://ram-clinics-ui.pages.dev";
 
@@ -386,4 +386,20 @@ test("first-owner initialization requires a server-only one-time secret before r
   assert.match(page, /id="firstOwnerBootstrapSecret" type="password"[^>]*required[^>]*minlength="32"/);
   assert.doesNotMatch(page, /const\s+RAM_CLINICS_OWNER_BOOTSTRAP_SECRET\s*=/,
     "the bootstrap secret must not be embedded in the public page");
+});
+
+
+test("trusted Worker booking validator rejects unsupported status values", () => {
+  const base = {
+    name: "Synthetic Test Patient",
+    phone: "01000000000",
+    branch: "الفرع الرئيسي",
+    visitType: "كشف جديد",
+    date: "2032-03-11",
+    time: "16:00",
+    status: "في انتظار تأكيد الريسبشن",
+  };
+  assert.equal(validBookingRecord(base), true);
+  assert.equal(validBookingRecord({ ...base, status: "Confirmed" }), false);
+  assert.equal(validBookingRecord({ ...base, status: "pending" }), false);
 });
