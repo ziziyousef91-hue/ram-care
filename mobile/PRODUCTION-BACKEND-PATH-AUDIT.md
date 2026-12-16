@@ -1,0 +1,32 @@
+# Production Backend Path Audit — 2026-12-16
+
+## Scope and method
+
+Read-only source review of the production branch `ram-care-security-launch-2026-12-09` at commit `144b11f273a93ffcd316dd98581157a722fe68fa`. This is a repository-source audit only; it does not prove what is currently deployed in Cloudflare or Firebase.
+
+## Confirmed from source
+
+- `public/index.html` initializes Firebase project `ram-clinics-f55dd` and contains the approved Pages hostname guard for `ram-clinics-ui.pages.dev`.
+- The main dashboard routes privileged callable operations to the same-origin path `/api/ram-clinics/callable/<name>`.
+- `public/booking.html` targets `/api/ram-clinics/public-booking` and `/api/ram-clinics/health`; its UI blocks submissions unless the host and project checks pass.
+- `functions/index.js` defines Firebase Functions v2 callable handlers and an HTTPS public-booking handler. The source code alone does not prove those functions are deployed.
+- The production branch's `public/_worker.js` header describes it as an isolated diagnostic prototype with no Firebase, clinic data, secrets, role integration, or booking writes. Its implemented route set is prototype-oriented; no production-capable `/api/ram-clinics/callable/*` adapter was found in that file.
+- The repository documentation `docs/CLOUDFLARE-SPARK-BACKEND.md` describes a separate Worker backend implementation branch as not merged/deployed and says the Worker is disabled by default. That design requires a service-account secret and explicit enablement; neither is authorized by this audit.
+
+## Release-blocking gap
+
+There is a source-level contract mismatch between the current client API paths and the production branch's diagnostic Worker implementation. Until the exact deployed Pages routing and backend implementation are verified, the source does not establish that manager, patient/staff linking, session operations, or public booking can work end-to-end through the intended backend.
+
+Do not infer that the deployed Cloudflare Worker is identical to the repository file, or that a Firebase Function is deployed, without checking the actual deployed environment read-only.
+
+## Safe next checks
+
+1. Read the current Cloudflare Pages production deployment commit and build settings without changing them.
+2. Verify, read-only, whether the deployed site serves the expected API routes and inspect only non-sensitive health/configuration responses.
+3. Check the deployed Firebase Functions inventory read-only; do not deploy functions or enable billing.
+4. If the actual route is missing, keep release blocked and compare the separate Spark Worker branch with the current UI contract, including token verification, live account state, role checks, and every direct Firestore operation.
+5. Run the complete synthetic/emulator test suite against the chosen implementation before requesting separate approval for any production change.
+
+## Explicit non-actions
+
+No merge, pull request, deployment, Firebase mutation, Firestore rule change, manager-registry initialization, custom-claim change, Cloudflare setting/secret change, or billing-plan change was made as part of this audit.
