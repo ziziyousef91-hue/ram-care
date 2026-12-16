@@ -578,7 +578,7 @@ function validContact(data) {
     && textField(data, "name", 150, true, true) && textField(data, "phone", 30, true, true)
     && (!Object.hasOwn(data, "updatedAt") || validTimestamp(data.updatedAt));
 }
-function validBookingRecord(data) {
+export function validBookingRecord(data) {
   return onlyKeys(data, ["name", "phone", "branch", "visitType", "date", "time", "status", "arrived", "updatedAt", "patientId"])
     && requiredKeys(data, ["name", "phone", "branch", "visitType", "date", "time", "status"])
     && textField(data, "name", 150, true, true) && textField(data, "phone", 30, true, true)
