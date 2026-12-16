@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import worker from "../public/_worker.js";
-import { buildBookingSlotReservationWrites, bookingSlotLockPath, isActiveConfirmedBooking, isApprovedFirstOwnerEmail, isVerifiedAdminAccount, validatePublicBookingInput } from "../public/ram-clinics-api.js";
+import { buildBookingSlotReservationWrites, bookingSlotLockPath, isActiveConfirmedBooking, isApprovedFirstOwnerEmail, isVerifiedAdminAccount, validatePublicBookingInput, validBookingRecord } from "../public/ram-clinics-api.js";
 
 const ORIGIN = "https://ram-clinics-ui.pages.dev";
 
@@ -42,7 +42,7 @@ function validBooking(now = new Date()) {
 }
 
 
-test("booking slot locks use the same branch/date/time key and reject unsafe path segments", () => {
+test("trusted Worker booking validator rejects unsupported status values", () => {\n  const base = {\n    name: "Synthetic Test Patient",\n    phone: "01000000000",\n    branch: "الفرع الرئيسي",\n    visitType: "كشف جديد",\n    date: "2032-03-11",\n    time: "16:00",\n    status: "في انتظار تأكيد الريسبشن",\n  };\n  assert.equal(validBookingRecord(base), true);\n  assert.equal(validBookingRecord({ ...base, status: "Confirmed" }), false);\n  assert.equal(validBookingRecord({ ...base, status: "pending" }), false);\n});\n\ntest("booking slot locks use the same branch/date/time key and reject unsafe path segments", () => {
   const booking = {
     branch: "فرع التغذية العلاجية",
     date: "2032-03-11",
