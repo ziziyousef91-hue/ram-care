@@ -1030,6 +1030,9 @@ async function run() {
         + " browserConsole=" + JSON.stringify(browserConsole)
         + " pageErrors=" + JSON.stringify(pageErrors) + " cause=" + error.message);
     }
+    // Wait for Firestore acknowledgement to remove the booking-create queue item.
+    // This keeps the offline phase focused on the cancellation attempt alone.
+    await waitForEmptyPendingQueue(page, uid, 20000);
 
     await context.setOffline(true);
     await page.locator('[data-del-bk="' + createdBooking.id + '"]').click();
