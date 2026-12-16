@@ -3504,7 +3504,7 @@
                   </select>
                   <button type="button" class="secondary sm" data-link-bk="${esc(b.id)}">حفظ ربط المريض</button>
                 </div>
-                ${(!["مؤكد", "تم الدخول للطبيب", "ملغي"].includes(b.status)) ? '<button type="button" class="secondary sm" data-confirm-bk="' + esc(b.id) + '">تأكيد الموعد</button>' : ""}
+                ${(!["تم الدخول للطبيب", "ملغي"].includes(b.status)) ? '<button type="button" class="secondary sm" data-confirm-bk="' + esc(b.id) + '">' + (b.status === "مؤكد" ? "مراجعة تأمين الموعد" : "تأكيد الموعد") + '</button>' : ""}
                 ${(!["تم الدخول للطبيب", "ملغي"].includes(b.status) && b.arrived !== true) ? '<button type="button" class="warning sm" data-arrive-bk="' + esc(b.id) + '">تسجيل حضور (Finish)</button>' : ""}
                 ${(!["تم الدخول للطبيب", "ملغي"].includes(b.status) && b.arrived !== true) ? '<button type="button" class="danger sm" data-del-bk="' + esc(b.id) + '">إلغاء</button>' : ""}
               ` : ""}
@@ -3587,7 +3587,14 @@
       });
 
       container.querySelectorAll("[data-del-bk]").forEach(btn => {
-        btn.onclick = () => deleteRecord("bookings", btn.dataset.delBk);
+        btn.onclick = async () => {
+          try {
+            await deleteRecord("bookings", btn.dataset.delBk);
+          } catch (error) {
+            console.error("Booking cancellation failed:", error);
+            alert(error?.message || "لم يتم إلغاء الموعد؛ لم يتم تحرير الوقت المحجوز.");
+          }
+        };
       });
     }
 
