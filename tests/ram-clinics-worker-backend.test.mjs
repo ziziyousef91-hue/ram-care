@@ -165,6 +165,8 @@ test("Worker health exposes only safe metadata and stays disabled without explic
   assert.equal(body.projectId, "ram-clinics-f55dd");
   assert.equal(body.ready, false);
   assert.equal(body.bookingReady, false);
+  assert.equal(body.readinessScope, "configuration-only");
+  assert.equal(Object.hasOwn(body, "diagnostics"), false);
   assert.equal(JSON.stringify(body).includes("private_key"), false);
   assert.equal(JSON.stringify(body).includes("service_account"), false);
 });
