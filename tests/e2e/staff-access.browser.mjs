@@ -1081,7 +1081,7 @@ async function run() {
     assert.deepEqual(workerBookingCalls.map(call => call.action), ["confirm", "cancel"],
       "online cancellation must be delegated to the trusted Worker");
     const cancelledBooking = await waitForDocumentState(testEnv, "ram_care_bookings", createdBooking.id, true);
-    assert.equal(cancelledBooking.status, "ملغي", "online cancellation must persist the cancelled state");
+    assert.equal(cancelledBooking.data?.status, "ملغي", "online cancellation must persist the cancelled state");
     let releasedLockExists = true;
     await testEnv.withSecurityRulesDisabled(async contextWithoutRules => {
       const releasedLock = await getDocFromServer(doc(contextWithoutRules.firestore(), ...lockPath));
