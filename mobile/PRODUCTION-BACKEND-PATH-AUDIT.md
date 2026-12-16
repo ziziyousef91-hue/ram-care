@@ -45,3 +45,27 @@ Checked the public production URLs on 2026-12-16 with GET-only requests; no form
 The live Pages health response does not match the production branch's checked-in diagnostic-only Worker source. This may mean the live deployment is built from another commit/branch or has different routing/configuration. The actual deployed source/commit and Firebase Functions inventory are not exposed by these public GET checks. Therefore the health endpoint is evidence only of configuration diagnostics, not successful Firebase Auth/Firestore operations, valid role enforcement, booking persistence, or native app readiness.
 
 Next read-only verification should establish the Cloudflare deployment's source commit and production branch, then check Firebase Functions inventory through an authorized read-only Firebase console/CLI session. Do not use the health booleans as a substitute for those checks. Avoid exposing this diagnostic endpoint publicly if its detailed configuration booleans are not required; review that separately without changing production during this audit.
+
+
+## Correction after deeper source tracing (2026-12-16)
+
+The initial source finding above was incomplete: `public/_worker.js` imports `./ram-clinics-api.js`, and that module **does implement** the `/api/ram-clinics/*` adapter. The production branch contains `public/ram-clinics-api.js` (blob `f1421ff383358b54968b21b7464abd9ab5ec0af0`), including Firebase ID-token signature/claim verification, disabled-account lookup, explicit callable dispatch, and origin checks. The earlier statement that no production-capable adapter was found in the Worker file should not be read as proof the route is missing; the adapter lives in a separate imported module.
+
+Live read-only deployment metadata from `/api/prototype/build-info` reports:
+- branch: `ram-care-security-launch-2026-12-09`
+- commit: `144b11f273a93ffcd316dd98581157a722fe68fa`
+- preview deployment URL: `https://5330c63f.ram-clinics-ui.pages.dev`
+
+This matches the production branch head inspected in GitHub. The live `/api/ram-clinics/health` route reported `readinessScope: "configuration-only"`, `ready: true`, `bookingReady: true`, and diagnostic booleans true for backend enablement and service-account configuration. This establishes only that the deployment reports its required configuration as present; it does not prove Auth token verification against real sessions, successful authorized Firestore operations, booking persistence, role isolation, or safe owner initialization.
+
+The live GET request to `/api/ram-clinics/public-booking` returned 403 because the handler requires the approved Origin for non-health routes and then requires POST for operations. This unauthenticated, originless GET is not a valid booking test and must not be interpreted as a failed valid booking POST.
+
+## Revised release status
+
+- **Source routing:** confirmed in repository source; Worker imports the production API module.
+- **Deployment identity:** live public build metadata matches the production branch head.
+- **Configuration diagnostics:** live health endpoint reports required configuration as present, but scope is explicitly configuration-only.
+- **End-to-end behavior:** not yet verified by these read-only requests. Need review of test coverage and existing CI logs for API token verification, role-specific operations, and synthetic booking writes; no production mutation is appropriate for this check.
+- **Firebase Functions inventory:** not required to establish that the Pages Worker adapter exists, but should be checked read-only only if determining whether any separate callable functions are deployed. Do not infer deployed Functions from source declarations.
+
+No production settings, secrets, Firestore rules, accounts, manager registry, billing, merge, or deployment were changed.
