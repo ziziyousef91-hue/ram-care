@@ -97,6 +97,15 @@ async function run() {
     );
 
     assert.match(await page.title(), /^RAM CLINICS\s*\|/i, "Pages entrypoint should identify RAM CLINICS");
+    const mainHtml = readFileSync(resolve(publicRoot, "index.html"), "utf8");
+    assert.match(mainHtml, /ram_clinics_language_user_\s*\+\s*nextUid/,
+      "the main app should persist language separately for each authenticated user");
+    assert.match(mainHtml, /setLanguageUser\(user\?\.uid\s*\|\|\s*null\)/,
+      "the main app should switch language context when the authenticated user changes");
+    assert.match(mainHtml, /ramLanguageSelectApp/,
+      "the main app should expose the language selector inside the authenticated dashboard");
+    assert.match(mainHtml, /document\.documentElement\.dir\s*=\s*ramCurrentLanguage\s*===\s*"ar"\s*\?\s*"rtl"\s*:\s*"ltr"/,
+      "the main app should switch document direction with the selected language");
     assert.equal(await page.locator("#ramLoginSubmit").isDisabled(), true,
       "an unapproved Pages preview host must not allow production sign-in");
     assert.equal(await page.locator("#ramAppShell").evaluate(el => el.hasAttribute("inert")), true,
