@@ -241,6 +241,33 @@ async function run() {
       undefined,
       { timeout: 15000 }
     );
+
+    // Language choice must update RTL/LTR immediately and survive a full page reload.
+    await bookingPage.locator("#ramLanguageSelect").selectOption("en");
+    await bookingPage.waitForFunction(
+      () => document.documentElement.lang === "en" && document.documentElement.dir === "ltr",
+      undefined,
+      { timeout: 5000 }
+    );
+    assert.equal(await bookingPage.evaluate(() => localStorage.getItem("ram_clinics_language_guest_v1")), "en",
+      "English selection should be persisted for the public booking page");
+    await bookingPage.reload({ waitUntil: "domcontentloaded" });
+    await bookingPage.waitForFunction(
+      () => document.documentElement.lang === "en" && document.documentElement.dir === "ltr",
+      undefined,
+      { timeout: 5000 }
+    );
+    assert.equal(await bookingPage.locator("#ramLanguageSelect").inputValue(), "en",
+      "the booking language picker should restore English after reload");
+    await bookingPage.locator("#ramLanguageSelect").selectOption("ar");
+    await bookingPage.waitForFunction(
+      () => document.documentElement.lang === "ar" && document.documentElement.dir === "rtl",
+      undefined,
+      { timeout: 5000 }
+    );
+    assert.equal(await bookingPage.evaluate(() => localStorage.getItem("ram_clinics_language_guest_v1")), "ar",
+      "Arabic selection should also be persisted");
+
     assert.match(await bookingPage.title(), /^RAM CLINICS\s*\|\s*حجز موعد$/i,
       "public booking page should have its own RAM CLINICS title");
     assert.equal(await bookingPage.locator("#ramLoginForm").count(), 0,
