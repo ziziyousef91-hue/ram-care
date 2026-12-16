@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import worker from "../public/_worker.js";
-import { isApprovedFirstOwnerEmail, isVerifiedAdminAccount, validatePublicBookingInput } from "../public/ram-clinics-api.js";
+import { buildBookingSlotReservationWrites, bookingSlotLockPath, isActiveConfirmedBooking, isApprovedFirstOwnerEmail, isVerifiedAdminAccount, validatePublicBookingInput } from "../public/ram-clinics-api.js";
 
 const ORIGIN = "https://ram-clinics-ui.pages.dev";
 
@@ -40,6 +40,86 @@ function validBooking(now = new Date()) {
     website: "",
   };
 }
+
+
+test("booking slot locks use the same branch/date/time key and reject unsafe path segments", () => {
+  const booking = {
+    branch: "فرع التغذية العلاجية",
+    date: "2032-03-11",
+    time: "16:30",
+  };
+  assert.equal(
+    bookingSlotLockPath(booking),
+    "ram_care_booking_slot_locks/فرع التغذية العلاجية/dates/2032-03-11/times/16:30",
+  );
+  assert.throws(() => bookingSlotLockPath({ ...booking, branch: "فرع/مخالف" }), /Invalid booking slot key/);
+  assert.equal(isActiveConfirmedBooking({ status: "طلب أونلاين جديد" }), false);
+  assert.equal(isActiveConfirmedBooking({ status: "مؤكد" }), true);
+  assert.equal(isActiveConfirmedBooking({ status: "تم الدخول للطبيب" }), true);
+  assert.equal(isActiveConfirmedBooking({ status: "ملغي", arrived: true }), false);
+});
+
+test("concurrent confirmations for the same slot produce one atomic reservation", async () => {
+  const makeSnapshot = id => ({
+    data: {
+      name: "Synthetic " + id,
+      phone: "01000000000",
+      branch: "الفرع الرئيسي",
+      visitType: "كشف جديد",
+      date: "2032-03-11",
+      time: "16:00",
+      status: "في انتظار تأكيد الريسبشن",
+      arrived: false,
+      updatedAt: "2032-03-10T08:00:00.000Z",
+    },
+    updateTime: "2032-03-10T08:00:00.000Z",
+  });
+  const bookings = new Map([
+    ["book-A", makeSnapshot("A")],
+    ["book-B", makeSnapshot("B")],
+  ]);
+  const documents = new Map();
+  for (const [id, snapshot] of bookings) {
+    documents.set("projects/ram-clinics-f55dd/databases/(default)/documents/ram_care_bookings/" + id, {
+      updateTime: snapshot.updateTime,
+    });
+  }
+
+  // Firestore commit semantics: every precondition is checked before any write is applied.
+  const fakeAtomicCommit = async writes => {
+    for (const write of writes) {
+      if (!write.update) continue;
+      const current = documents.get(write.update.name);
+      if (write.currentDocument?.exists === false && current) {
+        const error = new Error("ALREADY_EXISTS");
+        error.code = "aborted";
+        throw error;
+      }
+      if (write.currentDocument?.updateTime && current?.updateTime !== write.currentDocument.updateTime) {
+        const error = new Error("ABORTED");
+        error.code = "aborted";
+        throw error;
+      }
+    }
+    for (const write of writes) {
+      if (!write.update) continue;
+      documents.set(write.update.name, {
+        updateTime: "2032-03-10T08:00:01.000Z",
+        bookingId: write.update.name.endsWith("/times/16:00") ? write.update.fields?.bookingId?.stringValue : undefined,
+      });
+    }
+  };
+
+  const attempts = [...bookings.entries()].map(([id, snapshot]) => {
+    const reservation = buildBookingSlotReservationWrites(id, snapshot, null, "مؤكد", new Date("2032-03-10T08:00:01.000Z"));
+    return fakeAtomicCommit(reservation.writes);
+  });
+  const results = await Promise.allSettled(attempts);
+  assert.equal(results.filter(result => result.status === "fulfilled").length, 1);
+  assert.equal(results.filter(result => result.status === "rejected").length, 1);
+  const lockPath = "projects/ram-clinics-f55dd/databases/(default)/documents/ram_care_booking_slot_locks/الفرع الرئيسي/dates/2032-03-11/times/16:00";
+  assert.equal(documents.has(lockPath), true);
+});
 
 test("first-manager bootstrap is pinned to the approved clinic handoff email", () => {
   assert.equal(isApprovedFirstOwnerEmail("ramclinics8080@gmail.com"), true);
@@ -143,6 +223,7 @@ test("Worker backend rejects other origins before reading backend settings", asy
 test("Worker privileged endpoints fail closed while the backend enable flag is unset", async () => {
   for (const path of [
     "/api/ram-clinics/callable/listMyPatientBookings",
+    "/api/ram-clinics/callable/updateBookingStatus",
     "/api/ram-clinics/callable/initializeManagerRegistry",
     "/api/ram-clinics/initialize-first-owner",
   ]) {
