@@ -140,7 +140,7 @@ beforeEach(async () => {
       visitType: "Exam",
       date: "2099-01-01",
       time: "10:00",
-      status: "Pending",
+      status: "في انتظار تأكيد الريسبشن",
       arrived: false,
       patientId: PATIENT_ID,
       updatedAt: "2026-12-10T00:00:00.000Z",
@@ -152,7 +152,7 @@ beforeEach(async () => {
       visitType: "Exam",
       date: "2099-01-02",
       time: "11:00",
-      status: "Pending",
+      status: "في انتظار تأكيد الريسبشن",
       arrived: false,
       patientId: OTHER_PATIENT_ID,
       updatedAt: "2026-12-10T00:00:00.000Z",
@@ -184,7 +184,7 @@ test("unauthenticated users cannot read or write protected clinic records", asyn
     visitType: "Exam",
     date: "2099-01-01",
     time: "10:00",
-    status: "Pending",
+    status: "في انتظار تأكيد الريسبشن",
   }));
 });
 
@@ -225,7 +225,7 @@ test("linked patients can read only their own approved profile, treatment plan a
     visitType: "Exam",
     date: "2099-01-03",
     time: "12:00",
-    status: "Pending",
+    status: "في انتظار تأكيد الريسبشن",
     patientId: PATIENT_ID,
   }));
 });
@@ -430,5 +430,24 @@ test("only a trusted admin custom claim unlocks legacy and financial records", a
     bookingsReady: false,
     medicalReady: false,
     treatmentReady: false,
+  }));
+});
+
+
+test("booking status must be one of the supported workflow states", async () => {
+  const db = testEnv.authenticatedContext(RECEPTION_UID).firestore();
+  const valid = {
+    name: "Synthetic Patient",
+    phone: "01000000000",
+    branch: "Test",
+    visitType: "Exam",
+    date: "2099-01-04",
+    time: "13:00",
+    status: "في انتظار تأكيد الريسبشن",
+  };
+  await assertSucceeds(setDoc(doc(db, "ram_care_bookings", "valid-status-booking"), valid));
+  await assertFails(setDoc(doc(db, "ram_care_bookings", "invalid-status-booking"), {
+    ...valid,
+    status: "Confirmed",
   }));
 });
