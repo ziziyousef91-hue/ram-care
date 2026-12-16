@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+  <title id="title">RAM CLINICS</title>
+  <defs>
+    <radialGradient id="bg" cx="48%" cy="35%" r="80%">
+      <stop offset="0" stop-color="#07534f"/>
+      <stop offset="1" stop-color="#003c3b"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff7d6"/>
+      <stop offset=".28" stop-color="#e8c985"/>
+      <stop offset=".52" stop-color="#fff1bf"/>
+      <stop offset=".76" stop-color="#c99c51"/>
+      <stop offset="1" stop-color="#fff0bd"/>
+    </linearGradient>
+    <linearGradient id="goldShade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff8d9"/>
+      <stop offset=".55" stop-color="#e2bc73"/>
+      <stop offset="1" stop-color="#a97736"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="201" fill="none" stroke="url(#gold)" stroke-width="5.5"/>
+  <g stroke="url(#gold)" stroke-linejoin="round" stroke-linecap="round" fill="none">
+    <path stroke-width="13" d="M160 366V148h94c35 0 56 9 74 26"/>
+    <path stroke-width="11" d="M197 249V176h56c14 0 25 2 34 7"/>
+    <path stroke-width="15" d="M174 366h-18"/>
+    <path stroke-width="13" d="M197 365V294c0-23 18-37 42-37h19c28 0 45 15 61 39l45 69h-40l-39-58c-8-12-17-17-30-17h-18v75"/>
+  </g>
+  <path d="M188 289c22-25 53-39 88-54 47-20 79-53 104-106 8 44 1 82-19 111-23 34-62 49-109 57-26 5-47 14-64 30 0-14-1-26 0-38z" fill="url(#goldShade)" stroke="url(#gold)" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M205 290c38-26 77-39 111-65 18-14 33-31 46-52-7 34-24 57-48 74-29 21-68 29-109 43z" fill="#064744"/>
+  <path d="M273 244c5-17 16-33 31-47M286 264c12-4 24-10 35-18" fill="none" stroke="#fff2c6" stroke-width="5" stroke-linecap="round" opacity=".8"/>
+</svg>

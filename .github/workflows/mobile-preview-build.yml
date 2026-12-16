@@ -1,0 +1,68 @@
+name: RAM CLINICS Android Debug Preview
+
+on:
+  push:
+    branches:
+      - 'feature/ram-clinics-native-preview-build-*'
+  pull_request:
+    branches:
+      - 'ram-care-security-launch-2026-12-09'
+      - 'feature/ram-clinics-native-preview-build-*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ram-clinics-android-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-debug-preview:
+    name: Android debug-signed preview APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: mobile/package.json
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install pinned direct dependencies
+        working-directory: mobile
+        run: npm install --no-audit --no-fund
+
+      - name: Generate native project and sync production web files
+        working-directory: mobile
+        run: |
+          npx cap add android
+          npx cap sync android
+          npx @capawesome/capacitor-assets generate --android --iconBackgroundColor '#003c3b' --splashBackgroundColor '#003c3b'
+
+      - name: Build debug APK (not store-ready)
+        working-directory: mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload debug APK for device smoke tests
+        uses: actions/upload-artifact@v4
+        with:
+          name: ram-clinics-android-debug-preview
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
