@@ -1437,13 +1437,10 @@ export async function handleRamClinicsApiRequest(request, env, url = new URL(req
       ready: backendEnabled && serviceAccountReady,
       bookingReady: backendEnabled && serviceAccountReady && rateLimitReady,
       ownerBootstrapConfigured: backendEnabled && serviceAccountReady && ownerBootstrapSecretReady,
-      diagnostics: {
-        backendEnabled,
-        ...serviceAccountDiagnostics,
-        serviceAccountConfigurationValid: serviceAccountReady,
-        rateLimitSecretConfigured: rateLimitReady,
-        ownerBootstrapSecretConfigured: ownerBootstrapSecretReady,
-      },
+      // Keep operational configuration details private. This endpoint is public
+      // and intentionally reports configuration readiness only, never secrets
+      // or per-secret/configuration booleans. It does not verify live Firebase
+      // Auth/Firestore operations and must not be treated as production readiness.
     }, 200);
   }
   if (request.method !== "POST") return send({ error: { code: "method-not-allowed", message: "Method not allowed." } }, 405);
