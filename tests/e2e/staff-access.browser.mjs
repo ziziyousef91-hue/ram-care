@@ -1048,8 +1048,8 @@ async function run() {
     assert.ok(await waitForDocumentState(testEnv, "ram_care_bookings", createdBooking.id, true),
       "offline cancellation must leave the server booking untouched");
     const lockPath = [
-      "ram_care_booking_slot_locks", "الفرع الرئيسي", "dates",
-      "2099-02-10", "times", "19:00",
+      "ram_care_booking_slot_locks", createdBooking.branch, "dates",
+      createdBooking.date, "times", createdBooking.time,
     ];
     const activeLock = await testEnv.withSecurityRulesDisabled(async contextWithoutRules => {
       return getDocFromServer(doc(contextWithoutRules.firestore(), ...lockPath));
