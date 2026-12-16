@@ -165,6 +165,18 @@ async function staticCheck(request, env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    // This module is imported by the Pages Worker at build time, not a public asset.
+    // Keep the implementation source out of the static asset surface.
+    if (url.pathname === "/ram-clinics-api.js" || url.pathname === "/ram-clinics-api.js.map") {
+      return new Response("Not found", {
+        status: 404,
+        headers: {
+          "content-type": "text/plain; charset=utf-8",
+          "cache-control": "no-store",
+          "x-content-type-options": "nosniff",
+        },
+      });
+    }
     if (url.pathname.startsWith("/api/ram-clinics/")) {
       return handleRamClinicsApiRequest(request, env, url);
     }
