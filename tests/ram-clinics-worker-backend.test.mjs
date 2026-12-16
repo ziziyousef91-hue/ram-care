@@ -121,6 +121,18 @@ test("concurrent confirmations for the same slot produce one atomic reservation"
   assert.equal(documents.has(lockPath), true);
 });
 
+
+test("booking management routes confirm, arrival and cancellation through the trusted Worker", async () => {
+  const page = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  assert.match(page, /callWorkerCallable\("updateBookingStatus", data\)/);
+  assert.match(page, /applyServerBookingStatus\(booking, "confirm", btn\)/);
+  assert.match(page, /applyServerBookingStatus\(booking, "arrive", btn\)/);
+  assert.match(page, /callServerBookingStatus\(\{ bookingId: id, action: "cancel" \}\)/);
+  assert.match(page, /status: "في انتظار تأكيد الريسبشن"/);
+  assert.doesNotMatch(page, /b\.status = "مؤكد";/);
+  assert.doesNotMatch(page, /b\.status = "تم الدخول للطبيب";/);
+});
+
 test("first-manager bootstrap is pinned to the approved clinic handoff email", () => {
   assert.equal(isApprovedFirstOwnerEmail("ramclinics8080@gmail.com"), true);
   assert.equal(isApprovedFirstOwnerEmail(" RAMCLINICS8080@GMAIL.COM "), true);
