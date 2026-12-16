@@ -65,7 +65,7 @@ test("proposed Firestore rules enforce direct per-role reads and writes", async 
         visitType: "Exam",
         date: "2099-01-01",
         time: "10:00",
-        status: "Confirmed",
+        status: "مؤكد",
         arrived: false,
         updatedAt: "2026-12-10T00:00:00.000Z",
       });
@@ -158,7 +158,7 @@ test("proposed Firestore rules enforce direct per-role reads and writes", async 
       visitType: "Follow-up",
       date: "2099-01-02",
       time: "10:30",
-      status: "Pending",
+      status: "في انتظار تأكيد الريسبشن",
       arrived: false,
     }));
     await assertFails(setDoc(doc(reception, "ram_care_bookings", "reception-injected-booking"), {
@@ -168,7 +168,7 @@ test("proposed Firestore rules enforce direct per-role reads and writes", async 
       visitType: "Follow-up",
       date: "2099-01-02",
       time: "10:30",
-      status: "Pending",
+      status: "في انتظار تأكيد الريسبشن",
       diagnosis: "Must be rejected",
     }));
     await assertFails(setDoc(doc(doctor, "ram_care_patient_contacts", "doctor-contact-forbidden"), {
