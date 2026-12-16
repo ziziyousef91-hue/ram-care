@@ -1051,10 +1051,12 @@ async function run() {
       "ram_care_booking_slot_locks", createdBooking.branch, "dates",
       createdBooking.date, "times", createdBooking.time,
     ];
-    const activeLock = await testEnv.withSecurityRulesDisabled(async contextWithoutRules => {
-      return getDocFromServer(doc(contextWithoutRules.firestore(), ...lockPath));
+    let activeLockExists = false;
+    await testEnv.withSecurityRulesDisabled(async contextWithoutRules => {
+      const activeLock = await getDocFromServer(doc(contextWithoutRules.firestore(), ...lockPath));
+      activeLockExists = activeLock.exists();
     });
-    assert.equal(activeLock.exists(), true, "confirmed slot must remain locked while cancellation is offline");
+    assert.equal(activeLockExists, true, "confirmed slot must remain locked while cancellation is offline");
     assert.ok(browserDialogs.some(dialog => dialog.type === "alert" && dialog.message.includes("يحتاج اتصالًا")),
       "offline cancellation should clearly tell the user that server connectivity is required");
     assert.deepEqual(workerBookingCalls.map(call => call.action), ["confirm"],
@@ -1077,10 +1079,12 @@ async function run() {
       "online cancellation must be delegated to the trusted Worker");
     const cancelledBooking = await waitForDocumentState(testEnv, "ram_care_bookings", createdBooking.id, true);
     assert.equal(cancelledBooking.status, "ملغي", "online cancellation must persist the cancelled state");
-    const releasedLock = await testEnv.withSecurityRulesDisabled(async contextWithoutRules => {
-      return getDocFromServer(doc(contextWithoutRules.firestore(), ...lockPath));
+    let releasedLockExists = true;
+    await testEnv.withSecurityRulesDisabled(async contextWithoutRules => {
+      const releasedLock = await getDocFromServer(doc(contextWithoutRules.firestore(), ...lockPath));
+      releasedLockExists = releasedLock.exists();
     });
-    assert.equal(releasedLock.exists(), false, "online cancellation must atomically release the slot lock");
+    assert.equal(releasedLockExists, false, "online cancellation must atomically release the slot lock");
     const cancelButtonCount = await page.locator('[data-del-bk="' + createdBooking.id + '"]').count();
     assert.equal(cancelButtonCount, 0, "cancelled booking must no longer offer a second cancellation action");
 
