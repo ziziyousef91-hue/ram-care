@@ -69,3 +69,11 @@ The live GET request to `/api/ram-clinics/public-booking` returned 403 because t
 - **Firebase Functions inventory:** not required to establish that the Pages Worker adapter exists, but should be checked read-only only if determining whether any separate callable functions are deployed. Do not infer deployed Functions from source declarations.
 
 No production settings, secrets, Firestore rules, accounts, manager registry, billing, merge, or deployment were changed.
+
+
+## CI evidence checked
+
+GitHub Actions run `49666463155` for production commit `144b11f273a93ffcd316dd98581157a722fe68fa` completed successfully on 2026-12-15:
+https://github.com/ziziyousef91-hue/ram-care/actions/runs/49666463155
+
+The workflow includes Worker backend tests, Pages route/static guard tests, Firestore rules tests in the local emulator, Cloud Functions tests, first-manager bootstrap integration tests against isolated Auth/Firestore emulators, and browser end-to-end checks against local emulators. The run's overall job conclusion is success. This is useful source/CI evidence, but these tests use repository code and isolated emulators; they are not proof that a real production account or real booking was exercised end-to-end.
