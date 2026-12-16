@@ -7,16 +7,18 @@ This directory is added on top of the production branch `ram-care-security-launc
 - CI builds a debug-signed Android APK for installation and UI smoke tests.
 - The APK is not release-signed and must not be submitted to Google Play.
 - `com.ramclinics.app` is the approved Android application ID for this launch.
-- The Capacitor shell loads the reviewed HTTPS production host. It must not load an unapproved branch preview or HTTP origin.
+- The Capacitor shell loads the reviewed HTTPS production host, keeping Firebase and API requests on the approved origin. It must not load an unapproved branch preview or HTTP origin.
 - Release builds require a clinic-controlled signing key and protected GitHub Actions secrets.
 
 ## Release blockers to resolve before production use
 
-1. Design and test a secure native-to-Worker API origin strategy. The production Worker currently approves the Cloudflare Pages origin; do not broaden CORS or bypass origin checks to make a WebView work.
-2. Complete end-to-end verification for Firebase Auth, Firestore role permissions, bookings, sign-out, and revoked accounts in the native shell.
-3. Add tests proving unverified patients and staff cannot read records, including valid-looking linked profiles.
-4. Obtain the clinic owner's approval for the final Android application ID and use a clinic-controlled signing key. Never commit signing keys or service-account credentials.
+1. Complete end-to-end verification for Firebase Auth, Firestore role permissions, bookings, sign-out, and revoked accounts in the Android shell.
+2. Add tests proving unverified patients and staff cannot read records, including valid-looking linked profiles.
+3. Make the application branch the repository default so GitHub can dispatch its release workflow.
+4. Configure the GitHub Actions `android-release` environment with required owner approval and add `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` as environment secrets. Never commit signing keys or service-account credentials.
 5. Verify account deletion, privacy disclosures, Play Console ownership, upgrade behavior, and a rollback procedure before any store submission.
+
+The manual release workflow only signs from `ram-care-security-launch-2026-12-09`, waits for the protected environment approval, and uploads an AAB artifact. It does not publish to Google Play.
 
 ## Run locally
 

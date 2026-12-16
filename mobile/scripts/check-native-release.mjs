@@ -21,5 +21,9 @@ assert.match(workflow, /bundleRelease/, "The workflow must produce an Android Ap
 assert.doesNotMatch(workflow, /play.*publish|google-play-publisher/i,
   "The workflow must not publish to Google Play without human approval.");
 assert.match(workflow, /ANDROID_KEYSTORE_BASE64/, "The workflow must require a protected signing key.");
+assert.match(workflow, /if: github\.ref == 'refs\/heads\/ram-care-security-launch-2026-12-09'/,
+  "Release signing must only run from the application branch.");
+assert.match(workflow, /name: android-release/,
+  "Release signing must use the protected Android release environment.");
 
 console.log("Native release configuration checks passed.");

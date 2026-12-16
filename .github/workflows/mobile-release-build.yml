@@ -13,6 +13,9 @@ concurrency:
 jobs:
   android-release:
     name: Android signed release bundle
+    if: github.ref == 'refs/heads/ram-care-security-launch-2026-12-09'
+    environment:
+      name: android-release
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -52,8 +55,8 @@ jobs:
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > /tmp/ram-clinics-release.keystore
-          chmod 600 /tmp/ram-clinics-release.keystore
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/ram-clinics-release.keystore"
+          chmod 600 "$RUNNER_TEMP/ram-clinics-release.keystore"
 
       - name: Install pinned direct dependencies
         working-directory: mobile
@@ -75,7 +78,7 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew bundleRelease --no-daemon \
-            -Pandroid.injected.signing.store.file=/tmp/ram-clinics-release.keystore \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/ram-clinics-release.keystore" \
             -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
