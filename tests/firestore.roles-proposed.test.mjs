@@ -116,7 +116,7 @@ beforeEach(async () => {
     await setDoc(doc(db, "ram_care_bookings", "booking-1"), {
       name: "Synthetic Patient", phone: "01000000000", branch: "test",
       visitType: "follow-up", date: "2099-01-01", time: "10:00",
-      status: "مؤكد", arrived: false,
+      status: "في انتظار تأكيد الريسبشن", arrived: false,
     });
     await setDoc(doc(db, "ram_care_patients", "legacy-patient-1"), {
       name: "Synthetic Patient", phone: "01000000000", diagnosis: "legacy test data",
@@ -228,8 +228,12 @@ test("reception can manage booking-only records but cannot smuggle medical or fi
   await assertSucceeds(getDoc(doc(db, "ram_care_bookings", "booking-1")));
   await assertSucceeds(setDoc(doc(db, "ram_care_bookings", "booking-2"), {
     name: "Synthetic New Patient", phone: "01000000002", branch: "test",
-    visitType: "exam", date: "2099-01-02", time: "11:00", status: "مؤكد",
+    visitType: "exam", date: "2099-01-02", time: "11:00", status: "في انتظار تأكيد الريسبشن",
     arrived: false,
+  }));
+  await assertFails(setDoc(doc(db, "ram_care_bookings", "booking-confirm-bypass"), {
+    name: "Synthetic Confirm Bypass", phone: "01000000003", branch: "test",
+    visitType: "exam", date: "2099-01-02", time: "11:30", status: "مؤكد",
   }));
   await assertSucceeds(updateDoc(doc(db, "ram_care_bookings", "booking-1"), {
     status: "ملغي",
@@ -275,10 +279,13 @@ test("booking writes reject malformed date, time, and empty branch values", asyn
     visitType: "exam",
     date: "2099-01-04",
     time: "12:30",
-    status: "مؤكد",
+    status: "في انتظار تأكيد الريسبشن",
   };
 
   await assertSucceeds(setDoc(doc(db, "ram_care_bookings", "valid-format"), valid));
+  await assertFails(setDoc(doc(db, "ram_care_bookings", "confirmed-without-lock"), {
+    ...valid, status: "مؤكد",
+  }));
   await assertFails(setDoc(doc(db, "ram_care_bookings", "invalid-date"), {
     ...valid, date: "next Tuesday",
   }));
@@ -360,7 +367,7 @@ test("withdrawing readiness blocks staff writes to the matching collection", asy
   }));
   await assertSucceeds(setDoc(doc(receptionDb, "ram_care_bookings", "ready-booking"), {
     name: "Ready synthetic booking", phone: "01000000902", branch: "test",
-    visitType: "exam", date: "2099-01-05", time: "13:00", status: "مؤكد",
+    visitType: "exam", date: "2099-01-05", time: "13:00", status: "في انتظار تأكيد الريسبشن",
   }));
 
   await writeReadinessMarker({ bookingsReady: false, contactsReady: false });
@@ -391,17 +398,24 @@ test("staff list queries require an approved schema-audit marker and work for cl
   await assertFails(getDocs(collection(receptionDb, "ram_care_bookings")));
 
   // Simulate an audited clean migration by removing malformed fixtures before approving lists.
-  for (const [collectionName, recordId] of [
-    ["ram_care_patient_contacts", "contaminated-contact"],
-    ["ram_care_bookings", "contaminated-booking"],
-    ["ram_care_bookings", "malformed-booking"],
-    ["ram_care_patient_medical", "contaminated-medical"],
-    ["ram_care_patient_medical", "nested-medical"],
-    ["ram_care_patient_treatment", "contaminated-treatment"],
-    ["ram_care_patient_treatment", "nested-treatment"],
-  ]) {
-    await assertSucceeds(deleteDoc(doc(adminDb, collectionName, recordId)));
-  }
+  // Historical invalid bookings are cleaned by the trusted server during
+  // migration review; even a manager browser client cannot bypass the lock.
+  await assertFails(deleteDoc(doc(adminDb, "ram_care_bookings", "contaminated-booking")));
+  await assertFails(deleteDoc(doc(adminDb, "ram_care_bookings", "malformed-booking")));
+  await testEnv.withSecurityRulesDisabled(async context => {
+    const serverDb = context.firestore();
+    for (const [collectionName, recordId] of [
+      ["ram_care_patient_contacts", "contaminated-contact"],
+      ["ram_care_bookings", "contaminated-booking"],
+      ["ram_care_bookings", "malformed-booking"],
+      ["ram_care_patient_medical", "contaminated-medical"],
+      ["ram_care_patient_medical", "nested-medical"],
+      ["ram_care_patient_treatment", "contaminated-treatment"],
+      ["ram_care_patient_treatment", "nested-treatment"],
+    ]) {
+      await deleteDoc(doc(serverDb, collectionName, recordId));
+    }
+  });
 
   // A client, including the manager, must not be able to create the marker.
   await assertFails(setDoc(doc(adminDb, "ram_care_security_config", "staffCollectionsV1"), {
