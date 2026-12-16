@@ -356,6 +356,52 @@ function makeWrite(path, data, oldSnapshot, options = {}) {
   const write = { update, updateMask: { fieldPaths }, currentDocument };
   return write;
 }
+
+// A nested Firestore document path avoids unsafe encoding of Arabic branch names
+// and gives Firestore Rules the exact same deterministic slot key.
+export function bookingSlotLockPath(booking) {
+  if (!plainObject(booking) || typeof booking.branch !== "string"
+    || !booking.branch.trim() || booking.branch !== booking.branch.trim()
+    || booking.branch.includes("/") || booking.branch === "." || booking.branch === ".."
+    || !validIsoDate(booking.date) || !validTime(booking.time)) {
+    throw new TypeError("Invalid booking slot key.");
+  }
+  return "ram_care_booking_slot_locks/" + booking.branch
+    + "/dates/" + booking.date + "/times/" + booking.time;
+}
+
+export function buildBookingSlotReservationWrites(bookingId, bookingSnapshot, lockSnapshot, nextStatus, now = new Date()) {
+  if (!validDocumentId(bookingId) || !bookingSnapshot?.data
+    || !["مؤكد", "تم الدخول للطبيب"].includes(nextStatus)
+    || !(now instanceof Date) || !Number.isFinite(now.getTime())) {
+    throw new TypeError("Invalid booking reservation input.");
+  }
+  const booking = bookingSnapshot.data;
+  const lockPath = bookingSlotLockPath(booking);
+  const lockData = {
+    bookingId,
+    branch: booking.branch,
+    date: booking.date,
+    time: booking.time,
+    active: true,
+    updatedAt: now.toISOString(),
+  };
+  const updatedBooking = {
+    ...booking,
+    status: nextStatus,
+    arrived: nextStatus === "تم الدخول للطبيب" ? true : booking.arrived === true,
+    updatedAt: now.toISOString(),
+  };
+  return {
+    lockPath,
+    updatedBooking,
+    writes: [
+      makeWrite(lockPath, lockData, lockSnapshot, { createOnly: !lockSnapshot }),
+      makeWrite("ram_care_bookings/" + bookingId, updatedBooking, bookingSnapshot),
+    ],
+  };
+}
+
 async function fsSet(env, path, data, options = {}) {
   const oldSnapshot = options.createOnly ? null : await fsGet(env, path);
   if (options.createOnly && await fsGet(env, path)) fail("already-exists", "السجل موجود بالفعل ولم يتم استبداله.", 409);
@@ -476,6 +522,29 @@ async function requireCurrentAdmin(env, tokenClaims, { allowUninitializedRegistr
   }
   return { uid, user };
 }
+
+async function requireBookingManagementAccess(env, tokenClaims) {
+  if (tokenClaims.admin === true) {
+    await requireCurrentAdmin(env, tokenClaims);
+    return;
+  }
+  if (tokenClaims.email_verified !== true) {
+    fail("failed-precondition", "أكدي البريد الإلكتروني قبل إدارة المواعيد.", 409);
+  }
+  const user = await authUserByUid(env, tokenClaims.sub);
+  if (user.disabled || !user.emailVerified || user.customClaims.admin === true) {
+    fail("permission-denied", "الحساب غير مؤهل لإدارة المواعيد.", 403);
+  }
+  const profileDoc = await fsGet(env, USER_PROFILE_PREFIX + tokenClaims.sub);
+  const profile = profileDoc?.data || {};
+  if (sortedKeys(profile) !== "active,role" || profile.role !== "reception" || profile.active !== true) {
+    fail("permission-denied", "تأكيد المواعيد متاح للمدير أو الاستقبال النشط فقط.", 403);
+  }
+  const readinessDoc = await fsGet(env, STAFF_MARKER_PATH);
+  if (!readinessDoc?.data || readinessDoc.data.bookingsReady !== true) {
+    fail("failed-precondition", "وصول الاستقبال للمواعيد غير معتمد بعد.", 409);
+  }
+}
 function sortedKeys(data) {
   return Object.keys(data || {}).sort().join(",");
 }
@@ -513,12 +582,115 @@ function validBookingRecord(data) {
   return onlyKeys(data, ["name", "phone", "branch", "visitType", "date", "time", "status", "arrived", "updatedAt", "patientId"])
     && requiredKeys(data, ["name", "phone", "branch", "visitType", "date", "time", "status"])
     && textField(data, "name", 150, true, true) && textField(data, "phone", 30, true, true)
-    && textField(data, "branch", 120, true, true) && textField(data, "visitType", 80, true, true)
+    && textField(data, "branch", 120, true, true) && !data.branch.includes("/")
+    && data.branch !== "." && data.branch !== ".."
+    && textField(data, "visitType", 80, true, true)
     && validIsoDate(data.date) && validTime(data.time) && textField(data, "status", 80, true)
     && (!Object.hasOwn(data, "arrived") || typeof data.arrived === "boolean")
     && (!Object.hasOwn(data, "patientId") || (validDocumentId(data.patientId) && data.patientId.length <= 512))
     && (!Object.hasOwn(data, "updatedAt") || validTimestamp(data.updatedAt));
 }
+export function isActiveConfirmedBooking(data) {
+  return Boolean(data && data.status !== "ملغي"
+    && (data.arrived === true || data.status === "مؤكد" || data.status === "تم الدخول للطبيب"));
+}
+
+function isValidBookingSlotLock(snapshot, bookingId, booking) {
+  const lock = snapshot?.data;
+  return Boolean(lock
+    && sortedKeys(lock) === "active,bookingId,branch,date,time,updatedAt"
+    && lock.active === true
+    && lock.bookingId === bookingId
+    && lock.branch === booking.branch
+    && lock.date === booking.date
+    && lock.time === booking.time
+    && validTimestamp(lock.updatedAt));
+}
+
+async function updateBookingStatus(env, tokenClaims, data) {
+  await requireBookingManagementAccess(env, tokenClaims);
+  if (!onlyKeys(data, ["bookingId", "action"]) || !requiredKeys(data, ["bookingId", "action"])
+    || !validDocumentId(data.bookingId) || data.bookingId.length > 512
+    || !["confirm", "arrive", "cancel"].includes(data.action)) {
+    fail("invalid-argument", "معرّف الموعد أو العملية غير صالح.");
+  }
+
+  const bookingId = data.bookingId;
+  const action = data.action;
+  const bookingPath = "ram_care_bookings/" + bookingId;
+  const initial = await fsGet(env, bookingPath);
+  if (!initial) fail("not-found", "الموعد غير موجود.", 404);
+  if (!validBookingRecord(initial.data)) fail("failed-precondition", "سجل الموعد غير سليم؛ لم يتغير.", 409);
+  const lockPath = bookingSlotLockPath(initial.data);
+
+  if (action === "cancel") {
+    if (initial.data.arrived === true || initial.data.status === "تم الدخول للطبيب") {
+      fail("failed-precondition", "لا يمكن إلغاء موعد تم تسجيل حضور المريض فيه.", 409);
+    }
+    if (initial.data.status === "ملغي") return { success: true, bookingId, status: "ملغي", arrived: false, alreadyUpdated: true };
+    const lock = await fsGet(env, lockPath);
+    if (lock && !isValidBookingSlotLock(lock, bookingId, initial.data)) {
+      fail("already-exists", "وقت الموعد مرتبط بحجز آخر؛ لم يتم تحريره.", 409);
+    }
+    const updatedBooking = {
+      ...initial.data,
+      status: "ملغي",
+      arrived: false,
+      updatedAt: new Date().toISOString(),
+    };
+    const writes = [makeWrite(bookingPath, updatedBooking, initial)];
+    if (lock) writes.push({ delete: docResource(lockPath), currentDocument: { updateTime: lock.updateTime } });
+    await fsCommit(env, writes);
+    return { success: true, bookingId, status: "ملغي", arrived: false };
+  }
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const bookingSnapshot = attempt === 0 ? initial : await fsGet(env, bookingPath);
+    if (!bookingSnapshot || !validBookingRecord(bookingSnapshot.data)) {
+      fail("failed-precondition", "تعذر إعادة قراءة الموعد بأمان؛ لم يتغير.", 409);
+    }
+    const booking = bookingSnapshot.data;
+    if (booking.status === "ملغي") fail("failed-precondition", "هذا الموعد ملغي؛ أنشئي طلبًا جديدًا بدل إعادة تفعيله.", 409);
+
+    const lockSnapshot = await fsGet(env, lockPath);
+    if (lockSnapshot && !isValidBookingSlotLock(lockSnapshot, bookingId, booking)) {
+      fail("already-exists", "هذا الوقت محجوز بالفعل في الفرع والتاريخ المحددين.", 409);
+    }
+
+    const sameDate = await fsQueryEqual(env, "ram_care_bookings", "date", booking.date, 501);
+    if (sameDate.length >= 501) {
+      fail("resource-exhausted", "تعذر التحقق من المواعيد المؤكدة بأمان؛ لم يتغير الموعد.", 503);
+    }
+    const conflictingBooking = sameDate.find(({ id, data: row }) =>
+      id !== bookingId && row.branch === booking.branch && row.time === booking.time
+      && isActiveConfirmedBooking(row)
+    );
+    if (conflictingBooking) fail("already-exists", "هذا الوقت مؤكد بالفعل في الفرع المختار. اختاري وقتًا آخر.", 409);
+
+    const nextStatus = action === "arrive" ? "تم الدخول للطبيب" : "مؤكد";
+    if (lockSnapshot && isActiveConfirmedBooking(booking)
+      && (action === "confirm" || booking.status === "تم الدخول للطبيب")) {
+      return { success: true, bookingId, status: booking.status, arrived: booking.arrived === true, alreadyUpdated: true };
+    }
+
+    const reservation = buildBookingSlotReservationWrites(
+      bookingId, bookingSnapshot, lockSnapshot, nextStatus, new Date(),
+    );
+    try {
+      await fsCommit(env, reservation.writes);
+      return {
+        success: true,
+        bookingId,
+        status: reservation.updatedBooking.status,
+        arrived: reservation.updatedBooking.arrived === true,
+      };
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.code !== "aborted" || attempt === 1) throw error;
+    }
+  }
+  fail("aborted", "تغيّرت حالة الموعد بالتزامن. حدّثي القائمة ثم أعيدي المحاولة.", 409);
+}
+
 function validMedical(data) {
   return onlyKeys(data, ["history", "diagnosis", "clinicalNotes", "updatedAt", "updatedBy"])
     && textField(data, "history", 10000) && textField(data, "diagnosis", 10000)
@@ -1168,8 +1340,7 @@ async function submitPublicBooking(env, request, input) {
     const slotAlreadyConfirmed = sameDate.some(({ data }) =>
       data.branch === validation.data.branch
       && data.time === validation.data.time
-      && data.status !== "ملغي"
-      && (data.arrived === true || data.status === "مؤكد" || data.status === "تم الدخول للطبيب")
+      && isActiveConfirmedBooking(data)
     );
     if (slotAlreadyConfirmed) {
       return { status: 409, body: { success: false, message: "هذا الوقت مؤكد بالفعل في الفرع المختار. اختاري وقتًا آخر." } };
@@ -1213,6 +1384,7 @@ async function handleCallable(env, tokenClaims, name, data) {
     case "revokeManagerRole": return revokeManagerRole(env, tokenClaims, data);
     case "listMyAssignedSessions": return listMyAssignedSessions(env, tokenClaims);
     case "updateMyAssignedSessionStatus": return updateMyAssignedSessionStatus(env, tokenClaims, data);
+    case "updateBookingStatus": return updateBookingStatus(env, tokenClaims, data);
     case "listMyPatientBookings": return listMyPatientBookings(env, tokenClaims);
     case "initializeFirstOwner": return initializeFirstOwner(env, tokenClaims, data);
     default: fail("not-found", "عملية الخادم غير معروفة.", 404);
