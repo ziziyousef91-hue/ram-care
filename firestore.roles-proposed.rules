@@ -172,6 +172,7 @@ service cloud.firestore {
         && data.name is string && data.name.size() > 0 && data.name.size() <= 150
         && data.phone is string && data.phone.size() > 0 && data.phone.size() <= 30
         && data.branch is string && data.branch.size() > 0 && data.branch.size() <= 120
+        && data.branch.matches('^[^/]+$') && data.branch != "." && data.branch != ".."
         && data.visitType is string && data.visitType.size() > 0 && data.visitType.size() <= 80
         && data.date is string
         && (
@@ -191,6 +192,45 @@ service cloud.firestore {
 
     function validBookingRecord() {
       return safeBookingRecord(request.resource.data);
+    }
+
+    function bookingSlotLockPath(data) {
+      return /databases/$(database)/documents/ram_care_booking_slot_locks/$(data.branch)/dates/$(data.date)/times/$(data.time);
+    }
+
+    function bookingNeedsSlotLock(data) {
+      return data.status in ["مؤكد", "تم الدخول للطبيب"]
+        || (data.keys().hasAny(["arrived"]) && data.arrived == true);
+    }
+
+    function bookingSlotLockMatches(data, bookingId) {
+      return exists(bookingSlotLockPath(data))
+        && get(bookingSlotLockPath(data)).data.keys().hasOnly([
+          "bookingId", "branch", "date", "time", "active", "updatedAt"
+        ])
+        && get(bookingSlotLockPath(data)).data.keys().hasAll([
+          "bookingId", "branch", "date", "time", "active", "updatedAt"
+        ])
+        && get(bookingSlotLockPath(data)).data.bookingId == bookingId
+        && get(bookingSlotLockPath(data)).data.branch == data.branch
+        && get(bookingSlotLockPath(data)).data.date == data.date
+        && get(bookingSlotLockPath(data)).data.time == data.time
+        && get(bookingSlotLockPath(data)).data.active == true;
+    }
+
+    function bookingCreateAllowed(bookingId) {
+      return validBookingRecord()
+        && (!bookingNeedsSlotLock(request.resource.data)
+          || bookingSlotLockMatches(request.resource.data, bookingId));
+    }
+
+    function bookingUpdateAllowed(bookingId) {
+      return validBookingRecord()
+        && (
+          (!bookingNeedsSlotLock(resource.data) && !bookingNeedsSlotLock(request.resource.data))
+          || (bookingNeedsSlotLock(request.resource.data)
+            && bookingSlotLockMatches(request.resource.data, bookingId))
+        );
     }
 
     function safeContactRecord(data) {
@@ -304,6 +344,11 @@ service cloud.firestore {
       allow update: if isAdmin() && validSessionRecord(sessionId);
       allow delete: if isAdmin();
     }
+    // Slot locks are server-owned. The catch-all rule below also excludes this collection.
+    match /ram_care_booking_slot_locks/{branchId}/dates/{dateId}/times/{timeId} {
+      allow read, write: if false;
+    }
+
     // Booking records contain scheduling/contact fields only. Clinical fields
     // are explicitly disallowed so reception-accessible bookings cannot leak them.
     match /ram_care_bookings/{bookingId} {
@@ -315,9 +360,14 @@ service cloud.firestore {
       // that validates the profile and projects only scheduling fields.
       allow list: if isAdmin()
         || (hasActiveRole(["reception", "doctor", "nursing"]) && staffCollectionApproved("bookings"));
-      allow create, update: if (isAdmin() || (hasActiveRole(["reception"]) && staffCollectionApproved("bookings")))
-        && validBookingRecord();
-      allow delete: if isAdmin() || (hasActiveRole(["reception"]) && staffCollectionApproved("bookings") && safeBookingRecord(resource.data));
+      allow create: if (isAdmin() || (hasActiveRole(["reception"]) && staffCollectionApproved("bookings")))
+        && bookingCreateAllowed(bookingId);
+      allow update: if (isAdmin() || (hasActiveRole(["reception"]) && staffCollectionApproved("bookings")))
+        && bookingUpdateAllowed(bookingId);
+      // Active reservations must be cancelled through the Worker so the booking
+      // and its slot lock are released in one atomic Firestore commit.
+      allow delete: if (isAdmin() || (hasActiveRole(["reception"]) && staffCollectionApproved("bookings")))
+        && safeBookingRecord(resource.data) && !bookingNeedsSlotLock(resource.data);
     }
 
     // New separated contact/admin data. The field allowlist prevents clinical
@@ -403,6 +453,7 @@ service cloud.firestore {
         && collectionName != "ram_care_users"
         && collectionName != "ram_care_security_config"
         && collectionName != "ram_care_bookings"
+        && collectionName != "ram_care_booking_slot_locks"
         && collectionName != "ram_care_patient_contacts"
         && collectionName != "ram_care_patient_medical"
         && collectionName != "ram_care_patient_treatment"

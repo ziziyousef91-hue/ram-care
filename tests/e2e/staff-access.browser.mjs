@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { encryptBackup } from "../../backup-crypto.js";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
-import { collection, doc, getDocFromServer, getDocs, setDoc, updateDoc } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDocFromServer, getDocs, setDoc, updateDoc, writeBatch } from "firebase/firestore";
 
 const PROJECT_ID = "demo-ram-care-security-roles-test";
 const AUTH_EMULATOR = "http://127.0.0.1:9099";
@@ -776,6 +776,7 @@ async function run() {
     const pageErrors = [];
     const browserConsole = [];
     const browserDialogs = [];
+    const workerBookingCalls = [];
     page.on("pageerror", error => pageErrors.push(error.message));
     page.on("console", message => {
       if (message.type() === "error") browserConsole.push(message.text());
@@ -784,6 +785,75 @@ async function run() {
       browserDialogs.push({ type: dialog.type(), message: dialog.message() });
       if (dialog.type() === "confirm") await dialog.accept();
       else await dialog.dismiss();
+    });
+    // The browser E2E server intentionally serves static pages only. Provide an
+    // isolated Worker endpoint adapter that applies status + slot-lock writes
+    // to the Firestore emulator, without touching production accounts or data.
+    await page.route("**/api/ram-clinics/callable/updateBookingStatus", async route => {
+      const requestBody = route.request().postDataJSON() || {};
+      const data = requestBody.data || requestBody;
+      workerBookingCalls.push({ bookingId: data.bookingId, action: data.action });
+      try {
+        let responseData;
+        await testEnv.withSecurityRulesDisabled(async contextWithoutRules => {
+          const db = contextWithoutRules.firestore();
+          const bookingRef = doc(db, "ram_care_bookings", data.bookingId);
+          const bookingSnapshot = await getDocFromServer(bookingRef);
+          if (!bookingSnapshot.exists()) throw new Error("booking-not-found");
+          const booking = bookingSnapshot.data();
+          const lockRef = doc(
+            db,
+            "ram_care_booking_slot_locks", booking.branch,
+            "dates", booking.date, "times", booking.time,
+          );
+          const lockSnapshot = await getDocFromServer(lockRef);
+          const lock = lockSnapshot.exists() ? lockSnapshot.data() : null;
+          if (lock && lock.bookingId !== data.bookingId) throw new Error("slot-already-owned");
+          const now = new Date().toISOString();
+          const batch = writeBatch(db);
+          if (data.action === "confirm") {
+            batch.set(lockRef, {
+              bookingId: data.bookingId,
+              branch: booking.branch,
+              date: booking.date,
+              time: booking.time,
+              active: true,
+              updatedAt: now,
+            });
+            batch.update(bookingRef, {
+              status: "مؤكد",
+              arrived: false,
+              updatedAt: now,
+            });
+            responseData = { success: true, bookingId: data.bookingId, status: "مؤكد", arrived: false };
+          } else if (data.action === "cancel") {
+            if (booking.arrived === true || booking.status === "تم الدخول للطبيب") {
+              throw new Error("booking-already-arrived");
+            }
+            if (lock) batch.delete(lockRef);
+            batch.update(bookingRef, {
+              status: "ملغي",
+              arrived: false,
+              updatedAt: now,
+            });
+            responseData = { success: true, bookingId: data.bookingId, status: "ملغي", arrived: false };
+          } else {
+            throw new Error("unsupported-booking-action");
+          }
+          await batch.commit();
+        });
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ data: responseData }),
+        });
+      } catch (error) {
+        await route.fulfill({
+          status: error.message === "slot-already-owned" ? 409 : 400,
+          contentType: "application/json",
+          body: JSON.stringify({ error: { code: "failed-precondition", message: error.message } }),
+        });
+      }
     });
 
     await page.goto("http://127.0.0.1:" + address.port + "/", { waitUntil: "networkidle" });
@@ -960,44 +1030,66 @@ async function run() {
         + " browserConsole=" + JSON.stringify(browserConsole)
         + " pageErrors=" + JSON.stringify(pageErrors) + " cause=" + error.message);
     }
+    // Wait for Firestore acknowledgement to remove the booking-create queue item.
+    // This keeps the offline phase focused on the cancellation attempt alone.
+    await waitForEmptyPendingQueue(page, uid, 20000);
 
     await context.setOffline(true);
     await page.locator('[data-del-bk="' + createdBooking.id + '"]').click();
     await page.waitForFunction(
-      name => !document.querySelector("#bookingsList")?.textContent?.includes(name),
+      name => document.querySelector("#bookingsList")?.textContent?.includes(name),
       bookingName,
       { timeout: 10000 }
     );
-    const deleteQueue = await page.evaluate(staffUid => {
+    const offlineCancelState = await page.evaluate(staffUid => {
       const raw = localStorage.getItem("ram_care_v3_" + encodeURIComponent(staffUid) + "_pending_operations");
       return raw ? JSON.parse(raw) : null;
     }, uid);
-    assert.equal(deleteQueue?.ownerUid, uid, "delete operation must remain bound to the staff UID");
-    assert.ok(deleteQueue?.operations?.some(operation =>
-      operation.op === "delete" && operation.type === "bookings" && operation.id === createdBooking.id
-    ), "offline booking delete must be queued");
+    assert.ok(!offlineCancelState?.operations?.some(operation =>
+      operation.type === "bookings" && operation.id === createdBooking.id
+    ), "offline cancellation must not create a local delete or update queue item");
     assert.ok(await waitForDocumentState(testEnv, "ram_care_bookings", createdBooking.id, true),
-      "server record must not be deleted before reconnection");
+      "offline cancellation must leave the server booking untouched");
+    const lockPath = [
+      "ram_care_booking_slot_locks", createdBooking.branch, "dates",
+      createdBooking.date, "times", createdBooking.time,
+    ];
+    let activeLockExists = false;
+    await testEnv.withSecurityRulesDisabled(async contextWithoutRules => {
+      const activeLock = await getDocFromServer(doc(contextWithoutRules.firestore(), ...lockPath));
+      activeLockExists = activeLock.exists();
+    });
+    assert.equal(activeLockExists, true, "confirmed slot must remain locked while cancellation is offline");
+    assert.ok(browserDialogs.some(dialog => dialog.type === "alert" && dialog.message.includes("إلغاء الموعد يحتاج اتصالًا بالخادم")),
+      "offline cancellation should clearly tell the user that server connectivity is required");
+    assert.deepEqual(workerBookingCalls.map(call => call.action), ["confirm"],
+      "offline cancellation must not call the Worker");
 
     await context.setOffline(false);
     await page.waitForFunction(() => navigator.onLine, undefined, { timeout: 10000 });
-    await page.evaluate(() => window.dispatchEvent(new Event("online")));
-    // Queue entries are removed only after the Firestore write is acknowledged.
-    // Wait for that acknowledgement before checking the emulator REST mirror.
-    try {
-      await waitForEmptyPendingQueue(page, uid, 20000);
-    } catch (error) {
-      const diagnostics = await page.evaluate(staffUid => ({
-        status: document.querySelector("#syncStatus")?.textContent || "",
-        online: navigator.onLine,
-        queue: localStorage.getItem("ram_care_v3_" + encodeURIComponent(staffUid) + "_pending_operations"),
-      }), uid);
-      const serverRecord = await fetchEmulatorDocument("ram_care_bookings", createdBooking.id);
-      throw new Error("Offline booking delete did not finish syncing. diagnostics="
-        + JSON.stringify(diagnostics) + " serverRecord=" + JSON.stringify(serverRecord)
-        + " cause=" + error.message);
-    }
-    await waitForDocumentState(testEnv, "ram_care_bookings", createdBooking.id, false, 30000);
+    await page.locator('[data-del-bk="' + createdBooking.id + '"]').click();
+    await page.waitForFunction(
+      name => {
+        const row = [...document.querySelectorAll("#bookingsList tr, #bookingsList .booking-card")]
+          .find(item => item.textContent?.includes(name));
+        return row?.textContent?.includes("ملغي")
+          || document.querySelector("#bookingsList")?.textContent?.includes("ملغي");
+      },
+      bookingName,
+      { timeout: 10000 }
+    );
+    assert.deepEqual(workerBookingCalls.map(call => call.action), ["confirm", "cancel"],
+      "online cancellation must be delegated to the trusted Worker");
+    const cancelledBooking = await waitForDocumentState(testEnv, "ram_care_bookings", createdBooking.id, true);
+    assert.equal(cancelledBooking.data?.status, "ملغي", "online cancellation must persist the cancelled state");
+    let releasedLockExists = true;
+    await testEnv.withSecurityRulesDisabled(async contextWithoutRules => {
+      const releasedLock = await getDocFromServer(doc(contextWithoutRules.firestore(), ...lockPath));
+      releasedLockExists = releasedLock.exists();
+    });
+    assert.equal(releasedLockExists, false, "online cancellation must atomically release the slot lock");
+    const cancelButtonCount = await page.locator('[data-del-bk="' + createdBooking.id + '"]').count();
+    assert.equal(cancelButtonCount, 0, "cancelled booking must no longer offer a second cancellation action");
 
     await testEnv.withSecurityRulesDisabled(async (contextWithoutRules) => {
       await updateDoc(
