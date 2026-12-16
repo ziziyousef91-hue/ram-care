@@ -1203,6 +1203,7 @@
     const callServerRevokeManagerRole = (data = {}) => callWorkerCallable("revokeManagerRole", data);
     const callServerListMyAssignedSessions = (data = {}) => callWorkerCallable("listMyAssignedSessions", data);
     const callServerUpdateMyAssignedSessionStatus = (data = {}) => callWorkerCallable("updateMyAssignedSessionStatus", data);
+    const callServerBookingStatus = (data = {}) => callWorkerCallable("updateBookingStatus", data);
     const cols = {
       bookings: collection(db, "ram_care_bookings"),
       sessions: collection(db, "ram_care_sessions"),
@@ -1971,6 +1972,27 @@
       if (!isUserAuthenticated || !activeUserUid || queueRestoreBlocked) {
         setStatus("لم يتم حذف السجل لأن جلسة الحساب أو قائمة الأوفلاين تحتاج مراجعة.");
         throw new Error("Deleting is blocked until the active queue is verified.");
+      }
+      if (type === "bookings") {
+        if (!["admin", "reception"].includes(currentRole)) {
+          setStatus("إلغاء المواعيد متاح للمدير أو الاستقبال فقط.");
+          throw new Error("This role cannot cancel bookings.");
+        }
+        if (!navigator.onLine) {
+          setStatus("إلغاء الموعد يحتاج اتصالًا بالخادم حتى يُحرر الوقت بأمان.");
+          throw new Error("Booking cancellation requires an online server connection.");
+        }
+        const result = await callServerBookingStatus({ bookingId: id, action: "cancel" });
+        const booking = state.bookings.find(item => item && item.id === id);
+        if (booking) {
+          booking.status = result.data.status;
+          booking.arrived = false;
+          booking.updatedAt = new Date().toISOString();
+        }
+        storeUserCacheArray("bookings", state.bookings);
+        renderBookings();
+        setStatus("تم إلغاء الموعد وتحرير الوقت المحجوز بأمان.");
+        return;
       }
       if (currentRole !== "admin") {
         if (currentRole !== "reception" || type !== "bookings") {
@@ -3420,7 +3442,7 @@
         visitType: document.getElementById("bkVisitType").value,
         date,
         time,
-        status: currentRole === "patient" ? "في انتظار تأكيد الريسبشن" : "مؤكد",
+        status: "في انتظار تأكيد الريسبشن",
         arrived: false,
         updatedAt: new Date().toISOString()
       };
@@ -3434,6 +3456,23 @@
         console.error("Booking save rejected:", error);
         alert("لم يتم حفظ الحجز. راجعي رسالة حالة المزامنة أو صلاحيات الحساب ثم حاولي مرة أخرى.");
         return;
+      }
+      if (["admin", "reception"].includes(currentRole) && navigator.onLine) {
+        try {
+          const confirmed = await callServerBookingStatus({ bookingId: item.id, action: "confirm" });
+          const savedBooking = state.bookings.find(booking => booking && booking.id === item.id);
+          if (savedBooking) {
+            savedBooking.status = confirmed.data.status;
+            savedBooking.arrived = confirmed.data.arrived === true;
+            savedBooking.updatedAt = new Date().toISOString();
+          }
+          storeUserCacheArray("bookings", state.bookings);
+          renderBookings();
+          setStatus("تم تأكيد الموعد وحجز وقته بشكل ذري.");
+        } catch (error) {
+          setStatus("تم تسجيل الطلب لكنه ما زال غير مؤكد؛ راجعي تعارض الموعد ثم أعيدي التأكيد. " + (error?.message || ""));
+          alert("تم حفظ الطلب في قائمة المواعيد، لكن لم يتم تأكيده. قد يكون الوقت تأكد لحجز آخر؛ راجعي الرسالة وحالة الموعد.");
+        }
       }
       e.target.reset();
     });
@@ -3465,9 +3504,9 @@
                   </select>
                   <button type="button" class="secondary sm" data-link-bk="${esc(b.id)}">حفظ ربط المريض</button>
                 </div>
-                <button type="button" class="secondary sm" data-confirm-bk="${esc(b.id)}">تأكيد الموعد</button>
-                <button type="button" class="warning sm" data-arrive-bk="${esc(b.id)}">تسجيل حضور (Finish)</button>
-                <button type="button" class="danger sm" data-del-bk="${esc(b.id)}">إلغاء</button>
+                ${(!["مؤكد", "تم الدخول للطبيب", "ملغي"].includes(b.status)) ? '<button type="button" class="secondary sm" data-confirm-bk="' + esc(b.id) + '">تأكيد الموعد</button>' : ""}
+                ${(!["تم الدخول للطبيب", "ملغي"].includes(b.status) && b.arrived !== true) ? '<button type="button" class="warning sm" data-arrive-bk="' + esc(b.id) + '">تسجيل حضور (Finish)</button>' : ""}
+                ${(!["تم الدخول للطبيب", "ملغي"].includes(b.status) && b.arrived !== true) ? '<button type="button" class="danger sm" data-del-bk="' + esc(b.id) + '">إلغاء</button>' : ""}
               ` : ""}
             </div>
           </article>
@@ -3508,24 +3547,42 @@
         };
       });
 
+      async function applyServerBookingStatus(booking, action, button) {
+        if (!booking || !["admin", "reception"].includes(currentRole)) return;
+        if (!navigator.onLine) {
+          alert("تأكيد الموعد أو تسجيل الحضور يحتاج اتصالًا بالخادم؛ لم يتم تغيير الحالة.");
+          return;
+        }
+        if (button) button.disabled = true;
+        try {
+          const result = await callServerBookingStatus({ bookingId: booking.id, action });
+          const savedBooking = state.bookings.find(item => item && item.id === booking.id);
+          if (savedBooking) {
+            savedBooking.status = result.data.status;
+            savedBooking.arrived = result.data.arrived === true;
+            savedBooking.updatedAt = new Date().toISOString();
+          }
+          storeUserCacheArray("bookings", state.bookings);
+          renderBookings();
+          setStatus(action === "arrive" ? "تم تسجيل الحضور مع الحفاظ على قفل الموعد." : "تم تأكيد الموعد وحجز وقته بشكل ذري.");
+        } catch (error) {
+          if (button) button.disabled = false;
+          console.error("Server booking status update failed:", error);
+          alert(error?.message || "لم يتم تغيير حالة الموعد؛ لم يتم تجاوز تعارض المواعيد.");
+        }
+      }
+
       container.querySelectorAll("[data-confirm-bk]").forEach(btn => {
         btn.onclick = async () => {
-          const b = state.bookings.find(x => x.id === btn.dataset.confirmBk);
-          if (!b) return;
-          b.status = "مؤكد";
-          b.updatedAt = new Date().toISOString();
-          await saveRecord("bookings", b);
+          const booking = state.bookings.find(item => item && item.id === btn.dataset.confirmBk);
+          await applyServerBookingStatus(booking, "confirm", btn);
         };
       });
 
       container.querySelectorAll("[data-arrive-bk]").forEach(btn => {
         btn.onclick = async () => {
-          const b = state.bookings.find(x => x.id === btn.dataset.arriveBk);
-          if (!b) return;
-          b.arrived = true;
-          b.status = "تم الدخول للطبيب";
-          b.updatedAt = new Date().toISOString();
-          await saveRecord("bookings", b);
+          const booking = state.bookings.find(item => item && item.id === btn.dataset.arriveBk);
+          await applyServerBookingStatus(booking, "arrive", btn);
         };
       });
 
