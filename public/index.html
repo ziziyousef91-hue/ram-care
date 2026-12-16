@@ -1980,7 +1980,7 @@
         }
         if (!navigator.onLine) {
           setStatus("إلغاء الموعد يحتاج اتصالًا بالخادم حتى يُحرر الوقت بأمان.");
-          throw new Error("Booking cancellation requires an online server connection.");
+          throw new Error("إلغاء الموعد يحتاج اتصالًا بالخادم حتى يُحرر الوقت بأمان.");
         }
         const result = await callServerBookingStatus({ bookingId: id, action: "cancel" });
         const booking = state.bookings.find(item => item && item.id === id);
