@@ -6,7 +6,7 @@ on:
       - 'feature/ram-clinics-native-preview-build-*'
   pull_request:
     branches:
-      - 'ram-clinics-security-launch-2026-12-09'
+      - 'ram-care-security-launch-2026-12-09'
       - 'feature/ram-clinics-native-preview-build-*'
   workflow_dispatch:
 
