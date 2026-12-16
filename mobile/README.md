@@ -6,8 +6,9 @@ This directory is added on top of the production branch `ram-care-security-launc
 
 - CI builds a debug-signed Android APK for installation and UI smoke tests.
 - The APK is not release-signed and must not be submitted to Google Play.
-- `com.ramclinics.app` is provisional. The clinic owner must approve the final application ID before store setup and signing.
-- The preview workflow deliberately does not set `window.RAM_CLINICS_NATIVE_RELEASE`. The production page's Firebase host guard therefore remains fail-closed in the preview WebView.
+- `com.ramclinics.app` is the approved Android application ID for this launch.
+- The Capacitor shell loads the reviewed HTTPS production host. It must not load an unapproved branch preview or HTTP origin.
+- Release builds require a clinic-controlled signing key and protected GitHub Actions secrets.
 
 ## Release blockers to resolve before production use
 
