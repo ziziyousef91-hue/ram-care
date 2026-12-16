@@ -30,3 +30,18 @@ Do not infer that the deployed Cloudflare Worker is identical to the repository 
 ## Explicit non-actions
 
 No merge, pull request, deployment, Firebase mutation, Firestore rule change, manager-registry initialization, custom-claim change, Cloudflare setting/secret change, or billing-plan change was made as part of this audit.
+
+
+## Follow-up: live Pages read-only check
+
+Checked the public production URLs on 2026-12-16 with GET-only requests; no forms were submitted and no data was changed.
+
+- `https://ram-clinics-ui.pages.dev/` returned the RAM CLINICS dashboard text. The page still contains copy stating that connection is stopped pending review of Firestore rules and Cloud Functions.
+- `https://ram-clinics-ui.pages.dev/api/ram-clinics/health` returned JSON with `mode: "worker-backend"`, `projectId: "ram-clinics-f55dd"`, `readinessScope: "configuration-only"`, and `ready: true`. It reported configuration booleans for backend enablement and service-account parsing/matching as true. No secret value was retrieved.
+- `https://ram-clinics-ui.pages.dev/api/ram-clinics/public-booking` returned HTTP 403 to the read-only fetch. Since the check used GET and no authentication/browser context, this does not establish whether a valid POST request would work; it is not evidence that booking succeeds or fails for a real user.
+
+## Updated interpretation
+
+The live Pages health response does not match the production branch's checked-in diagnostic-only Worker source. This may mean the live deployment is built from another commit/branch or has different routing/configuration. The actual deployed source/commit and Firebase Functions inventory are not exposed by these public GET checks. Therefore the health endpoint is evidence only of configuration diagnostics, not successful Firebase Auth/Firestore operations, valid role enforcement, booking persistence, or native app readiness.
+
+Next read-only verification should establish the Cloudflare deployment's source commit and production branch, then check Firebase Functions inventory through an authorized read-only Firebase console/CLI session. Do not use the health booleans as a substitute for those checks. Avoid exposing this diagnostic endpoint publicly if its detailed configuration booleans are not required; review that separately without changing production during this audit.
