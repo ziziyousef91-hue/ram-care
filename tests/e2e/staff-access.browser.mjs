@@ -1057,7 +1057,7 @@ async function run() {
       activeLockExists = activeLock.exists();
     });
     assert.equal(activeLockExists, true, "confirmed slot must remain locked while cancellation is offline");
-    assert.ok(browserDialogs.some(dialog => dialog.type === "alert" && dialog.message.includes("يحتاج اتصالًا")),
+    assert.ok(browserDialogs.some(dialog => dialog.type === "alert" && dialog.message.includes("إلغاء الموعد يحتاج اتصالًا بالخادم")),
       "offline cancellation should clearly tell the user that server connectivity is required");
     assert.deepEqual(workerBookingCalls.map(call => call.action), ["confirm"],
       "offline cancellation must not call the Worker");
