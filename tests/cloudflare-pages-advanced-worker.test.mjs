@@ -28,6 +28,18 @@ function request(path, method = "GET") {
   return new Request(new URL(path, baseUrl), { method });
 }
 
+test("internal Worker implementation module is not exposed as a static asset", async () => {
+  const context = makeContext();
+  const response = await worker.fetch(request("/ram-clinics-api.js"), context.env);
+  assert.equal(response.status, 404);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(
+    context.calls.some(call => new URL(call.url).pathname === "/ram-clinics-api.js"),
+    false,
+    "the private Worker module path must not fall through to static assets",
+  );
+});
+
 test("advanced Worker health route declares no clinic data access", async () => {
   const context = makeContext();
   const response = await worker.fetch(request("/api/prototype/health"), context.env);
