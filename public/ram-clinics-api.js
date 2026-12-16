@@ -585,7 +585,8 @@ function validBookingRecord(data) {
     && textField(data, "branch", 120, true, true) && !data.branch.includes("/")
     && data.branch !== "." && data.branch !== ".."
     && textField(data, "visitType", 80, true, true)
-    && validIsoDate(data.date) && validTime(data.time) && textField(data, "status", 80, true)
+    && validIsoDate(data.date) && validTime(data.time)
+    && ["طلب أونلاين جديد", "في انتظار تأكيد الريسبشن", "مؤكد", "تم الدخول للطبيب", "ملغي"].includes(data.status)
     && (!Object.hasOwn(data, "arrived") || typeof data.arrived === "boolean")
     && (!Object.hasOwn(data, "patientId") || (validDocumentId(data.patientId) && data.patientId.length <= 512))
     && (!Object.hasOwn(data, "updatedAt") || validTimestamp(data.updatedAt));
