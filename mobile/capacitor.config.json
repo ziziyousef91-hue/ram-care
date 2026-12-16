@@ -1,0 +1,9 @@
+{
+  "appId": "com.ramclinics.app",
+  "appName": "RAM CLINICS",
+  "webDir": "../public",
+  "server": {
+    "url": "https://ram-clinics-ui.pages.dev/",
+    "cleartext": false
+  }
+}
