@@ -98,7 +98,7 @@ async function run() {
 
     assert.match(await page.title(), /^RAM CLINICS\s*\|/i, "Pages entrypoint should identify RAM CLINICS");
     const mainHtml = readFileSync(resolve(publicRoot, "index.html"), "utf8");
-    assert.match(mainHtml, /ram_clinics_language_user_\s*\+\s*nextUid/,
+    assert.match(mainHtml, /ram_clinics_language_user_"\s*\+\s*nextUid/,
       "the main app should persist language separately for each authenticated user");
     assert.match(mainHtml, /setLanguageUser\(user\?\.uid\s*\|\|\s*null\)/,
       "the main app should switch language context when the authenticated user changes");
