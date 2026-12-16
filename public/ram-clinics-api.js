@@ -652,7 +652,8 @@ async function updateBookingStatus(env, tokenClaims, data) {
     const booking = bookingSnapshot.data;
     if (booking.status === "ملغي") fail("failed-precondition", "هذا الموعد ملغي؛ أنشئي طلبًا جديدًا بدل إعادة تفعيله.", 409);
 
-    const lockSnapshot = await fsGet(env, lockPath);
+    const attemptLockPath = bookingSlotLockPath(booking);
+    const lockSnapshot = await fsGet(env, attemptLockPath);
     if (lockSnapshot && !isValidBookingSlotLock(lockSnapshot, bookingId, booking)) {
       fail("already-exists", "هذا الوقت محجوز بالفعل في الفرع والتاريخ المحددين.", 409);
     }
