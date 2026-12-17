@@ -85,7 +85,7 @@ test("test-push callable never accepts a client-supplied FCM token or another UI
   assert.ok(start >= 0 && end > start, "the safe test-push handler must exist");
   const handler = source.slice(start, end);
   assert.match(handler, /await requireCurrentAdmin\(env, claims\)/);
-  assert.match(handler, /"ram_care_push_tokens/" \+ actor\.uid \+ "\/devices\/" \+ data\.deviceId/);
+  assert.ok(handler.includes('"ram_care_push_tokens/" + actor.uid + "/devices/" + data.deviceId'));
   assert.doesNotMatch(handler, /data\.token|data\.uid|data\.recipientUid/);
   assert.match(source, /case "sendTestPushToMyDevice": return sendTestPushToMyDevice\(env, tokenClaims, data\)/);
 });
