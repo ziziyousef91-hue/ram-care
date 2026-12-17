@@ -1386,6 +1386,9 @@ async function createAndDeliverUserNotification(env, recipientUid, copy, supplie
     if (previous.data.recipientUid !== recipientUid || previous.data.type !== copy.type) {
       fail("failed-precondition", "معرّف إشعار موجود لنوع أو حساب مختلف.", 409);
     }
+    // A deterministic notification ID means another request already created it.
+    // Do not fan out the same lock-screen push again on retries.
+    return;
   } else {
     await fsSet(env, notificationPath, {
       recipientUid,
