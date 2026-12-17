@@ -13,6 +13,17 @@ assert.equal(capacitor.appName, "RAM CLINICS", "The store display name must rema
 assert.equal(capacitor.webDir, "../public", "Capacitor must retain the reviewed web source.");
 assert.equal(capacitor.server?.url, "https://ram-clinics-ui.pages.dev/", "Native release must load only the official HTTPS host.");
 assert.equal(capacitor.server?.cleartext, false, "Cleartext HTTP must remain disabled.");
+assert.equal(mobilePackage.dependencies?.["@capacitor-firebase/messaging"], "9.0.0",
+  "Native push must use the Capacitor 9-compatible Firebase Messaging plugin.");
+assert.match(notificationModule, /ram_care_push_tokens/,
+  "The app must store push registrations in the user-scoped collection.");
+assert.match(notificationModule, /RAM_CLINICS_PUSH_CLEANUP/,
+  "The app must clean up device registration on sign-out.");
+assert.match(workflow, /GOOGLE_SERVICES_JSON_BASE64/,
+  "The release workflow must support verified Firebase Android configuration without committing the config file.");
+assert.match(messagingSetup, /ram-clinics-f55dd/,
+  "The Android messaging setup must verify the approved Firebase project.");
+
 assert.match(html, /const approvedProductionHosts = new Set\(\["ram-clinics-ui\.pages\.dev"\]\)/,
   "The official production host must remain explicit.");
 assert.match(html, /firebaseConfig\.projectId === "ram-care-security-test"/,
