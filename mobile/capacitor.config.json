@@ -5,5 +5,14 @@
   "server": {
     "url": "https://ram-clinics-ui.pages.dev/",
     "cleartext": false
+  },
+  "plugins": {
+    "FirebaseMessaging": {
+      "presentationOptions": [
+        "alert",
+        "badge",
+        "sound"
+      ]
+    }
   }
 }
