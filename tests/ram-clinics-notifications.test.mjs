@@ -1,0 +1,64 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { handleRamClinicsApiRequest } from "../public/ram-clinics-api.js";
+
+const APPROVED_ORIGIN = "https://ram-clinics-ui.pages.dev";
+
+test("notification backend stays closed unless the owner enables the Worker backend", async () => {
+  const request = new Request(APPROVED_ORIGIN + "/api/ram-clinics/health", { method: "GET" });
+  const response = await handleRamClinicsApiRequest(request, {
+    RAM_CLINICS_WORKER_BACKEND_ENABLED: "false",
+  });
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.projectId, "ram-clinics-f55dd");
+  assert.equal(result.ready, false);
+  assert.equal(result.bookingReady, false);
+  assert.equal(result.readinessScope, "configuration-only");
+});
+
+test("session notification callable returns unavailable without touching Firebase while backend is disabled", async () => {
+  const request = new Request(APPROVED_ORIGIN + "/api/ram-clinics/callable/notifySessionAssigned", {
+    method: "POST",
+    headers: {
+      origin: APPROVED_ORIGIN,
+      authorization: "Bearer synthetic-token-not-used-while-disabled",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ data: { sessionId: "ses_synthetic" } }),
+  });
+  const response = await handleRamClinicsApiRequest(request, {
+    RAM_CLINICS_WORKER_BACKEND_ENABLED: "false",
+  });
+  assert.equal(response.status, 503);
+  const result = await response.json();
+  assert.equal(result.error?.code, "unavailable");
+});
+
+test("phone notification copy and FCM payload stay generic and non-clinical", async () => {
+  const source = await readFile(new URL("../public/ram-clinics-api.js", import.meta.url), "utf8");
+  const copyStart = source.indexOf("const PUSH_NOTIFICATION_COPY");
+  const copyEnd = source.indexOf("async function sendFcmNotification", copyStart);
+  assert.ok(copyStart >= 0 && copyEnd > copyStart, "server-authored notification copy must exist");
+  const copy = source.slice(copyStart, copyEnd);
+  assert.match(copy, /sessionAssigned/);
+  assert.match(copy, /bookingUpdated/);
+  assert.doesNotMatch(copy, /patientName|diagnosis|clinicalNotes|treatmentPlan|phone/);
+
+  const senderStart = source.indexOf("async function sendFcmNotification");
+  const senderEnd = source.indexOf("async function createAndDeliverUserNotification", senderStart);
+  const sender = source.slice(senderStart, senderEnd);
+  assert.match(sender, /notification:\s*\{\s*title:\s*copy\.title,\s*body:\s*copy\.body/);
+  assert.doesNotMatch(sender, /patientName|diagnosis|clinicalNotes|treatmentPlan/);
+});
+
+test("session assignment notification is a trusted-admin callable, not a client notification write", async () => {
+  const source = await readFile(new URL("../public/ram-clinics-api.js", import.meta.url), "utf8");
+  assert.match(source, /case "notifySessionAssigned": return notifySessionAssigned\(env, tokenClaims, data\)/);
+  const start = source.indexOf("async function notifySessionAssigned");
+  const next = source.indexOf("async function safelyNotifyLinkedPatientOfBookingStatus", start);
+  assert.ok(start >= 0 && next > start, "trusted session notification handler must exist");
+  assert.match(source.slice(start, next), /await requireCurrentAdmin\(env, claims\)/);
+  assert.match(source.slice(start, next), /validSessionRecord\(data\.sessionId, session\.data\)/);
+});
