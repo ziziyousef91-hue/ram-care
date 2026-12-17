@@ -3,7 +3,8 @@ import {
   getAuth, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import {
-  getFirestore, collection, query, where, limit, onSnapshot, updateDoc, doc, serverTimestamp
+  getFirestore, collection, query, where, limit, onSnapshot,
+  updateDoc, doc, serverTimestamp, setDoc, deleteDoc
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
 const button = document.getElementById("ramNotificationsButton");
@@ -17,6 +18,13 @@ if (button && getApps().length) {
   let records = [];
   let panel = null;
   let lastError = "";
+  let nativeMessaging = null;
+  let tokenListener = null;
+  let actionListener = null;
+  let pushOptInUid = null;
+  let registeredDevice = null;
+  let pushSetupBusy = false;
+  let pushSetupMessage = "إشعارات شاشة القفل اختيارية وتعمل بعد تفعيلها على التطبيق المثبت.";
 
   const escapeText = value => String(value ?? "").replace(/[&<>"']/g, ch => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -40,22 +48,32 @@ if (button && getApps().length) {
       target.innerHTML = "<p>سجّلي الدخول لعرض إشعارات حسابك.</p>";
       return;
     }
+
+    const pushSetup = '<section style="padding:10px 0;border-bottom:1px solid var(--border)">' +
+      '<button id="ramEnablePushButton" type="button"' + (pushSetupBusy ? " disabled" : "") + '>' +
+      (pushSetupBusy ? "جارٍ تفعيل الإشعارات…" : "تفعيل إشعارات شاشة الموبايل") +
+      '</button><p id="ramPushStatus" role="status" aria-live="polite" style="margin:6px 0;overflow-wrap:anywhere">' +
+      escapeText(pushSetupMessage) + '</p></section>';
+
+    let listMarkup = "";
     if (lastError) {
-      target.innerHTML = "<h3>الإشعارات</h3><p>تعذر تحميل الإشعارات. تأكدي من اعتماد قواعد الإشعارات ثم أعيدي المحاولة.</p>";
-      return;
+      listMarkup = "<p>تعذر تحميل الإشعارات. تأكدي من اعتماد قواعد الإشعارات ثم أعيدي المحاولة.</p>";
+    } else if (!records.length) {
+      listMarkup = "<p>لا توجد إشعارات جديدة حاليًا.</p>";
+    } else {
+      listMarkup = records.map(item => {
+        const title = escapeText(item.title || "تحديث جديد");
+        const body = escapeText(item.body || "لديك تحديث جديد.");
+        const date = item.createdAt?.toDate ? escapeText(item.createdAt.toDate().toLocaleString()) : "";
+        const unread = !item.readAt;
+        return '<article style="padding:10px 0;border-bottom:1px solid var(--border)"><strong>' + title + '</strong><p style="margin:4px 0;overflow-wrap:anywhere">' + body + '</p><small>' + date + '</small>' +
+          (unread ? ' <button type="button" data-read-id="' + escapeText(item.id) + '">تحديد كمقروء</button>' : ' <span>مقروء</span>') + '</article>';
+      }).join("");
     }
-    if (!records.length) {
-      target.innerHTML = "<h3>الإشعارات</h3><p>لا توجد إشعارات جديدة حاليًا.</p>";
-      return;
-    }
-    target.innerHTML = "<h3>الإشعارات</h3>" + records.map(item => {
-      const title = escapeText(item.title || "تحديث جديد");
-      const body = escapeText(item.body || "لديك تحديث جديد.");
-      const date = item.createdAt?.toDate ? escapeText(item.createdAt.toDate().toLocaleString()) : "";
-      const unread = !item.readAt;
-      return '<article style="padding:10px 0;border-bottom:1px solid var(--border)"><strong>' + title + '</strong><p style="margin:4px 0;overflow-wrap:anywhere">' + body + '</p><small>' + date + '</small>' +
-        (unread ? ' <button type="button" data-read-id="' + escapeText(item.id) + '">تحديد كمقروء</button>' : ' <span>مقروء</span>') + '</article>';
-    }).join("");
+
+    target.innerHTML = "<h3>الإشعارات / Notifications</h3>" + pushSetup + listMarkup;
+    const pushButton = target.querySelector("#ramEnablePushButton");
+    if (pushButton) pushButton.addEventListener("click", enableNativePush);
     target.querySelectorAll("[data-read-id]").forEach(control => control.addEventListener("click", async () => {
       const id = control.getAttribute("data-read-id");
       if (!activeUid || !id || !records.some(item => item.id === id && !item.readAt)) return;
@@ -68,6 +86,112 @@ if (button && getApps().length) {
       }
     }));
   }
+
+  async function loadNativeMessaging() {
+    if (nativeMessaging) return nativeMessaging;
+    // Keep the native bridge optional in the browser/PWA; the source app remains
+    // usable when push setup or Google Play services are unavailable.
+    const moduleUrl = "https://cdn.jsdelivr.net/npm/@capacitor-firebase/messaging@9.0.0/+esm";
+    const loaded = await import(moduleUrl);
+    if (!loaded?.FirebaseMessaging) throw new Error("messaging_plugin_unavailable");
+    nativeMessaging = loaded.FirebaseMessaging;
+    return nativeMessaging;
+  }
+
+  async function saveNativeToken(uid, token) {
+    if (!uid || uid !== activeUid || uid !== pushOptInUid || typeof token !== "string" || !token.trim()) return;
+    const platform = window.Capacitor?.getPlatform?.();
+    if (!["android", "ios"].includes(platform)) return;
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+    const deviceId = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+    await setDoc(doc(db, "ram_care_push_tokens", uid, "devices", deviceId), {
+      ownerUid: uid,
+      token,
+      platform,
+      updatedAt: serverTimestamp(),
+    }, { merge: true });
+    registeredDevice = { uid, deviceId };
+    pushSetupMessage = "تم حفظ الجهاز لهذا الحساب. ستصل فقط الإشعارات العامة المسموح بها.";
+    render();
+  }
+
+  async function enableNativePush() {
+    const uid = activeUid;
+    if (!uid || pushSetupBusy) return;
+    if (!window.Capacitor?.isNativePlatform?.()) {
+      pushSetupMessage = "إشعارات شاشة القفل تحتاج تطبيق RAM CLINICS المثبت؛ نسخة المتصفح تحتاج إعداد Web Push منفصلًا.";
+      render();
+      return;
+    }
+    pushSetupBusy = true;
+    pushSetupMessage = "جارٍ التحقق من دعم الجهاز والإذن…";
+    render();
+    try {
+      const messaging = await loadNativeMessaging();
+      const availability = await messaging.isAvailable();
+      if (!availability?.isAvailable) throw new Error("push_service_unavailable");
+      const currentPermission = await messaging.checkPermissions();
+      const permission = currentPermission?.receive === "granted"
+        ? currentPermission
+        : await messaging.requestPermissions();
+      if (permission?.receive !== "granted") {
+        pushSetupMessage = "لم يتم منح إذن الإشعارات. يمكنك تفعيله لاحقًا من إعدادات الموبايل.";
+        return;
+      }
+      pushOptInUid = uid;
+      if (!tokenListener) {
+        tokenListener = await messaging.addListener("tokenReceived", event => {
+          if (event?.token && activeUid && pushOptInUid === activeUid) {
+            void saveNativeToken(activeUid, event.token).catch(error => {
+              console.warn("RAM CLINICS push token refresh failed:", error);
+              pushSetupMessage = "تعذر تحديث تسجيل جهاز الإشعارات. افتحي مركز الإشعارات وأعيدي المحاولة.";
+              render();
+            });
+          }
+        });
+      }
+      if (!actionListener) {
+        actionListener = await messaging.addListener("notificationActionPerformed", () => {
+          if (panel) {
+            panel.hidden = false;
+            button.setAttribute("aria-expanded", "true");
+            render();
+          }
+        });
+      }
+      const result = await messaging.getToken();
+      await saveNativeToken(uid, result?.token);
+    } catch (error) {
+      console.warn("RAM CLINICS native push setup failed:", error);
+      pushSetupMessage = "تعذر تفعيل إشعارات الهاتف. يلزم إعداد Firebase لتطبيق Android/ iOS ثم إعادة بناء التطبيق.";
+    } finally {
+      pushSetupBusy = false;
+      render();
+    }
+  }
+
+  // Called before Firebase Auth signs out so the token can be removed while the
+  // user is still authenticated. This avoids delivering private account alerts
+  // to a device after the user intentionally signs out.
+  window.RAM_CLINICS_PUSH_CLEANUP = async uid => {
+    if (!uid || !registeredDevice || registeredDevice.uid !== uid) {
+      pushOptInUid = null;
+      return;
+    }
+    try {
+      await deleteDoc(doc(db, "ram_care_push_tokens", uid, "devices", registeredDevice.deviceId));
+    } catch (error) {
+      console.warn("RAM CLINICS could not remove the signed-out device registration:", error);
+    }
+    try {
+      const messaging = nativeMessaging || await loadNativeMessaging();
+      await messaging.deleteToken();
+    } catch (error) {
+      console.warn("RAM CLINICS could not delete the device FCM token:", error);
+    }
+    registeredDevice = null;
+    pushOptInUid = null;
+  };
 
   button.addEventListener("click", () => {
     const target = ensurePanel();
@@ -85,7 +209,11 @@ if (button && getApps().length) {
   onAuthStateChanged(auth, user => {
     if (unsubscribe) unsubscribe();
     unsubscribe = null;
-    activeUid = user?.uid || null;
+    const nextUid = user?.uid || null;
+    if (activeUid && activeUid !== nextUid) {
+      pushOptInUid = null;
+    }
+    activeUid = nextUid;
     records = [];
     lastError = "";
     if (!activeUid) {
