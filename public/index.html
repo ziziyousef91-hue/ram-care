@@ -3624,6 +3624,19 @@
         updatedAt: new Date().toISOString()
       };
       await saveRecord("sessions", item);
+      // Only ask the trusted worker to notify after Firestore confirms that the
+      // assignment was persisted. Notification failure must not undo the session.
+      if (isAdminAuthenticated && currentRole === "admin" && navigator.onLine
+        && !pendingOperations.some(operation => operation && operation.type === "sessions" && operation.id === item.id)) {
+        try {
+          const savedSession = await getDocFromServer(doc(db, "ram_care_sessions", item.id));
+          if (savedSession.exists() && savedSession.data().doctorUid === item.doctorUid) {
+            await callWorkerCallable("notifySessionAssigned", { sessionId: item.id });
+          }
+        } catch (notificationError) {
+          console.warn("RAM CLINICS session assignment notification is not available:", notificationError?.code || "unavailable");
+        }
+      }
       e.target.reset();
     });
 
