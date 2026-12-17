@@ -464,6 +464,12 @@ service cloud.firestore {
       allow delete: if signedIn() && request.auth.uid == uid && resource.data.ownerUid == uid;
     }
 
+    // Server-only idempotency markers for notification delivery. Never expose event
+    // metadata or permit browser clients to suppress or replay trusted notifications.
+    match /ram_care_notification_events/{eventId} {
+      allow read, write: if false;
+    }
+
     // Notifications contain generic, non-clinical summaries only. Each user can
     // read their own records and update only the readAt marker. Creation is trusted-admin
     // only until a reviewed server event producer is deployed.
@@ -505,7 +511,8 @@ service cloud.firestore {
         && collectionName != "ram_care_admin_access"
         && collectionName != "ram_care_manager_candidates"
         && collectionName != "ram_care_notifications"
-        && collectionName != "ram_care_push_tokens";
+        && collectionName != "ram_care_push_tokens"
+        && collectionName != "ram_care_notification_events";
     }
   }
 }
