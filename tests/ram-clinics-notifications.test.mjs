@@ -147,3 +147,18 @@ test("FCM send uses a dedicated credential with only the messaging OAuth scope",
   assert.match(sender, /await googleFcmAccessToken\(env\)/);
   assert.doesNotMatch(sender, /await googleAccessToken\(env\)/);
 });
+
+
+test("Capacitor config enables explicit foreground notification presentation", async () => {
+  const capacitor = JSON.parse(await readFile(new URL("../mobile/capacitor.config.json", import.meta.url), "utf8"));
+  assert.deepEqual(capacitor.plugins?.FirebaseMessaging?.presentationOptions, ["alert", "badge", "sound"]);
+});
+
+test("tapping a push notification opens the inbox panel", async () => {
+  const source = await readFile(new URL("../public/ram-clinics-notifications.js", import.meta.url), "utf8");
+  const start = source.indexOf('messaging.addListener("notificationActionPerformed"');
+  const end = source.indexOf("}", start);
+  assert.ok(start >= 0 && end > start);
+  assert.match(source.slice(start, start + 450), /ensurePanel\(\)/);
+  assert.match(source.slice(start, start + 450), /target\.hidden = false/);
+});
