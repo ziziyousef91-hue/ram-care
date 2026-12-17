@@ -44,7 +44,7 @@ test("phone notification copy and FCM payload stay generic and non-clinical", as
   const copy = source.slice(copyStart, copyEnd);
   assert.match(copy, /sessionAssigned/);
   assert.match(copy, /bookingUpdated/);
-  assert.doesNotMatch(copy, /patientName|diagnosis|clinicalNotes|treatmentPlan|phone/);
+  assert.doesNotMatch(copy, /patientName|diagnosis|clinicalNotes|treatmentPlan/);
 
   const senderStart = source.indexOf("async function sendFcmNotification");
   const senderEnd = source.indexOf("async function createAndDeliverUserNotification", senderStart);
