@@ -540,3 +540,25 @@ test("push device tokens are private to each user's own device collection", asyn
   }));
   await assertSucceeds(deleteDoc(devicePath));
 });
+
+
+test("notification delivery event markers are server-only even to a trusted admin client", async () => {
+  await testEnv.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), "ram_care_notification_events", "synthetic-event"), {
+      type: "session-assignment",
+      sessionId: "synthetic-session",
+      recipientUid: SESSION_DOCTOR_UID,
+      createdAt: new Date("2026-12-17T08:00:00.000Z"),
+    });
+  });
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    admin: true,
+    email_verified: true,
+  }).firestore();
+  const staffDb = testEnv.authenticatedContext(SESSION_DOCTOR_UID).firestore();
+  await assertFails(getDoc(doc(adminDb, "ram_care_notification_events", "synthetic-event")));
+  await assertFails(setDoc(doc(adminDb, "ram_care_notification_events", "client-event"), {
+    type: "session-assignment",
+  }));
+  await assertFails(getDoc(doc(staffDb, "ram_care_notification_events", "synthetic-event")));
+});
