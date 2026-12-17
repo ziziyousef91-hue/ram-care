@@ -74,33 +74,7 @@ jobs:
 
       - name: Verify Android launcher label and package ID
         working-directory: mobile
-        run: |
-          node --input-type=module <<'NODE'
-          import { readFile } from "node:fs/promises";
-          import assert from "node:assert/strict";
-
-          const strings = await readFile("android/app/src/main/res/values/strings.xml", "utf8");
-          const manifest = await readFile("android/app/src/main/AndroidManifest.xml", "utf8");
-
-          assert.match(
-            strings,
-            /<string name="app_name">RAM CLINICS<\/string>/,
-            "The launcher name shown under the app icon must be exactly RAM CLINICS, with a space.",
-          );
-          assert.match(
-            strings,
-            /<string name="package_name">com\.ramclinics\.app<\/string>/,
-            "The generated Android package name must match the owner-approved package ID.",
-          );
-          assert.match(
-            manifest,
-            /android:label="@string\/app_name"/,
-            "The Android launcher must use the verified app_name resource.",
-          );
-
-          console.log("Verified Android launcher label: RAM CLINICS");
-          console.log("Verified Android package ID: com.ramclinics.app");
-          NODE
+        run: node scripts/check-android-generated-config.mjs
 
       - name: Require and configure approved Firebase Messaging for Android
         working-directory: mobile
