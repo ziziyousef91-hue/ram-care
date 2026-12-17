@@ -14,7 +14,6 @@ assert.ok(
   strings.includes('<string name="title_activity_main">RAM CLINICS</string>'),
   "The launcher activity label must also be exactly RAM CLINICS, with a space.",
 );
-assert.ok(
 const applicationIdLine = gradle.split(/\r?\n/u).find(line => line.trimStart().startsWith("applicationId"));
 assert.ok(
   applicationIdLine?.includes('"com.ramclinics.app"'),
