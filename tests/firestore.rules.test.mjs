@@ -515,3 +515,28 @@ test("only a trusted manager can create schema-valid notifications", async () =>
     diagnosis: "synthetic-only test value",
   }));
 });
+
+
+test("push device tokens are private to each user's own device collection", async () => {
+  const ownDb = testEnv.authenticatedContext(RECEPTION_UID).firestore();
+  const otherDb = testEnv.authenticatedContext(DOCTOR_UID).firestore();
+  const devicePath = doc(ownDb, "ram_care_push_tokens", RECEPTION_UID, "devices", "device-test");
+  const device = {
+    ownerUid: RECEPTION_UID,
+    token: "synthetic-fcm-token-for-testing-only",
+    platform: "android",
+    updatedAt: new Date("2026-12-17T08:00:00.000Z"),
+  };
+  await assertSucceeds(setDoc(devicePath, device));
+  await assertSucceeds(getDoc(devicePath));
+  await assertFails(getDoc(doc(otherDb, "ram_care_push_tokens", RECEPTION_UID, "devices", "device-test")));
+  await assertFails(setDoc(doc(ownDb, "ram_care_push_tokens", DOCTOR_UID, "devices", "device-test"), {
+    ...device,
+    ownerUid: DOCTOR_UID,
+  }));
+  await assertFails(setDoc(doc(ownDb, "ram_care_push_tokens", RECEPTION_UID, "devices", "bad-platform"), {
+    ...device,
+    platform: "unknown",
+  }));
+  await assertSucceeds(deleteDoc(devicePath));
+});
