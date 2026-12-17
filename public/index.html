@@ -288,6 +288,7 @@
 
       <div class="header-actions">
         <span id="syncStatus" class="sync-badge">جاري الاتصال بـ Firebase...</span>
+        <button id="ramNotificationsButton" class="secondary" type="button" aria-label="الإشعارات" aria-controls="ramNotificationsPanel" aria-expanded="false">🔔 <span>الإشعارات</span> <span id="ramNotificationsUnread" aria-live="polite">0</span></button>
         <select id="roleSelect" aria-label="الصلاحية">
           <option value="admin">مدير / إدارة (صلاحيات كاملة)</option>
           <option value="doctor">طبيب بالمركز (التشخيص والعلاج)</option>
@@ -2080,6 +2081,8 @@
       stopStaffProfileListener();
       const notice = reason || "تم تعطيل الحساب أو تغيير صلاحياته أثناء الجلسة. تم إخفاء البيانات وتسجيل الخروج؛ تواصلي مع مسؤول النظام.";
       pendingAuthNotice = notice;
+      try { await window.RAM_CLINICS_PUSH_CLEANUP?.(uid); }
+      catch (error) { console.warn("تعذر حذف تسجيل جهاز الإشعارات قبل إيقاف الحساب:", error); }
       clearSensitiveLocalData(uid, false);
       setDashboardLocked(true);
       loginGate.style.display = "flex";
@@ -2402,6 +2405,10 @@
           } catch (storageError) {
             console.warn("تعذر إرسال إشارة تسجيل الخروج للتبويبات الأخرى:", storageError);
           }
+        }
+        if (uidToClear) {
+          try { await window.RAM_CLINICS_PUSH_CLEANUP?.(uidToClear); }
+          catch (pushCleanupError) { console.warn("تعذر حذف تسجيل جهاز الإشعارات قبل تسجيل الخروج:", pushCleanupError); }
         }
         await signOut(auth);
         clearSensitiveLocalData(uidToClear, !preserveQueueOnLogout);
@@ -3617,6 +3624,19 @@
         updatedAt: new Date().toISOString()
       };
       await saveRecord("sessions", item);
+      // Only ask the trusted worker to notify after Firestore confirms that the
+      // assignment was persisted. Notification failure must not undo the session.
+      if (isAdminAuthenticated && currentRole === "admin" && navigator.onLine
+        && !pendingOperations.some(operation => operation && operation.type === "sessions" && operation.id === item.id)) {
+        try {
+          const savedSession = await getDocFromServer(doc(db, "ram_care_sessions", item.id));
+          if (savedSession.exists() && savedSession.data().doctorUid === item.doctorUid) {
+            await callWorkerCallable("notifySessionAssigned", { sessionId: item.id });
+          }
+        } catch (notificationError) {
+          console.warn("RAM CLINICS session assignment notification is not available:", notificationError?.code || "unavailable");
+        }
+      }
       e.target.reset();
     });
 
@@ -4394,6 +4414,29 @@
       ["سجّلي الدخول أولًا لحفظ اختيار مستقل لهذا الحساب.","Sign in first to save a separate choice for this account."],
       ["افتحي الملف الشخصي من القائمة لتغيير المظهر.","Open Profile from the menu to change appearance."],
       ["يُحفظ اختيارك محليًا لهذا الحساب على هذا الجهاز. لا يتم تغيير أي إعداد في Firebase عند تغيير الثيم.","Your choice is stored locally for this account on this device. Changing the theme does not change Firebase settings."],
+      ["الإشعارات / Notifications","Notifications"],
+      ["مركز الإشعارات","Notification center"],
+      ["سجّلي الدخول لعرض إشعارات حسابك.","Sign in to view your account notifications."],
+      ["إشعارات شاشة القفل اختيارية وتعمل بعد تفعيلها على التطبيق المثبت.","Lock-screen notifications are optional and work after enabling them in the installed app."],
+      ["تفعيل إشعارات شاشة الموبايل","Enable phone notifications"],
+      ["جارٍ تفعيل الإشعارات…","Enabling notifications…"],
+      ["إرسال إشعار اختبار","Send test notification"],
+      ["تعذر تحميل الإشعارات. تأكدي من اعتماد قواعد الإشعارات ثم أعيدي المحاولة.","Could not load notifications. Confirm the notification rules are approved, then try again."],
+      ["لا توجد إشعارات جديدة حاليًا.","There are no new notifications right now."],
+      ["تحديث جديد","New update"],
+      ["لديك تحديث جديد.","You have a new update."],
+      ["تحديد كمقروء","Mark as read"],
+      ["مقروء","Read"],
+      ["فعّلي إشعارات الهاتف لهذا الحساب أولًا.","Enable phone notifications for this account first."],
+      ["جارٍ إرسال إشعار اختبار إلى جهازك…","Sending a test notification to your device…"],
+      ["تم إرسال إشعار الاختبار. تحققي من شاشة الهاتف؛ وقد يتأخر وصوله قليلًا.","Test notification sent. Check your phone; delivery may take a moment."],
+      ["تعذر تأكيد إرسال إشعار الاختبار. تأكدي من تفعيل خدمة الخادم وصلاحية إرسال FCM.","Could not confirm the test notification. Check that the server service and FCM sending permission are enabled."],
+      ["إشعارات شاشة القفل تحتاج تطبيق RAM CLINICS المثبت؛ نسخة المتصفح تحتاج إعداد Web Push منفصلًا.","Lock-screen notifications require the installed RAM CLINICS app; the browser version needs separate Web Push setup."],
+      ["جارٍ التحقق من دعم الجهاز والإذن…","Checking device support and permission…"],
+      ["لم يتم منح إذن الإشعارات. يمكنك تفعيله لاحقًا من إعدادات الموبايل.","Notification permission was not granted. You can enable it later in your phone settings."],
+      ["تم حفظ الجهاز لهذا الحساب. ستصل فقط الإشعارات العامة المسموح بها.","This device is registered for this account. Only permitted general notifications will be delivered."],
+      ["تعذر تفعيل إشعارات الهاتف. يلزم إعداد Firebase لتطبيق Android/ iOS ثم إعادة بناء التطبيق.","Could not enable phone notifications. Firebase must be configured for Android/iOS, then the app rebuilt."],
+      ["تعذر تحديث تسجيل جهاز الإشعارات. افتحي مركز الإشعارات وأعيدي المحاولة.","Could not refresh this device's notification registration. Open the notification center and try again."],
       ["09:00 م","09:00 PM"]
     ];
     const ramArabicToEnglish = new Map(ramLanguagePairs);
@@ -4521,6 +4564,7 @@
 
     applyPermissions();
   </script>
+  <script type="module" src="./ram-clinics-notifications.js?v=20261217"></script>
   <script src="./ram-clinics-themes.js?v=20261215"></script>
 </body>
 </html>

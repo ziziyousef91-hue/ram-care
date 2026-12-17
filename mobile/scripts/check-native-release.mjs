@@ -7,12 +7,52 @@ const workflow = await readFile(
   new URL("../../.github/workflows/mobile-release-build.yml", import.meta.url),
   "utf8",
 );
+const mobilePackage = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+const notificationModule = await readFile(new URL("../../public/ram-clinics-notifications.js", import.meta.url), "utf8");
+const messagingSetup = await readFile(new URL("./configure-android-fcm.mjs", import.meta.url), "utf8");
+const generatedAndroidCheck = await readFile(new URL("./check-android-generated-config.mjs", import.meta.url), "utf8");
 
 assert.equal(capacitor.appId, "com.ramclinics.app", "The approved launch package ID is required.");
 assert.equal(capacitor.appName, "RAM CLINICS", "The store display name must remain RAM CLINICS.");
+assert.ok(
+  workflow.includes("node scripts/check-android-generated-config.mjs"),
+  "The Android release workflow must verify the generated launcher name and package ID.",
+);
+assert.ok(generatedAndroidCheck.includes('<string name="app_name">RAM CLINICS</string>'));
+assert.ok(generatedAndroidCheck.includes('<string name="title_activity_main">RAM CLINICS</string>'));
+assert.ok(generatedAndroidCheck.includes('applicationId'));
+assert.ok(generatedAndroidCheck.includes('com.ramclinics.app'));
+assert.ok(generatedAndroidCheck.includes('android:label="@string/app_name"'));
+assert.ok(generatedAndroidCheck.includes('android:label="@string/title_activity_main"'));
 assert.equal(capacitor.webDir, "../public", "Capacitor must retain the reviewed web source.");
 assert.equal(capacitor.server?.url, "https://ram-clinics-ui.pages.dev/", "Native release must load only the official HTTPS host.");
 assert.equal(capacitor.server?.cleartext, false, "Cleartext HTTP must remain disabled.");
+if (process.env.REQUIRE_NATIVE_RELEASE_APPROVAL === "true") {
+  assert.equal(
+    process.env.ANDROID_PACKAGE_ID_OWNER_APPROVED,
+    capacitor.appId,
+    "Store release requires an explicit owner-approved GitHub Actions variable matching the configured Android package ID.",
+  );
+}
+
+assert.deepEqual(capacitor.plugins?.FirebaseMessaging?.presentationOptions, ["alert", "badge", "sound"],
+  "Native foreground notifications must have explicit presentation options.");
+
+assert.equal(mobilePackage.dependencies?.["@capacitor-firebase/messaging"], "9.0.0",
+  "Native push must use the Capacitor 9-compatible Firebase Messaging plugin.");
+assert.match(notificationModule, /ram_care_push_tokens/,
+  "The app must store push registrations in the user-scoped collection.");
+assert.match(notificationModule, /RAM_CLINICS_PUSH_CLEANUP/,
+  "The app must clean up device registration on sign-out.");
+assert.match(workflow, /GOOGLE_SERVICES_JSON_BASE64/,
+  "The release workflow must support verified Firebase Android configuration without committing the config file.");
+assert.ok(workflow.includes('test -n "$GOOGLE_SERVICES_JSON_BASE64"'),
+  "A store release must fail closed when the verified Firebase Android config secret is absent.");
+assert.ok(workflow.includes("node scripts/configure-android-fcm.mjs"),
+  "A store release must validate the Firebase project and Android package before building.");
+assert.match(messagingSetup, /ram-clinics-f55dd/,
+  "The Android messaging setup must verify the approved Firebase project.");
+
 assert.match(html, /const approvedProductionHosts = new Set\(\["ram-clinics-ui\.pages\.dev"\]\)/,
   "The official production host must remain explicit.");
 assert.match(html, /firebaseConfig\.projectId === "ram-care-security-test"/,

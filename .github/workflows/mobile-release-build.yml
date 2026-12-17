@@ -27,7 +27,10 @@ jobs:
         with:
           node-version: "24"
 
-      - name: Verify native release configuration
+      - name: Verify native release configuration and owner approvals
+        env:
+          REQUIRE_NATIVE_RELEASE_APPROVAL: "true"
+          ANDROID_PACKAGE_ID_OWNER_APPROVED: ${{ vars.ANDROID_PACKAGE_ID_OWNER_APPROVED }}
         run: node mobile/scripts/check-native-release.mjs
 
       - name: Set up Java 21
@@ -68,6 +71,20 @@ jobs:
           npx cap add android
           npx cap sync android
           npx @capawesome/capacitor-assets generate --android --iconBackgroundColor '#003c3b' --splashBackgroundColor '#003c3b'
+
+      - name: Verify Android launcher label and package ID
+        working-directory: mobile
+        run: node scripts/check-android-generated-config.mjs
+
+      - name: Require and configure approved Firebase Messaging for Android
+        working-directory: mobile
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          test -n "$GOOGLE_SERVICES_JSON_BASE64"
+          printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > android/app/google-services.json
+          chmod 600 android/app/google-services.json
+          node scripts/configure-android-fcm.mjs
 
       - name: Build release-signed AAB
         working-directory: mobile/android
