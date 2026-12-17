@@ -16,6 +16,9 @@ assert.equal(capacitor.appName, "RAM CLINICS", "The store display name must rema
 assert.equal(capacitor.webDir, "../public", "Capacitor must retain the reviewed web source.");
 assert.equal(capacitor.server?.url, "https://ram-clinics-ui.pages.dev/", "Native release must load only the official HTTPS host.");
 assert.equal(capacitor.server?.cleartext, false, "Cleartext HTTP must remain disabled.");
+assert.deepEqual(capacitor.plugins?.FirebaseMessaging?.presentationOptions, ["alert", "badge", "sound"],
+  "Native foreground notifications must have explicit presentation options.");
+
 assert.equal(mobilePackage.dependencies?.["@capacitor-firebase/messaging"], "9.0.0",
   "Native push must use the Capacitor 9-compatible Firebase Messaging plugin.");
 assert.match(notificationModule, /ram_care_push_tokens/,
