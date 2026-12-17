@@ -64,6 +64,13 @@ test("session assignment notification is a trusted-admin callable, not a client 
 });
 
 
+test("native push setup uses the documented Capacitor Firebase Messaging support API", async () => {
+  const source = await readFile(new URL("../public/ram-clinics-notifications.js", import.meta.url), "utf8");
+  assert.match(source, /messaging\.isSupported\(\)/);
+  assert.match(source, /support\?\.isSupported/);
+  assert.doesNotMatch(source, /messaging\.isAvailable\(\)/);
+});
+
 test("Android native messaging configuration passes the existing release safety gate", async () => {
   // Run the release-config checker from CI so push changes cannot silently break
   // the guarded Android build configuration.
