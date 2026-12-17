@@ -1,6 +1,6 @@
-import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { access } from "node:fs/promises";
+import { validateApprovedAndroidFirebaseConfig } from "./android-fcm-config-validation.mjs";
 
 const appId = "com.ramclinics.app";
 const projectId = "ram-clinics-f55dd";
@@ -23,12 +23,7 @@ try {
 } catch {
   throw new Error("google-services.json is not valid JSON.");
 }
-assert.equal(config.project_info?.project_id, projectId, "Firebase Android config must point to the approved production project.");
-assert.equal(String(config.project_info?.project_number), projectNumber, "Firebase Android config must use the approved project number.");
-assert.ok(
-  Array.isArray(config.client) && config.client.some(client => client.client_info?.android_client_info?.package_name === appId),
-  "google-services.json must include Android package com.ramclinics.app."
-);
+validateApprovedAndroidFirebaseConfig(config, { appId, projectId, projectNumber });
 
 let rootGradle = await readFile(rootGradleUrl, "utf8");
 if (!rootGradle.includes("com.google.gms:google-services:")) {
