@@ -206,11 +206,10 @@ if (button && getApps().length) {
       }
       if (!actionListener) {
         actionListener = await messaging.addListener("notificationActionPerformed", () => {
-          if (panel) {
-            panel.hidden = false;
-            button.setAttribute("aria-expanded", "true");
-            render();
-          }
+          const target = ensurePanel();
+          target.hidden = false;
+          button.setAttribute("aria-expanded", "true");
+          render();
         });
       }
       const result = await messaging.getToken();
