@@ -16,6 +16,14 @@ assert.equal(capacitor.appName, "RAM CLINICS", "The store display name must rema
 assert.equal(capacitor.webDir, "../public", "Capacitor must retain the reviewed web source.");
 assert.equal(capacitor.server?.url, "https://ram-clinics-ui.pages.dev/", "Native release must load only the official HTTPS host.");
 assert.equal(capacitor.server?.cleartext, false, "Cleartext HTTP must remain disabled.");
+if (process.env.REQUIRE_NATIVE_RELEASE_APPROVAL === "true") {
+  assert.equal(
+    process.env.ANDROID_PACKAGE_ID_OWNER_APPROVED,
+    capacitor.appId,
+    "Store release requires an explicit owner-approved GitHub Actions variable matching the configured Android package ID.",
+  );
+}
+
 assert.deepEqual(capacitor.plugins?.FirebaseMessaging?.presentationOptions, ["alert", "badge", "sound"],
   "Native foreground notifications must have explicit presentation options.");
 
