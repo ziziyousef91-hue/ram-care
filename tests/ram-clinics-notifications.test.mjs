@@ -219,3 +219,16 @@ test("signed store release refuses to run until the owner explicitly approves th
   });
   assert.equal(approved.status, 0, approved.stderr + approved.stdout);
 });
+
+
+test("native cold start installs the notification action listener before waiting for Auth", async () => {
+  const source = await readFile(new URL("../public/ram-clinics-notifications.js", import.meta.url), "utf8");
+  const nativeStart = source.indexOf("// Register the tap handler on native launch");
+  const authStart = source.indexOf("onAuthStateChanged(auth, user =>", nativeStart);
+  assert.ok(nativeStart >= 0 && authStart > nativeStart);
+  const boot = source.slice(nativeStart, authStart);
+  assert.match(boot, /window\.Capacitor\?\.isNativePlatform\?\.\(\)/);
+  assert.match(boot, /loadNativeMessaging\(\)\.then\(async messaging =>/);
+  assert.match(boot, /ensureNativePushListeners\(messaging\)/);
+  assert.match(source, /registeredDevice\?\.uid === activeUid/);
+});
