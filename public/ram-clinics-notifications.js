@@ -129,8 +129,8 @@ if (button && getApps().length) {
     render();
     try {
       const messaging = await loadNativeMessaging();
-      const availability = await messaging.isAvailable();
-      if (!availability?.isAvailable) throw new Error("push_service_unavailable");
+      const support = await messaging.isSupported();
+      if (!support?.isSupported) throw new Error("push_service_unavailable");
       const currentPermission = await messaging.checkPermissions();
       const permission = currentPermission?.receive === "granted"
         ? currentPermission
