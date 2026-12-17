@@ -111,6 +111,7 @@ if (button && getApps().length) {
       updatedAt: serverTimestamp(),
     }, { merge: true });
     registeredDevice = { uid, deviceId };
+    try { localStorage.setItem("ram_clinics_push_device_" + uid, deviceId); } catch {}
     pushSetupMessage = "تم حفظ الجهاز لهذا الحساب. ستصل فقط الإشعارات العامة المسموح بها.";
     render();
   }
@@ -174,14 +175,23 @@ if (button && getApps().length) {
   // user is still authenticated. This avoids delivering private account alerts
   // to a device after the user intentionally signs out.
   window.RAM_CLINICS_PUSH_CLEANUP = async uid => {
-    if (!uid || !registeredDevice || registeredDevice.uid !== uid) {
+    if (!uid) {
       pushOptInUid = null;
       return;
     }
-    try {
-      await deleteDoc(doc(db, "ram_care_push_tokens", uid, "devices", registeredDevice.deviceId));
-    } catch (error) {
-      console.warn("RAM CLINICS could not remove the signed-out device registration:", error);
+    let device = registeredDevice?.uid === uid ? registeredDevice : null;
+    if (!device) {
+      try {
+        const savedDeviceId = localStorage.getItem("ram_clinics_push_device_" + uid);
+        if (savedDeviceId && /^[a-f0-9]{64}$/u.test(savedDeviceId)) device = { uid, deviceId: savedDeviceId };
+      } catch {}
+    }
+    if (device) {
+      try {
+        await deleteDoc(doc(db, "ram_care_push_tokens", uid, "devices", device.deviceId));
+      } catch (error) {
+        console.warn("RAM CLINICS could not remove the signed-out device registration:", error);
+      }
     }
     try {
       const messaging = nativeMessaging || await loadNativeMessaging();
@@ -189,7 +199,8 @@ if (button && getApps().length) {
     } catch (error) {
       console.warn("RAM CLINICS could not delete the device FCM token:", error);
     }
-    registeredDevice = null;
+    try { localStorage.removeItem("ram_clinics_push_device_" + uid); } catch {}
+    if (registeredDevice?.uid === uid) registeredDevice = null;
     pushOptInUid = null;
   };
 
@@ -216,6 +227,16 @@ if (button && getApps().length) {
     activeUid = nextUid;
     records = [];
     lastError = "";
+    if (activeUid) {
+      try {
+        const savedDeviceId = localStorage.getItem("ram_clinics_push_device_" + activeUid);
+        registeredDevice = savedDeviceId && /^[a-f0-9]{64}$/u.test(savedDeviceId)
+          ? { uid: activeUid, deviceId: savedDeviceId }
+          : null;
+      } catch { registeredDevice = null; }
+    } else {
+      registeredDevice = null;
+    }
     if (!activeUid) {
       if (panel) panel.hidden = true;
       button.hidden = true;
