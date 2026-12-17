@@ -17,7 +17,7 @@ The current mobile configuration uses `com.ramclinics.app`, but that identifier 
    - Copy that output directly into **GitHub → Settings → Secrets and variables → Actions → New repository secret**.
    - Do not share the Base64 output in an issue, pull-request comment, or source file.
 
-The release workflow intentionally skips native FCM setup if this secret is absent. That behavior is not proof that push is configured.
+The signed store-release workflow now fails closed if this secret is absent or invalid; it will not produce a release AAB without the approved native Firebase Messaging configuration. The separate debug preview may still build without FCM and is only a build smoke test.
 
 ## 3. Prepare a separate FCM sender identity
 
