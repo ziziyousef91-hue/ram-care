@@ -1340,6 +1340,11 @@ const PUSH_NOTIFICATION_COPY = Object.freeze({
     body: "تم إسناد جلسة جديدة إلى حسابك. افتح التطبيق للتفاصيل / A new session has been assigned to your account. Open the app for details.",
     type: "session",
   }),
+  testPush: Object.freeze({
+    title: "اختبار إشعارات RAM CLINICS / RAM CLINICS notification test",
+    body: "إذا وصلك هذا التنبيه، فإشعارات الهاتف تعمل / If you received this notification, phone alerts are working.",
+    type: "system",
+  }),
 });
 
 async function sendFcmNotification(env, token, copy) {
@@ -1409,6 +1414,42 @@ async function createAndDeliverUserNotification(env, recipientUid, copy, supplie
       && ["android", "ios"].includes(data.platform)
   );
   await Promise.all(devices.map(({ data }) => sendFcmNotification(env, data.token, copy)));
+}
+
+async function sendTestPushToMyDevice(env, claims, data) {
+  const actor = await requireCurrentAdmin(env, claims);
+  if (!onlyKeys(data, ["deviceId"]) || !requiredKeys(data, ["deviceId"])
+    || !validDocumentId(data.deviceId) || data.deviceId.length > 128) {
+    fail("invalid-argument", "معرّف الجهاز غير صالح.");
+  }
+
+  // The client can name only one device under the authenticated manager's own UID.
+  // Never accept a token or target UID directly from browser input.
+  const device = await fsGet(
+    env,
+    "ram_care_push_tokens/" + actor.uid + "/devices/" + data.deviceId,
+  );
+  if (!device || device.data.ownerUid !== actor.uid
+    || !["android", "ios"].includes(device.data.platform)
+    || typeof device.data.token !== "string" || !device.data.token.length) {
+    fail("failed-precondition", "فعّلي إشعارات الهاتف على هذا الجهاز أولًا.");
+  }
+
+  const notificationId = crypto.randomUUID().replace(/-/g, "");
+  await fsSet(env, "ram_care_notifications/" + notificationId, {
+    recipientUid: actor.uid,
+    title: PUSH_NOTIFICATION_COPY.testPush.title,
+    body: PUSH_NOTIFICATION_COPY.testPush.body,
+    type: PUSH_NOTIFICATION_COPY.testPush.type,
+    createdAt: new Date(),
+    readAt: null,
+  }, { createOnly: true });
+
+  const delivered = await sendFcmNotification(env, device.data.token, PUSH_NOTIFICATION_COPY.testPush);
+  if (!delivered) {
+    fail("unavailable", "تم حفظ إشعار الاختبار داخل التطبيق، لكن تعذر تأكيد إرساله للهاتف. راجعي إعداد FCM وصلاحيات حساب الخدمة.", 503);
+  }
+  return { success: true, notificationId, platform: device.data.platform };
 }
 
 async function safelyNotifyStaffOfNewBooking(env) {
@@ -1607,6 +1648,7 @@ async function handleCallable(env, tokenClaims, name, data) {
     case "createManagerCandidate": return createManagerCandidate(env, tokenClaims, data);
     case "grantManagerRole": return grantManagerRole(env, tokenClaims, data);
     case "revokeManagerRole": return revokeManagerRole(env, tokenClaims, data);
+    case "sendTestPushToMyDevice": return sendTestPushToMyDevice(env, tokenClaims, data);
     case "notifySessionAssigned": return notifySessionAssigned(env, tokenClaims, data);
     case "listMyAssignedSessions": return listMyAssignedSessions(env, tokenClaims);
     case "updateMyAssignedSessionStatus": return updateMyAssignedSessionStatus(env, tokenClaims, data);
