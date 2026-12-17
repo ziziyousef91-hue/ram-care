@@ -20,9 +20,12 @@ assert.equal(capacitor.appName, "RAM CLINICS", "Product name must remain RAM CLI
 assert.equal(capacitor.appId, "com.ramclinics.app", "The owner-approved Android package ID must remain stable.");
 assert.ok(workflow.includes("node scripts/check-android-generated-config.mjs"),
   "The debug preview must verify the generated Android launcher name and package ID.");
-assert.match(generatedAndroidCheck, /<string name="app_name">RAM CLINICS<\\/string>/);
-assert.match(generatedAndroidCheck, /<string name="package_name">com\\.ramclinics\\.app<\\/string>/);
-assert.match(generatedAndroidCheck, /android:label="@string\\/app_name"/);
+assert.ok(generatedAndroidCheck.includes('<string name="app_name">RAM CLINICS'),
+  "The generated launcher resource must display RAM CLINICS with a space.");
+assert.ok(generatedAndroidCheck.includes('<string name="package_name">com.ramclinics.app'),
+  "The generated Android package resource must match the approved package ID.");
+assert.ok(generatedAndroidCheck.includes('android:label="@string/app_name"'),
+  "The launcher activity must use the verified display-name resource.");
 assert.equal(capacitor.webDir, "../public", "Capacitor must package the reviewed production web files.");
 assert.doesNotMatch(workflow, /RAM_CLINICS_NATIVE_RELEASE\s*=\s*true/,
   "The debug-preview workflow must never unlock live Firebase in the native shell.");
