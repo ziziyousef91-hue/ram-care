@@ -1335,6 +1335,11 @@ const PUSH_NOTIFICATION_COPY = Object.freeze({
     body: "تم تحديث حالة موعدك. افتحي التطبيق للتفاصيل / Your appointment was updated. Open the app for details.",
     type: "booking",
   }),
+  sessionAssigned: Object.freeze({
+    title: "جلسة جديدة مسندة / New session assigned",
+    body: "تم إسناد جلسة جديدة إلى حسابك. افتح التطبيق للتفاصيل / A new session has been assigned to your account. Open the app for details.",
+    type: "session",
+  }),
 });
 
 async function sendFcmNotification(env, token, copy) {
@@ -1372,17 +1377,25 @@ async function sendFcmNotification(env, token, copy) {
   }
 }
 
-async function createAndDeliverUserNotification(env, recipientUid, copy) {
+async function createAndDeliverUserNotification(env, recipientUid, copy, suppliedNotificationId = null) {
   if (!validUid(recipientUid)) return;
-  const notificationId = crypto.randomUUID().replace(/-/g, "");
-  await fsSet(env, "ram_care_notifications/" + notificationId, {
-    recipientUid,
-    title: copy.title,
-    body: copy.body,
-    type: copy.type,
-    createdAt: new Date(),
-    readAt: null,
-  }, { createOnly: true });
+  const notificationId = suppliedNotificationId || crypto.randomUUID().replace(/-/g, "");
+  const notificationPath = "ram_care_notifications/" + notificationId;
+  const previous = suppliedNotificationId ? await fsGet(env, notificationPath) : null;
+  if (previous) {
+    if (previous.data.recipientUid !== recipientUid || previous.data.type !== copy.type) {
+      fail("failed-precondition", "معرّف إشعار موجود لنوع أو حساب مختلف.", 409);
+    }
+  } else {
+    await fsSet(env, notificationPath, {
+      recipientUid,
+      title: copy.title,
+      body: copy.body,
+      type: copy.type,
+      createdAt: new Date(),
+      readAt: null,
+    }, { createOnly: true });
+  }
 
   // Device registration documents are scoped under the same UID. Keep the
   // delivery fan-out bounded so a corrupted token collection cannot stall a booking.
@@ -1433,6 +1446,76 @@ async function safelyNotifyStaffOfNewBooking(env) {
     // reported failure, which could cause the patient to submit duplicate bookings.
     console.warn("RAM CLINICS new-booking notification fan-out failed:", error instanceof ApiError ? error.code : "unavailable");
   }
+}
+
+async function notifySessionAssigned(env, claims, data) {
+  const actor = await requireCurrentAdmin(env, claims);
+  if (!onlyKeys(data, ["sessionId"]) || !requiredKeys(data, ["sessionId"])
+    || !validDocumentId(data.sessionId) || data.sessionId.length > 160) {
+    fail("invalid-argument", "معرّف الجلسة غير صالح.");
+  }
+  const session = await fsGet(env, "ram_care_sessions/" + data.sessionId);
+  if (!session || !validSessionRecord(data.sessionId, session.data)) {
+    fail("failed-precondition", "الجلسة غير موجودة أو بياناتها تحتاج مراجعة؛ لم يتم إرسال إشعار.", 409);
+  }
+
+  const recipientUid = session.data.doctorUid;
+  const profile = await fsGet(env, USER_PROFILE_PREFIX + recipientUid);
+  if (!profile?.data || sortedKeys(profile.data) !== "active,role"
+    || profile.data.active !== true || profile.data.role !== "session_doctor") {
+    fail("failed-precondition", "حساب دكتور الجلسات غير معتمد؛ لم يتم إرسال إشعار.", 409);
+  }
+  const user = await authUserByUid(env, recipientUid);
+  if (user.disabled || !user.emailVerified || user.customClaims.admin === true) {
+    fail("failed-precondition", "حساب دكتور الجلسات غير مفعّل أو غير موثّق؛ لم يتم إرسال إشعار.", 409);
+  }
+
+  const eventDigest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode("session-assigned|" + data.sessionId + "|" + recipientUid + "|" + session.data.updatedAt),
+  );
+  const eventHash = Array.from(new Uint8Array(eventDigest), byte => byte.toString(16).padStart(2, "0")).join("");
+  const eventId = "session_" + eventHash;
+  const eventPath = "ram_care_notification_events/" + eventId;
+  const notificationPath = "ram_care_notifications/" + eventId;
+  const existingEvent = await fsGet(env, eventPath);
+  if (existingEvent && await fsGet(env, notificationPath)) {
+    return { success: true, alreadyNotified: true, recipientUid };
+  }
+
+  if (!existingEvent) {
+    try {
+      await fsSet(env, eventPath, {
+        type: "session-assignment",
+        sessionId: data.sessionId,
+        recipientUid,
+        createdBy: actor.uid,
+        createdAt: new Date(),
+      }, { createOnly: true });
+    } catch (error) {
+      if (!(error instanceof ApiError) || !["already-exists", "aborted"].includes(error.code)) throw error;
+      const event = await fsGet(env, eventPath);
+      if (!event) throw error;
+      if (await fsGet(env, notificationPath)) {
+        return { success: true, alreadyNotified: true, recipientUid };
+      }
+    }
+  }
+
+  try {
+    await createAndDeliverUserNotification(
+      env, recipientUid, PUSH_NOTIFICATION_COPY.sessionAssigned, eventId,
+    );
+  } catch (error) {
+    const existingNotification = await fsGet(env, notificationPath).catch(() => null);
+    if (!existingNotification || existingNotification.data.recipientUid !== recipientUid
+      || existingNotification.data.type !== "session") {
+      throw error;
+    }
+    // The in-app notification was persisted; a subsequent push delivery issue
+    // should not make the caller retry the assignment write itself.
+  }
+  return { success: true, alreadyNotified: false, recipientUid };
 }
 
 async function safelyNotifyLinkedPatientOfBookingStatus(env, booking) {
@@ -1521,6 +1604,7 @@ async function handleCallable(env, tokenClaims, name, data) {
     case "createManagerCandidate": return createManagerCandidate(env, tokenClaims, data);
     case "grantManagerRole": return grantManagerRole(env, tokenClaims, data);
     case "revokeManagerRole": return revokeManagerRole(env, tokenClaims, data);
+    case "notifySessionAssigned": return notifySessionAssigned(env, tokenClaims, data);
     case "listMyAssignedSessions": return listMyAssignedSessions(env, tokenClaims);
     case "updateMyAssignedSessionStatus": return updateMyAssignedSessionStatus(env, tokenClaims, data);
     case "updateBookingStatus": return updateBookingStatus(env, tokenClaims, data);
