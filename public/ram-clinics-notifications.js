@@ -193,11 +193,13 @@ if (button && getApps().length) {
         console.warn("RAM CLINICS could not remove the signed-out device registration:", error);
       }
     }
-    try {
-      const messaging = nativeMessaging || await loadNativeMessaging();
-      await messaging.deleteToken();
-    } catch (error) {
-      console.warn("RAM CLINICS could not delete the device FCM token:", error);
+    if (window.Capacitor?.isNativePlatform?.()) {
+      try {
+        const messaging = nativeMessaging || await loadNativeMessaging();
+        await messaging.deleteToken();
+      } catch (error) {
+        console.warn("RAM CLINICS could not delete the device FCM token:", error);
+      }
     }
     try { localStorage.removeItem("ram_clinics_push_device_" + uid); } catch {}
     if (registeredDevice?.uid === uid) registeredDevice = null;
@@ -227,6 +229,8 @@ if (button && getApps().length) {
     activeUid = nextUid;
     records = [];
     lastError = "";
+    pushSetupBusy = false;
+    pushSetupMessage = "إشعارات شاشة القفل اختيارية وتعمل بعد تفعيلها على التطبيق المثبت.";
     if (activeUid) {
       try {
         const savedDeviceId = localStorage.getItem("ram_clinics_push_device_" + activeUid);
