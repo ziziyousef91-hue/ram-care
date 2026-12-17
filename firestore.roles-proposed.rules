@@ -446,6 +446,24 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Push tokens are private device credentials. Users can manage only their own
+    // devices; the trusted worker reads tokens to deliver generic notifications.
+    match /ram_care_push_tokens/{uid}/devices/{deviceId} {
+      function safePushDevice(data) {
+        return data.keys().hasOnly(["ownerUid", "token", "platform", "updatedAt"])
+          && data.keys().hasAll(["ownerUid", "token", "platform", "updatedAt"])
+          && data.ownerUid == uid
+          && data.token is string
+          && data.token.size() > 0
+          && data.token.size() <= 4096
+          && data.platform in ["android", "ios", "web"]
+          && data.updatedAt is timestamp;
+      }
+      allow get, list: if signedIn() && request.auth.uid == uid && resource.data.ownerUid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid && safePushDevice(request.resource.data);
+      allow delete: if signedIn() && request.auth.uid == uid && resource.data.ownerUid == uid;
+    }
+
     // Notifications contain generic, non-clinical summaries only. Each user can
     // read their own records and update only the readAt marker. Creation is trusted-admin
     // only until a reviewed server event producer is deployed.
@@ -486,7 +504,8 @@ service cloud.firestore {
         && collectionName != "ram_care_sessions"
         && collectionName != "ram_care_admin_access"
         && collectionName != "ram_care_manager_candidates"
-        && collectionName != "ram_care_notifications";
+        && collectionName != "ram_care_notifications"
+        && collectionName != "ram_care_push_tokens";
     }
   }
 }
