@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { validateApprovedAndroidFirebaseConfig } from "../mobile/scripts/android-fcm-config-validation.mjs";
 import { handleRamClinicsApiRequest } from "../public/ram-clinics-api.js";
 
 const APPROVED_ORIGIN = "https://ram-clinics-ui.pages.dev";
@@ -162,4 +165,57 @@ test("tapping a push notification opens the inbox panel", async () => {
   assert.ok(start >= 0 && end > start);
   assert.match(source.slice(start, start + 450), /ensurePanel\(\)/);
   assert.match(source.slice(start, start + 450), /target\.hidden = false/);
+});
+
+
+test("approved Firebase Android configuration rejects wrong project, project number, or package ID", () => {
+  const valid = {
+    project_info: {
+      project_id: "ram-clinics-f55dd",
+      project_number: "571061190162",
+    },
+    client: [{
+      client_info: {
+        android_client_info: {
+          package_name: "com.ramclinics.app",
+        },
+      },
+    }],
+  };
+  assert.equal(validateApprovedAndroidFirebaseConfig(valid), true);
+  assert.throws(() => validateApprovedAndroidFirebaseConfig({
+    ...valid,
+    project_info: { ...valid.project_info, project_id: "wrong-project" },
+  }), /approved production project/);
+  assert.throws(() => validateApprovedAndroidFirebaseConfig({
+    ...valid,
+    project_info: { ...valid.project_info, project_number: "000000000000" },
+  }), /approved project number/);
+  assert.throws(() => validateApprovedAndroidFirebaseConfig({
+    ...valid,
+    client: [{ client_info: { android_client_info: { package_name: "com.example.app" } } }],
+  }), /approved Android package ID/);
+});
+
+test("signed store release refuses to run until the owner explicitly approves the package ID", () => {
+  const checker = fileURLToPath(new URL("../mobile/scripts/check-native-release.mjs", import.meta.url));
+  const cwd = fileURLToPath(new URL("..", import.meta.url));
+  const baseEnv = {
+    ...process.env,
+    REQUIRE_NATIVE_RELEASE_APPROVAL: "true",
+  };
+  const rejected = spawnSync(process.execPath, [checker], {
+    cwd,
+    encoding: "utf8",
+    env: { ...baseEnv, ANDROID_PACKAGE_ID_OWNER_APPROVED: "" },
+  });
+  assert.notEqual(rejected.status, 0, "release checker should fail without explicit owner approval");
+  assert.match(rejected.stderr + rejected.stdout, /owner-approved GitHub Actions variable/);
+
+  const approved = spawnSync(process.execPath, [checker], {
+    cwd,
+    encoding: "utf8",
+    env: { ...baseEnv, ANDROID_PACKAGE_ID_OWNER_APPROVED: "com.ramclinics.app" },
+  });
+  assert.equal(approved.status, 0, approved.stderr + approved.stdout);
 });
