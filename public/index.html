@@ -2081,6 +2081,8 @@
       stopStaffProfileListener();
       const notice = reason || "تم تعطيل الحساب أو تغيير صلاحياته أثناء الجلسة. تم إخفاء البيانات وتسجيل الخروج؛ تواصلي مع مسؤول النظام.";
       pendingAuthNotice = notice;
+      try { await window.RAM_CLINICS_PUSH_CLEANUP?.(uid); }
+      catch (error) { console.warn("تعذر حذف تسجيل جهاز الإشعارات قبل إيقاف الحساب:", error); }
       clearSensitiveLocalData(uid, false);
       setDashboardLocked(true);
       loginGate.style.display = "flex";
@@ -2403,6 +2405,10 @@
           } catch (storageError) {
             console.warn("تعذر إرسال إشارة تسجيل الخروج للتبويبات الأخرى:", storageError);
           }
+        }
+        if (uidToClear) {
+          try { await window.RAM_CLINICS_PUSH_CLEANUP?.(uidToClear); }
+          catch (pushCleanupError) { console.warn("تعذر حذف تسجيل جهاز الإشعارات قبل تسجيل الخروج:", pushCleanupError); }
         }
         await signOut(auth);
         clearSensitiveLocalData(uidToClear, !preserveQueueOnLogout);
