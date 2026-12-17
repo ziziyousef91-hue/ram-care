@@ -27,6 +27,10 @@ assert.match(notificationModule, /RAM_CLINICS_PUSH_CLEANUP/,
   "The app must clean up device registration on sign-out.");
 assert.match(workflow, /GOOGLE_SERVICES_JSON_BASE64/,
   "The release workflow must support verified Firebase Android configuration without committing the config file.");
+assert.match(workflow, /test -n "\\$GOOGLE_SERVICES_JSON_BASE64"/,
+  "A store release must fail closed when the verified Firebase Android config secret is absent.");
+assert.match(workflow, /node scripts\\/configure-android-fcm\\.mjs/,
+  "A store release must validate the Firebase project and Android package before building.");
 assert.match(messagingSetup, /ram-clinics-f55dd/,
   "The Android messaging setup must verify the approved Firebase project.");
 
