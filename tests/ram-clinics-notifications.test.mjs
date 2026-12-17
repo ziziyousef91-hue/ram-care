@@ -110,3 +110,40 @@ test("notification module references the native plugin API through an explicit c
   assert.match(source, /messaging\.isSupported\(\)/);
   assert.match(source, /messaging\.getToken\(\)/);
 });
+
+
+test("test push endpoint stays disabled with the Worker backend flag off", async () => {
+  const request = new Request(APPROVED_ORIGIN + "/api/ram-clinics/callable/sendTestPushToMyDevice", {
+    method: "POST",
+    headers: {
+      origin: APPROVED_ORIGIN,
+      authorization: "Bearer synthetic-token-never-validated-while-disabled",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ data: { deviceId: "synthetic-device-id" } }),
+  });
+  const response = await handleRamClinicsApiRequest(request, {
+    RAM_CLINICS_WORKER_BACKEND_ENABLED: "false",
+  });
+  assert.equal(response.status, 503);
+  const result = await response.json();
+  assert.equal(result.error?.code, "unavailable");
+});
+
+test("FCM send uses a dedicated credential with only the messaging OAuth scope", async () => {
+  const source = await readFile(new URL("../public/ram-clinics-api.js", import.meta.url), "utf8");
+  const parserStart = source.indexOf("function parseFcmServiceAccount(env)");
+  const tokenStart = source.indexOf("async function googleFcmAccessToken(env)");
+  const senderStart = source.indexOf("async function sendFcmNotification(env, token, copy)");
+  const senderEnd = source.indexOf("async function createAndDeliverUserNotification", senderStart);
+  assert.ok(parserStart >= 0 && tokenStart > parserStart && senderStart > tokenStart && senderEnd > senderStart);
+  const parser = source.slice(parserStart, tokenStart);
+  const token = source.slice(tokenStart, senderStart);
+  const sender = source.slice(senderStart, senderEnd);
+  assert.match(parser, /RAM_CLINICS_FCM_SERVICE_ACCOUNT_JSON/);
+  assert.match(parser, /account\.project_id !== APPROVED_PROJECT_ID/);
+  assert.match(token, /https:\/\/www\.googleapis\.com\/auth\/firebase\.messaging/);
+  assert.doesNotMatch(token, /https:\/\/www\.googleapis\.com\/auth\/datastore/);
+  assert.match(sender, /await googleFcmAccessToken\(env\)/);
+  assert.doesNotMatch(sender, /await googleAccessToken\(env\)/);
+});
