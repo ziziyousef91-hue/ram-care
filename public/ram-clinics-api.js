@@ -185,7 +185,7 @@ async function googleAccessToken(env) {
   if (account.private_key_id) header.kid = account.private_key_id;
   const claims = {
     iss: account.client_email,
-    scope: "https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/identitytoolkit",
+    scope: "https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/identitytoolkit https://www.googleapis.com/auth/firebase.messaging",
     aud: "https://oauth2.googleapis.com/token",
     iat: now,
     exp: now + 3600,
@@ -642,6 +642,7 @@ async function updateBookingStatus(env, tokenClaims, data) {
     const writes = [makeWrite(bookingPath, updatedBooking, initial)];
     if (lock) writes.push({ delete: docResource(lockPath), currentDocument: { updateTime: lock.updateTime } });
     await fsCommit(env, writes);
+    await safelyNotifyLinkedPatientOfBookingStatus(env, updatedBooking);
     return { success: true, bookingId, status: "ملغي", arrived: false };
   }
 
@@ -680,6 +681,7 @@ async function updateBookingStatus(env, tokenClaims, data) {
     );
     try {
       await fsCommit(env, reservation.writes);
+      await safelyNotifyLinkedPatientOfBookingStatus(env, reservation.updatedBooking);
       return {
         success: true,
         bookingId,
@@ -1322,6 +1324,140 @@ async function consumePublicBookingRateLimit(env, ip, nowMs) {
   }
   throw new ApiError("unavailable", "تعذر التحقق من حد الطلبات بأمان. لم يتم إرسال أي طلب.", 503);
 }
+const PUSH_NOTIFICATION_COPY = Object.freeze({
+  newBooking: Object.freeze({
+    title: "حجز جديد / New booking",
+    body: "يوجد طلب حجز جديد يحتاج مراجعة / A new booking is waiting for review.",
+    type: "booking",
+  }),
+  bookingUpdated: Object.freeze({
+    title: "تحديث الموعد / Appointment update",
+    body: "تم تحديث حالة موعدك. افتحي التطبيق للتفاصيل / Your appointment was updated. Open the app for details.",
+    type: "booking",
+  }),
+});
+
+async function sendFcmNotification(env, token, copy) {
+  if (typeof token !== "string" || token.length < 1 || token.length > 4096) return false;
+  try {
+    const accessToken = await googleAccessToken(env);
+    const response = await fetch(
+      "https://fcm.googleapis.com/v1/projects/" + APPROVED_PROJECT_ID + "/messages:send",
+      {
+        method: "POST",
+        headers: {
+          authorization: "Bearer " + accessToken,
+          "content-type": "application/json",
+          accept: "application/json",
+        },
+        body: JSON.stringify({
+          message: {
+            token,
+            notification: { title: copy.title, body: copy.body },
+            data: { type: copy.type },
+            android: { priority: "HIGH" },
+          },
+        }),
+      },
+    );
+    if (!response.ok) {
+      // Never fail the underlying booking operation because push delivery failed.
+      console.warn("RAM CLINICS FCM delivery returned status", response.status);
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.warn("RAM CLINICS FCM delivery is unavailable:", error instanceof ApiError ? error.code : "network_error");
+    return false;
+  }
+}
+
+async function createAndDeliverUserNotification(env, recipientUid, copy) {
+  if (!validUid(recipientUid)) return;
+  const notificationId = crypto.randomUUID().replace(/-/g, "");
+  await fsSet(env, "ram_care_notifications/" + notificationId, {
+    recipientUid,
+    title: copy.title,
+    body: copy.body,
+    type: copy.type,
+    createdAt: new Date(),
+    readAt: null,
+  }, { createOnly: true });
+
+  // Device registration documents are scoped under the same UID. Keep the
+  // delivery fan-out bounded so a corrupted token collection cannot stall a booking.
+  const result = await fsList(env, "ram_care_push_tokens/" + recipientUid + "/devices", 50);
+  const devices = result.rows.slice(0, 50).filter(({ data }) =>
+    data && data.ownerUid === recipientUid
+      && typeof data.token === "string" && data.token.length > 0
+      && ["android", "ios"].includes(data.platform)
+  );
+  await Promise.all(devices.map(({ data }) => sendFcmNotification(env, data.token, copy)));
+}
+
+async function safelyNotifyStaffOfNewBooking(env) {
+  try {
+    const recipients = new Set();
+    const reception = await fsQueryEqual(env, "ram_care_users", "role", "reception", 101);
+    for (const row of reception) {
+      if (sortedKeys(row.data) !== "active,role" || row.data.active !== true) continue;
+      try {
+        const user = await authUserByUid(env, row.id);
+        if (!user.disabled && user.emailVerified) recipients.add(row.id);
+      } catch {}
+    }
+
+    const registry = await fsGet(env, ADMIN_REGISTRY_PATH);
+    if (registry?.data?.initialized === true && Array.isArray(registry.data.activeUids)) {
+      for (const uid of registry.data.activeUids.slice(0, 25)) {
+        if (!validUid(uid)) continue;
+        try {
+          const [marker, user] = await Promise.all([
+            fsGet(env, ADMIN_MARKER_PREFIX + uid),
+            authUserByUid(env, uid),
+          ]);
+          if (marker?.data?.active === true && !user.disabled && user.emailVerified) recipients.add(uid);
+        } catch {}
+      }
+    }
+
+    await Promise.all([...recipients].map(async uid => {
+      try {
+        await createAndDeliverUserNotification(env, uid, PUSH_NOTIFICATION_COPY.newBooking);
+      } catch (error) {
+        console.warn("RAM CLINICS new-booking notification was not delivered:", error instanceof ApiError ? error.code : "unavailable");
+      }
+    }));
+  } catch (error) {
+    // A notification problem must never turn a successfully saved booking into a
+    // reported failure, which could cause the patient to submit duplicate bookings.
+    console.warn("RAM CLINICS new-booking notification fan-out failed:", error instanceof ApiError ? error.code : "unavailable");
+  }
+}
+
+async function safelyNotifyLinkedPatientOfBookingStatus(env, booking) {
+  try {
+    if (!booking || !validDocumentId(booking.patientId || "")) return;
+    const rows = await fsQueryEqual(env, "ram_care_users", "patientId", booking.patientId, 5);
+    const recipients = rows.filter(({ data }) =>
+      data && sortedKeys(data) === "active,patientId,role"
+        && data.role === "patient" && data.active === true
+        && data.patientId === booking.patientId
+    );
+    await Promise.all(recipients.map(async row => {
+      try {
+        const user = await authUserByUid(env, row.id);
+        if (user.disabled || !user.emailVerified) return;
+        await createAndDeliverUserNotification(env, row.id, PUSH_NOTIFICATION_COPY.bookingUpdated);
+      } catch (error) {
+        console.warn("RAM CLINICS booking-update notification was not delivered:", error instanceof ApiError ? error.code : "unavailable");
+      }
+    }));
+  } catch (error) {
+    console.warn("RAM CLINICS linked-patient notification fan-out failed:", error instanceof ApiError ? error.code : "unavailable");
+  }
+}
+
 async function submitPublicBooking(env, request, input) {
   const now = new Date();
   const validation = validatePublicBookingInput(input, now);
@@ -1353,6 +1489,7 @@ async function submitPublicBooking(env, request, input) {
       status: "طلب أونلاين جديد",
       updatedAt: now.toISOString(),
     }, { createOnly: true });
+    await safelyNotifyStaffOfNewBooking(env);
     return {
       status: 201,
       body: { success: true, message: "تم استلام طلبك. الحجز غير نهائي حتى يتواصل معك الاستقبال لتأكيد الموعد." },
