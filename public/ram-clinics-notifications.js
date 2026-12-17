@@ -151,6 +151,28 @@ if (button && getApps().length) {
     return nativeMessaging;
   }
 
+  async function ensureNativePushListeners(messaging) {
+    if (!tokenListener) {
+      tokenListener = await messaging.addListener("tokenReceived", event => {
+        if (event?.token && activeUid && pushOptInUid === activeUid) {
+          void saveNativeToken(activeUid, event.token).catch(error => {
+            console.warn("RAM CLINICS push token refresh failed:", error);
+            pushSetupMessage = "تعذر تحديث تسجيل جهاز الإشعارات. افتحي مركز الإشعارات وأعيدي المحاولة.";
+            render();
+          });
+        }
+      });
+    }
+    if (!actionListener) {
+      actionListener = await messaging.addListener("notificationActionPerformed", () => {
+        const target = ensurePanel();
+        target.hidden = false;
+        button.setAttribute("aria-expanded", "true");
+        render();
+      });
+    }
+  }
+
   async function saveNativeToken(uid, token) {
     if (!uid || uid !== activeUid || uid !== pushOptInUid || typeof token !== "string" || !token.trim()) return;
     const platform = window.Capacitor?.getPlatform?.();
@@ -193,25 +215,7 @@ if (button && getApps().length) {
         return;
       }
       pushOptInUid = uid;
-      if (!tokenListener) {
-        tokenListener = await messaging.addListener("tokenReceived", event => {
-          if (event?.token && activeUid && pushOptInUid === activeUid) {
-            void saveNativeToken(activeUid, event.token).catch(error => {
-              console.warn("RAM CLINICS push token refresh failed:", error);
-              pushSetupMessage = "تعذر تحديث تسجيل جهاز الإشعارات. افتحي مركز الإشعارات وأعيدي المحاولة.";
-              render();
-            });
-          }
-        });
-      }
-      if (!actionListener) {
-        actionListener = await messaging.addListener("notificationActionPerformed", () => {
-          const target = ensurePanel();
-          target.hidden = false;
-          button.setAttribute("aria-expanded", "true");
-          render();
-        });
-      }
+      await ensureNativePushListeners(messaging);
       const result = await messaging.getToken();
       await saveNativeToken(uid, result?.token);
     } catch (error) {
@@ -271,6 +275,16 @@ if (button && getApps().length) {
     button.setAttribute("aria-expanded", "false");
   });
 
+  // Register the tap handler on native launch, before waiting for Auth, so a
+  // push tapped while the app was closed can open the inbox after cold start.
+  if (window.Capacitor?.isNativePlatform?.()) {
+    void loadNativeMessaging().then(async messaging => {
+      await ensureNativePushListeners(messaging);
+    }).catch(error => {
+      console.warn("RAM CLINICS native notification listener setup failed:", error);
+    });
+  }
+
   onAuthStateChanged(auth, user => {
     authGeneration += 1;
     const generation = authGeneration;
@@ -309,6 +323,15 @@ if (button && getApps().length) {
       button.setAttribute("aria-expanded", "false");
       render();
       return;
+    }
+    if (registeredDevice?.uid === activeUid && window.Capacitor?.isNativePlatform?.()) {
+      pushOptInUid = activeUid;
+      void loadNativeMessaging().then(async messaging => {
+        if (generation !== authGeneration || auth.currentUser?.uid !== activeUid) return;
+        await ensureNativePushListeners(messaging);
+      }).catch(error => {
+        console.warn("RAM CLINICS could not restore native notification listeners:", error);
+      });
     }
     button.hidden = false;
     render();
