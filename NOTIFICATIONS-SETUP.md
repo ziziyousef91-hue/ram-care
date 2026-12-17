@@ -6,6 +6,8 @@ This document is for the clinic owner/operator. It does not enable production. K
 
 The current mobile configuration uses `com.ramclinics.app`, but that identifier has been treated as provisional in the release checklist. Obtain the owner's final approval before registering the Android app in Firebase or creating a Play Console listing. Changing the package ID afterward requires re-registering the Android app and rebuilding.
 
+For the signed store workflow, the owner must also create a GitHub Actions **Variable** (not a secret) named `ANDROID_PACKAGE_ID_OWNER_APPROVED` with value exactly `com.ramclinics.app` after approval. Until that explicit variable is set to the configured package ID, the release checker stops before signing/building the store bundle. This variable is not needed for debug-preview builds.
+
 ## 2. Register Android with the clinic-owned Firebase project
 
 1. Open Firebase Console and select project `ram-clinics-f55dd` (project number `571061190162`).
