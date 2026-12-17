@@ -288,6 +288,7 @@
 
       <div class="header-actions">
         <span id="syncStatus" class="sync-badge">جاري الاتصال بـ Firebase...</span>
+        <button id="ramNotificationsButton" class="secondary" type="button" aria-label="الإشعارات" aria-controls="ramNotificationsPanel" aria-expanded="false">🔔 <span>الإشعارات</span> <span id="ramNotificationsUnread" aria-live="polite">0</span></button>
         <select id="roleSelect" aria-label="الصلاحية">
           <option value="admin">مدير / إدارة (صلاحيات كاملة)</option>
           <option value="doctor">طبيب بالمركز (التشخيص والعلاج)</option>
@@ -4521,6 +4522,7 @@
 
     applyPermissions();
   </script>
+  <script type="module" src="./ram-clinics-notifications.js?v=20261217"></script>
   <script src="./ram-clinics-themes.js?v=20261215"></script>
 </body>
 </html>
