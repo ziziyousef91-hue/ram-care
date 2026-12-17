@@ -451,3 +451,67 @@ test("booking status must be one of the supported workflow states", async () => 
     status: "Confirmed",
   }));
 });
+
+
+test("notifications are recipient-scoped and only the recipient can mark them read", async () => {
+  const ownNotification = {
+    recipientUid: RECEPTION_UID,
+    title: "تذكير بموعد",
+    body: "لديك تحديث جديد.",
+    type: "appointment",
+    createdAt: new Date("2026-12-17T08:00:00.000Z"),
+    readAt: null,
+  };
+  await testEnv.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await setDoc(doc(db, "ram_care_notifications", "notice-for-reception"), ownNotification);
+    await setDoc(doc(db, "ram_care_notifications", "notice-for-someone-else"), {
+      ...ownNotification,
+      recipientUid: "synthetic-other-user",
+    });
+  });
+
+  const receptionDb = testEnv.authenticatedContext(RECEPTION_UID).firestore();
+  const doctorDb = testEnv.authenticatedContext(DOCTOR_UID).firestore();
+  await assertSucceeds(getDoc(doc(receptionDb, "ram_care_notifications", "notice-for-reception")));
+  await assertFails(getDoc(doc(doctorDb, "ram_care_notifications", "notice-for-reception")));
+  await assertSucceeds(getDocs(query(
+    collection(receptionDb, "ram_care_notifications"),
+    where("recipientUid", "==", RECEPTION_UID),
+  )));
+  await assertFails(updateDoc(doc(doctorDb, "ram_care_notifications", "notice-for-reception"), {
+    readAt: new Date("2026-12-17T08:01:00.000Z"),
+  }));
+  await assertSucceeds(updateDoc(doc(receptionDb, "ram_care_notifications", "notice-for-reception"), {
+    readAt: new Date("2026-12-17T08:02:00.000Z"),
+  }));
+  await assertFails(updateDoc(doc(receptionDb, "ram_care_notifications", "notice-for-reception"), {
+    body: "تم تغيير محتوى الإشعار",
+  }));
+});
+
+test("only a trusted manager can create schema-valid notifications", async () => {
+  const receptionDb = testEnv.authenticatedContext(RECEPTION_UID).firestore();
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    admin: true,
+    email_verified: true,
+  }).firestore();
+  const notice = {
+    recipientUid: RECEPTION_UID,
+    title: "تحديث جديد",
+    body: "لديك تحديث جديد.",
+    type: "system",
+    createdAt: new Date("2026-12-17T08:00:00.000Z"),
+    readAt: null,
+  };
+  await assertFails(setDoc(doc(receptionDb, "ram_care_notifications", "staff-create"), notice));
+  await assertSucceeds(setDoc(doc(adminDb, "ram_care_notifications", "admin-create"), notice));
+  await assertFails(setDoc(doc(adminDb, "ram_care_notifications", "invalid-type"), {
+    ...notice,
+    type: "diagnosis",
+  }));
+  await assertFails(setDoc(doc(adminDb, "ram_care_notifications", "extra-clinical-field"), {
+    ...notice,
+    diagnosis: "synthetic-only test value",
+  }));
+});
