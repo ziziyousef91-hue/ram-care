@@ -1425,7 +1425,7 @@ async function safelyNotifyStaffOfNewBooking(env) {
 
     const registry = await fsGet(env, ADMIN_REGISTRY_PATH);
     if (registry?.data?.initialized === true && Array.isArray(registry.data.activeUids)) {
-      for (const uid of registry.data.activeUids.slice(0, 25)) {
+      for (const uid of registry.data.activeUids) {
         if (!validUid(uid)) continue;
         try {
           const [marker, user] = await Promise.all([
