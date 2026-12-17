@@ -1,6 +1,6 @@
 import { getApps } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
 import {
-  getAuth, onAuthStateChanged
+  getAuth, onAuthStateChanged, getIdTokenResult
 } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import {
   getFirestore, collection, query, where, limit, onSnapshot,
@@ -24,6 +24,8 @@ if (button && getApps().length) {
   let pushOptInUid = null;
   let registeredDevice = null;
   let pushSetupBusy = false;
+  let isVerifiedAdmin = false;
+  let authGeneration = 0;
   let pushSetupMessage = "إشعارات شاشة القفل اختيارية وتعمل بعد تفعيلها على التطبيق المثبت.";
 
   const escapeText = value => String(value ?? "").replace(/[&<>"']/g, ch => ({
@@ -52,7 +54,11 @@ if (button && getApps().length) {
     const pushSetup = '<section style="padding:10px 0;border-bottom:1px solid var(--border)">' +
       '<button id="ramEnablePushButton" type="button"' + (pushSetupBusy ? " disabled" : "") + '>' +
       (pushSetupBusy ? "جارٍ تفعيل الإشعارات…" : "تفعيل إشعارات شاشة الموبايل") +
-      '</button><p id="ramPushStatus" role="status" aria-live="polite" style="margin:6px 0;overflow-wrap:anywhere">' +
+      '</button>' +
+      (isVerifiedAdmin && registeredDevice?.uid === activeUid
+        ? '<button id="ramTestPushButton" type="button" style="margin-inline-start:6px"' + (pushSetupBusy ? " disabled" : "") + '>إرسال إشعار اختبار</button>'
+        : '') +
+      '<p id="ramPushStatus" role="status" aria-live="polite" style="margin:6px 0;overflow-wrap:anywhere">' +
       escapeText(pushSetupMessage) + '</p></section>';
 
     let listMarkup = "";
@@ -74,6 +80,8 @@ if (button && getApps().length) {
     target.innerHTML = "<h3>الإشعارات / Notifications</h3>" + pushSetup + listMarkup;
     const pushButton = target.querySelector("#ramEnablePushButton");
     if (pushButton) pushButton.addEventListener("click", enableNativePush);
+    const testPushButton = target.querySelector("#ramTestPushButton");
+    if (testPushButton) testPushButton.addEventListener("click", sendTestPush);
     target.querySelectorAll("[data-read-id]").forEach(control => control.addEventListener("click", async () => {
       const id = control.getAttribute("data-read-id");
       if (!activeUid || !id || !records.some(item => item.id === id && !item.readAt)) return;
@@ -85,6 +93,51 @@ if (button && getApps().length) {
         control.disabled = false;
       }
     }));
+  }
+
+  async function sendTestPush() {
+    const user = auth.currentUser;
+    const device = registeredDevice;
+    if (!user || !activeUid || user.uid !== activeUid || !device || device.uid !== user.uid || pushSetupBusy) {
+      pushSetupMessage = "فعّلي إشعارات الهاتف لهذا الحساب أولًا.";
+      render();
+      return;
+    }
+    pushSetupBusy = true;
+    pushSetupMessage = "جارٍ إرسال إشعار اختبار إلى جهازك…";
+    render();
+    const generation = authGeneration;
+    try {
+      const tokenResult = await getIdTokenResult(user, true);
+      if (generation !== authGeneration || auth.currentUser?.uid !== user.uid
+        || tokenResult.claims?.admin !== true || tokenResult.claims?.email_verified !== true) {
+        throw new Error("admin_verification_required");
+      }
+      const response = await fetch("/api/ram-clinics/callable/sendTestPushToMyDevice", {
+        method: "POST",
+        headers: {
+          authorization: "Bearer " + await user.getIdToken(),
+          "content-type": "application/json",
+          accept: "application/json",
+        },
+        body: JSON.stringify({ data: { deviceId: device.deviceId } }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || payload?.data?.success !== true) {
+        throw new Error(payload?.error?.message || "push_test_failed");
+      }
+      pushSetupMessage = "تم إرسال إشعار الاختبار. تحققي من شاشة الهاتف؛ وقد يتأخر وصوله قليلًا.";
+    } catch (error) {
+      console.warn("RAM CLINICS push test failed:", error);
+      pushSetupMessage = error?.message && !["push_test_failed", "admin_verification_required"].includes(error.message)
+        ? String(error.message).slice(0, 220)
+        : "تعذر تأكيد إرسال إشعار الاختبار. تأكدي من تفعيل خدمة الخادم وصلاحية إرسال FCM.";
+    } finally {
+      if (generation === authGeneration && auth.currentUser?.uid === user.uid) {
+        pushSetupBusy = false;
+        render();
+      }
+    }
   }
 
   async function loadNativeMessaging() {
@@ -220,8 +273,11 @@ if (button && getApps().length) {
   });
 
   onAuthStateChanged(auth, user => {
+    authGeneration += 1;
+    const generation = authGeneration;
     if (unsubscribe) unsubscribe();
     unsubscribe = null;
+    isVerifiedAdmin = false;
     const nextUid = user?.uid || null;
     const previousUid = activeUid;
     if (previousUid && previousUid !== nextUid) {
@@ -257,6 +313,17 @@ if (button && getApps().length) {
     }
     button.hidden = false;
     render();
+    void getIdTokenResult(user).then(tokenResult => {
+      if (generation !== authGeneration || auth.currentUser?.uid !== user.uid) return;
+      isVerifiedAdmin = tokenResult.claims?.admin === true && tokenResult.claims?.email_verified === true;
+      render();
+    }).catch(error => {
+      console.warn("RAM CLINICS admin claim check for push testing failed:", error);
+      if (generation === authGeneration) {
+        isVerifiedAdmin = false;
+        render();
+      }
+    });
     const notificationQuery = query(
       collection(db, "ram_care_notifications"),
       where("recipientUid", "==", activeUid),
