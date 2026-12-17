@@ -232,3 +232,112 @@ test("native cold start installs the notification action listener before waiting
   assert.match(boot, /ensureNativePushListeners\(messaging\)/);
   assert.match(source, /registeredDevice\?\.uid === activeUid/);
 });
+
+
+test("notification inbox and push setup copy is covered by the app-level bilingual language dictionary", async () => {
+  const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+  const moduleSource = await readFile(new URL("../public/ram-clinics-notifications.js", import.meta.url), "utf8");
+  const requiredTranslations = [
+  [
+    "الإشعارات / Notifications",
+    "Notifications"
+  ],
+  [
+    "مركز الإشعارات",
+    "Notification center"
+  ],
+  [
+    "سجّلي الدخول لعرض إشعارات حسابك.",
+    "Sign in to view your account notifications."
+  ],
+  [
+    "إشعارات شاشة القفل اختيارية وتعمل بعد تفعيلها على التطبيق المثبت.",
+    "Lock-screen notifications are optional and work after enabling them in the installed app."
+  ],
+  [
+    "تفعيل إشعارات شاشة الموبايل",
+    "Enable phone notifications"
+  ],
+  [
+    "جارٍ تفعيل الإشعارات…",
+    "Enabling notifications…"
+  ],
+  [
+    "إرسال إشعار اختبار",
+    "Send test notification"
+  ],
+  [
+    "تعذر تحميل الإشعارات. تأكدي من اعتماد قواعد الإشعارات ثم أعيدي المحاولة.",
+    "Could not load notifications. Confirm the notification rules are approved, then try again."
+  ],
+  [
+    "لا توجد إشعارات جديدة حاليًا.",
+    "There are no new notifications right now."
+  ],
+  [
+    "تحديث جديد",
+    "New update"
+  ],
+  [
+    "لديك تحديث جديد.",
+    "You have a new update."
+  ],
+  [
+    "تحديد كمقروء",
+    "Mark as read"
+  ],
+  [
+    "مقروء",
+    "Read"
+  ],
+  [
+    "فعّلي إشعارات الهاتف لهذا الحساب أولًا.",
+    "Enable phone notifications for this account first."
+  ],
+  [
+    "جارٍ إرسال إشعار اختبار إلى جهازك…",
+    "Sending a test notification to your device…"
+  ],
+  [
+    "تم إرسال إشعار الاختبار. تحققي من شاشة الهاتف؛ وقد يتأخر وصوله قليلًا.",
+    "Test notification sent. Check your phone; delivery may take a moment."
+  ],
+  [
+    "تعذر تأكيد إرسال إشعار الاختبار. تأكدي من تفعيل خدمة الخادم وصلاحية إرسال FCM.",
+    "Could not confirm the test notification. Check that the server service and FCM sending permission are enabled."
+  ],
+  [
+    "إشعارات شاشة القفل تحتاج تطبيق RAM CLINICS المثبت؛ نسخة المتصفح تحتاج إعداد Web Push منفصلًا.",
+    "Lock-screen notifications require the installed RAM CLINICS app; the browser version needs separate Web Push setup."
+  ],
+  [
+    "جارٍ التحقق من دعم الجهاز والإذن…",
+    "Checking device support and permission…"
+  ],
+  [
+    "لم يتم منح إذن الإشعارات. يمكنك تفعيله لاحقًا من إعدادات الموبايل.",
+    "Notification permission was not granted. You can enable it later in your phone settings."
+  ],
+  [
+    "تم حفظ الجهاز لهذا الحساب. ستصل فقط الإشعارات العامة المسموح بها.",
+    "This device is registered for this account. Only permitted general notifications will be delivered."
+  ],
+  [
+    "تعذر تفعيل إشعارات الهاتف. يلزم إعداد Firebase لتطبيق Android/ iOS ثم إعادة بناء التطبيق.",
+    "Could not enable phone notifications. Firebase must be configured for Android/iOS, then the app rebuilt."
+  ],
+  [
+    "تعذر تحديث تسجيل جهاز الإشعارات. افتحي مركز الإشعارات وأعيدي المحاولة.",
+    "Could not refresh this device's notification registration. Open the notification center and try again."
+  ]
+];
+  for (const [arabic, english] of requiredTranslations) {
+    assert.ok(
+      html.includes(JSON.stringify([arabic, english])),
+      `Missing notification translation: ${arabic}`,
+    );
+  }
+  assert.match(moduleSource, /setAttribute\("aria-label", "مركز الإشعارات"\)/);
+  assert.match(html, /new MutationObserver\(mutations =>/);
+  assert.match(html, /ramTranslateElement\(node\)/);
+});
