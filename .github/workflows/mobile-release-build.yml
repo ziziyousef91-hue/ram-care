@@ -27,7 +27,10 @@ jobs:
         with:
           node-version: "24"
 
-      - name: Verify native release configuration
+      - name: Verify native release configuration and owner approvals
+        env:
+          REQUIRE_NATIVE_RELEASE_APPROVAL: "true"
+          ANDROID_PACKAGE_ID_OWNER_APPROVED: ${{ vars.ANDROID_PACKAGE_ID_OWNER_APPROVED }}
         run: node mobile/scripts/check-native-release.mjs
 
       - name: Set up Java 21
