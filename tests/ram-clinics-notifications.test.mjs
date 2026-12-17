@@ -76,3 +76,37 @@ test("Android native messaging configuration passes the existing release safety 
   // the guarded Android build configuration.
   await import("../mobile/scripts/check-native-release.mjs");
 });
+
+
+test("test-push callable never accepts a client-supplied FCM token or another UID", async () => {
+  const source = await readFile(new URL("../public/ram-clinics-api.js", import.meta.url), "utf8");
+  const start = source.indexOf("async function sendTestPushToMyDevice");
+  const end = source.indexOf("async function safelyNotifyStaffOfNewBooking", start);
+  assert.ok(start >= 0 && end > start, "the safe test-push handler must exist");
+  const handler = source.slice(start, end);
+  assert.match(handler, /await requireCurrentAdmin\(env, claims\)/);
+  assert.match(handler, /"ram_care_push_tokens/" \+ actor\.uid \+ "\/devices\/" \+ data\.deviceId/);
+  assert.doesNotMatch(handler, /data\.token|data\.uid|data\.recipientUid/);
+  assert.match(source, /case "sendTestPushToMyDevice": return sendTestPushToMyDevice\(env, tokenClaims, data\)/);
+});
+
+test("push test UI sends only the saved device ID after checking verified admin claims", async () => {
+  const source = await readFile(new URL("../public/ram-clinics-notifications.js", import.meta.url), "utf8");
+  const start = source.indexOf("async function sendTestPush()");
+  const end = source.indexOf("async function loadNativeMessaging()", start);
+  assert.ok(start >= 0 && end > start, "the user-triggered test push action must exist");
+  const handler = source.slice(start, end);
+  assert.match(handler, /tokenResult\.claims\?\.admin === true/);
+  assert.match(handler, /tokenResult\.claims\?\.email_verified === true/);
+  assert.match(handler, /JSON\.stringify\(\{ data: \{ deviceId: device\.deviceId \} \}\)/);
+  assert.doesNotMatch(handler, /token:\s*device|recipientUid|patientName|diagnosis/);
+});
+
+test("notification module references the native plugin API through an explicit compatible version", async () => {
+  const source = await readFile(new URL("../public/ram-clinics-notifications.js", import.meta.url), "utf8");
+  const mobile = JSON.parse(await readFile(new URL("../mobile/package.json", import.meta.url), "utf8"));
+  assert.equal(mobile.dependencies?.["@capacitor-firebase/messaging"], "9.0.0");
+  assert.match(source, /@capacitor-firebase\/messaging@9\.0\.0/);
+  assert.match(source, /messaging\.isSupported\(\)/);
+  assert.match(source, /messaging\.getToken\(\)/);
+});
