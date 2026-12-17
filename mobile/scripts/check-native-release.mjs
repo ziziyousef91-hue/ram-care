@@ -7,6 +7,9 @@ const workflow = await readFile(
   new URL("../../.github/workflows/mobile-release-build.yml", import.meta.url),
   "utf8",
 );
+const mobilePackage = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+const notificationModule = await readFile(new URL("../../public/ram-clinics-notifications.js", import.meta.url), "utf8");
+const messagingSetup = await readFile(new URL("./configure-android-fcm.mjs", import.meta.url), "utf8");
 
 assert.equal(capacitor.appId, "com.ramclinics.app", "The approved launch package ID is required.");
 assert.equal(capacitor.appName, "RAM CLINICS", "The store display name must remain RAM CLINICS.");
