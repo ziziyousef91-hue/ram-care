@@ -13,6 +13,18 @@ const messagingSetup = await readFile(new URL("./configure-android-fcm.mjs", imp
 
 assert.equal(capacitor.appId, "com.ramclinics.app", "The approved launch package ID is required.");
 assert.equal(capacitor.appName, "RAM CLINICS", "The store display name must remain RAM CLINICS.");
+assert.ok(
+  workflow.includes("Verify Android launcher label and package ID"),
+  "The Android release workflow must verify the generated launcher name and package ID.",
+);
+assert.ok(
+  workflow.includes('<string name="app_name">RAM CLINICS</string>'),
+  "The generated Android launcher label must be exactly RAM CLINICS, with a space.",
+);
+assert.ok(
+  workflow.includes('<string name="package_name">com.ramclinics.app</string>'),
+  "The generated Android package name must match the approved package ID.",
+);
 assert.equal(capacitor.webDir, "../public", "Capacitor must retain the reviewed web source.");
 assert.equal(capacitor.server?.url, "https://ram-clinics-ui.pages.dev/", "Native release must load only the official HTTPS host.");
 assert.equal(capacitor.server?.cleartext, false, "Cleartext HTTP must remain disabled.");
