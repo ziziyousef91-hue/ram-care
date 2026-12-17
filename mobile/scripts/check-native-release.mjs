@@ -10,21 +10,17 @@ const workflow = await readFile(
 const mobilePackage = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
 const notificationModule = await readFile(new URL("../../public/ram-clinics-notifications.js", import.meta.url), "utf8");
 const messagingSetup = await readFile(new URL("./configure-android-fcm.mjs", import.meta.url), "utf8");
+const generatedAndroidCheck = await readFile(new URL("./check-android-generated-config.mjs", import.meta.url), "utf8");
 
 assert.equal(capacitor.appId, "com.ramclinics.app", "The approved launch package ID is required.");
 assert.equal(capacitor.appName, "RAM CLINICS", "The store display name must remain RAM CLINICS.");
 assert.ok(
-  workflow.includes("Verify Android launcher label and package ID"),
+  workflow.includes("node scripts/check-android-generated-config.mjs"),
   "The Android release workflow must verify the generated launcher name and package ID.",
 );
-assert.ok(
-  workflow.includes('<string name="app_name">RAM CLINICS</string>'),
-  "The generated Android launcher label must be exactly RAM CLINICS, with a space.",
-);
-assert.ok(
-  workflow.includes('<string name="package_name">com.ramclinics.app</string>'),
-  "The generated Android package name must match the approved package ID.",
-);
+assert.match(generatedAndroidCheck, /<string name="app_name">RAM CLINICS<\\/string>/);
+assert.match(generatedAndroidCheck, /<string name="package_name">com\\.ramclinics\\.app<\\/string>/);
+assert.match(generatedAndroidCheck, /android:label="@string\\/app_name"/);
 assert.equal(capacitor.webDir, "../public", "Capacitor must retain the reviewed web source.");
 assert.equal(capacitor.server?.url, "https://ram-clinics-ui.pages.dev/", "Native release must load only the official HTTPS host.");
 assert.equal(capacitor.server?.cleartext, false, "Cleartext HTTP must remain disabled.");
