@@ -62,3 +62,10 @@ test("session assignment notification is a trusted-admin callable, not a client 
   assert.match(source.slice(start, next), /await requireCurrentAdmin\(env, claims\)/);
   assert.match(source.slice(start, next), /validSessionRecord\(data\.sessionId, session\.data\)/);
 });
+
+
+test("Android native messaging configuration passes the existing release safety gate", async () => {
+  // Run the release-config checker from CI so push changes cannot silently break
+  // the guarded Android build configuration.
+  await import("../mobile/scripts/check-native-release.mjs");
+});
