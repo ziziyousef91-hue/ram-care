@@ -223,7 +223,14 @@ if (button && getApps().length) {
     if (unsubscribe) unsubscribe();
     unsubscribe = null;
     const nextUid = user?.uid || null;
-    if (activeUid && activeUid !== nextUid) {
+    const previousUid = activeUid;
+    if (previousUid && previousUid !== nextUid) {
+      // The explicit sign-out path deletes the registration before Auth changes.
+      // If Auth changes externally or expires, invalidate the local FCM token so
+      // this device does not keep displaying the previous account's alerts.
+      if (registeredDevice?.uid === previousUid || pushOptInUid === previousUid) {
+        void window.RAM_CLINICS_PUSH_CLEANUP?.(previousUid);
+      }
       pushOptInUid = null;
     }
     activeUid = nextUid;
