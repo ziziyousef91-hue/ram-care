@@ -97,8 +97,8 @@ test("push test UI sends only the saved device ID after checking verified admin 
   const end = source.indexOf("async function loadNativeMessaging()", start);
   assert.ok(start >= 0 && end > start, "the user-triggered test push action must exist");
   const handler = source.slice(start, end);
-  assert.match(handler, /tokenResult\.claims\?\.admin === true/);
-  assert.match(handler, /tokenResult\.claims\?\.email_verified === true/);
+  assert.match(handler, /tokenResult\.claims\?\.admin !== true/);
+  assert.match(handler, /tokenResult\.claims\?\.email_verified !== true/);
   assert.match(handler, /JSON\.stringify\(\{ data: \{ deviceId: device\.deviceId \} \}\)/);
   assert.doesNotMatch(handler, /token:\s*device|recipientUid|patientName|diagnosis/);
 });
