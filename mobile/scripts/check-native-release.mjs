@@ -18,12 +18,12 @@ assert.ok(
   workflow.includes("node scripts/check-android-generated-config.mjs"),
   "The Android release workflow must verify the generated launcher name and package ID.",
 );
-assert.ok(generatedAndroidCheck.includes('<string name="app_name">RAM CLINICS'),
-  "The generated launcher resource must display RAM CLINICS with a space.");
-assert.ok(generatedAndroidCheck.includes('<string name="package_name">com.ramclinics.app'),
-  "The generated Android package resource must match the approved package ID.");
-assert.ok(generatedAndroidCheck.includes('android:label="@string/app_name"'),
-  "The launcher activity must use the verified display-name resource.");
+assert.ok(generatedAndroidCheck.includes('<string name="app_name">RAM CLINICS</string>'));
+assert.ok(generatedAndroidCheck.includes('<string name="title_activity_main">RAM CLINICS</string>'));
+assert.ok(generatedAndroidCheck.includes('applicationId'));
+assert.ok(generatedAndroidCheck.includes('com.ramclinics.app'));
+assert.ok(generatedAndroidCheck.includes('android:label="@string/app_name"'));
+assert.ok(generatedAndroidCheck.includes('android:label="@string/title_activity_main"'));
 assert.equal(capacitor.webDir, "../public", "Capacitor must retain the reviewed web source.");
 assert.equal(capacitor.server?.url, "https://ram-clinics-ui.pages.dev/", "Native release must load only the official HTTPS host.");
 assert.equal(capacitor.server?.cleartext, false, "Cleartext HTTP must remain disabled.");
