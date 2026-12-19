@@ -1,4 +1,4 @@
-name: RAM CLINICS Android Release AAB
+name: RAM CLINICS Android Release AAB and APK
 
 on:
   workflow_dispatch:
@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   android-release:
-    name: Android signed release bundle
+    name: Android signed release bundle and APK
     if: github.ref == 'refs/heads/ram-care-security-launch-2026-12-09'
     environment:
       name: android-release
@@ -69,7 +69,7 @@ jobs:
           npx cap sync android
           npx @capawesome/capacitor-assets generate --android --iconBackgroundColor '#003c3b' --splashBackgroundColor '#003c3b'
 
-      - name: Build release-signed AAB
+      - name: Build release-signed AAB and installable APK
         working-directory: mobile/android
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -77,16 +77,26 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew bundleRelease --no-daemon \
-            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/ram-clinics-release.keystore" \
-            -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
-            -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
-            -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+          SIGNING_ARGS=(
+            "-Pandroid.injected.signing.store.file=$RUNNER_TEMP/ram-clinics-release.keystore"
+            "-Pandroid.injected.signing.store.password=$ANDROID_KEYSTORE_PASSWORD"
+            "-Pandroid.injected.signing.key.alias=$ANDROID_KEY_ALIAS"
+            "-Pandroid.injected.signing.key.password=$ANDROID_KEY_PASSWORD"
+          )
+          ./gradlew bundleRelease assembleRelease --no-daemon "${SIGNING_ARGS[@]}"
 
       - name: Upload release AAB
         uses: actions/upload-artifact@v4
         with:
           name: ram-clinics-release-aab
           path: mobile/android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload installable release APK for device testing
+        uses: actions/upload-artifact@v4
+        with:
+          name: ram-clinics-installable-apk
+          path: mobile/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
