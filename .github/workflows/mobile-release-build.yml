@@ -115,10 +115,10 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          ./gradlew assembleRelease --no-daemon \\
-            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/ram-clinics-release.keystore" \\
-            -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \\
-            -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \\
+          ./gradlew assembleRelease --no-daemon \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/ram-clinics-release.keystore" \
+            -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
 
       - name: Upload installable release APK
