@@ -47,7 +47,11 @@ jobs:
         working-directory: mobile
         run: npm install --no-audit --no-fund
 
-      - name: Generate native project and sync production web files
+      - name: Use branch UI locally for preview only
+        working-directory: mobile
+        run: |
+          node --input-type=module -e 'import fs from "node:fs"; const p="capacitor.config.json"; const c=JSON.parse(fs.readFileSync(p,"utf8")); delete c.server; fs.writeFileSync(p, JSON.stringify(c,null,2)+"\\n");'
+      - name: Generate native project and bundle reviewed branch UI
         working-directory: mobile
         run: |
           npx cap add android
