@@ -107,3 +107,24 @@ jobs:
           path: mobile/android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 14
+ 
+      - name: Build release-signed installable APK
+        working-directory: mobile/android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          ./gradlew assembleRelease --no-daemon \\
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/ram-clinics-release.keystore" \\
+            -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \\
+            -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \\
+            -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+
+      - name: Upload installable release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ram-clinics-installable-apk
+          path: mobile/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
