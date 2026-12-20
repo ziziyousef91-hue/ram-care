@@ -92,9 +92,11 @@ test("health reports live readiness only after OAuth and a bounded Firestore met
     throw new Error("Unexpected upstream URL in live readiness test: " + url);
   }, async () => {
     const { response, body } = await health(liveEnv(account.raw));
+    const cachedResult = await health(liveEnv(account.raw));
     assert.equal(response.status, 200);
     assert.equal(body.readinessScope, "live");
     assert.equal(body.liveFirestoreVerified, true);
+    assert.equal(cachedResult.body.liveFirestoreVerified, true);
     assert.equal(body.ready, true);
     assert.equal(body.bookingReady, true);
     assert.equal(body.ownerBootstrapConfigured, true);
@@ -144,6 +146,26 @@ test("a verified Firestore connection is not enough to enable booking without th
     assert.equal(body.bookingReady, false);
     assert.equal(body.ownerBootstrapConfigured, false);
   });
+});
+
+
+test("health fails closed when Google rejects the service-account token exchange", async () => {
+  const account = await serviceAccountSecret();
+  const requests = [];
+  await withMockGoogleFetch(async (url, init) => {
+    requests.push(url);
+    assert.equal(url, OAUTH_TOKEN_URL, "a token rejection must stop before the Firestore request");
+    assert.ok(init.signal instanceof AbortSignal, "Google OAuth token exchange must be time-bounded");
+    return responseJson({ error: "invalid_grant" }, 400);
+  }, async () => {
+    const { body } = await health(liveEnv(account.raw));
+    assert.equal(body.readinessScope, "live");
+    assert.equal(body.liveFirestoreVerified, false);
+    assert.equal(body.ready, false);
+    assert.equal(body.bookingReady, false);
+    assert.equal(JSON.stringify(body).includes("invalid_grant"), false);
+  });
+  assert.deepEqual(requests, [OAUTH_TOKEN_URL]);
 });
 
 test("health fails closed when the service-account private key is malformed", async () => {

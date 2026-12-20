@@ -10,7 +10,7 @@
 
 ## Live-readiness gate
 
-The public health route currently reports `readinessScope: "configuration-only"`. Its `ready` and `bookingReady` values reflect environment-variable shape and configuration; they do **not** prove that Google accepted the service-account key, that the Worker can access the clinic Firestore database, or that a booking write will succeed.
+The production health route observed on 2026-12-20 reported `readinessScope: "configuration-only"`. Its former `ready` and `bookingReady` values reflected environment-variable shape and configuration; they did **not** prove that Google accepted the service-account key, that the Worker could access the clinic Firestore database, or that a booking write would succeed. The review branch now replaces that configuration-only signal with an actual read-only probe; the production response stays unchanged until an approved deployment.
 
 **Do not use configuration-only readiness to enable the public form.** The page now requires all three conditions:
 - `readinessScope === "live"`
