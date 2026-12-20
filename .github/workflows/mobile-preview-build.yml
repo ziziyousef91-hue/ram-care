@@ -59,6 +59,25 @@ jobs:
           npx cap sync android
           npx @capawesome/capacitor-assets generate --android --iconBackgroundColor '#003c3b' --splashBackgroundColor '#003c3b'
 
+      - name: Verify notification UI is bundled and preview does not load production URL
+        working-directory: mobile
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const configPath = "android/app/src/main/assets/capacitor.config.json";
+          const indexPath = "android/app/src/main/assets/public/index.html";
+          const notificationsPath = "android/app/src/main/assets/public/ram-clinics-notifications.js";
+          for (const path of [configPath, indexPath, notificationsPath]) {
+            if (!fs.existsSync(path)) throw new Error("Missing generated preview asset: " + path);
+          }
+          const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
+          const html = fs.readFileSync(indexPath, "utf8");
+          if (config.server?.url) throw new Error("Preview APK must bundle branch UI and must not load the hosted production URL.");
+          if (!html.includes('id="ramNotificationsButton"')) throw new Error("Notification button is missing from the packaged UI.");
+          if (!html.includes("ram-clinics-notifications.js")) throw new Error("Notification script is not referenced by the packaged UI.");
+          console.log("Verified: notification button and script are bundled; no remote server URL is configured.");
+          NODE
+
       - name: Verify Android launcher label and package ID
         working-directory: mobile
         run: node scripts/check-android-generated-config.mjs
