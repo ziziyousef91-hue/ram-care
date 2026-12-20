@@ -238,6 +238,7 @@ async function mintGoogleAccessToken(account, scope, cache, purpose) {
   const assertion = unsigned + "." + base64UrlEncode(new Uint8Array(signature));
   const response = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
+    signal: AbortSignal.timeout(4_000),
     headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
     body: new URLSearchParams({
       grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
