@@ -1153,6 +1153,17 @@ async function initializeManagerRegistry(env, claims, data) {
   await fsCommit(env, writes);
   return { success: true, initialized: true, managerCount: verified.length };
 }
+const PRE_BOOTSTRAP_OPERATIONAL_COLLECTIONS = new Set([
+  "ram_care_bookings",
+  "ram_care_public_booking_limits",
+  "ram_care_booking_slot_locks",
+]);
+
+export function isSafePreBootstrapCollectionSet(collectionIds) {
+  return Array.isArray(collectionIds)
+    && collectionIds.every((id) => typeof id === "string" && PRE_BOOTSTRAP_OPERATIONAL_COLLECTIONS.has(id));
+}
+
 async function firestoreIsEmpty(env) {
   const root = "https://firestore.googleapis.com/v1/projects/" + APPROVED_PROJECT_ID + "/databases/(default)/documents";
   let pageToken = "";
@@ -1165,9 +1176,10 @@ async function firestoreIsEmpty(env) {
     if (!Array.isArray(result.collectionIds)) {
       fail("unavailable", "تعذر التحقق من خلو قاعدة البيانات؛ لم يتم منح الصلاحية.", 503);
     }
-    // A collection ID at the database root means documents exist somewhere under it,
-    // including missing parent documents with nested subcollections. Never bootstrap over it.
-    if (result.collectionIds.length > 0) return false;
+    // Public booking activity may predate first-owner setup. Allow only these
+    // operational collections; any other root collection (including nested
+    // subcollections whose parent document is missing) blocks bootstrap.
+    if (!isSafePreBootstrapCollectionSet(result.collectionIds)) return false;
     pageToken = result.nextPageToken || "";
     if (!pageToken) return true;
   }
