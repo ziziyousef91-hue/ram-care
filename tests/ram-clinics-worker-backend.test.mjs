@@ -225,8 +225,6 @@ test("Worker health stays closed when service-account configuration is only synt
   );
   const withoutRateLimitBody = await withoutRateLimitSecret.json();
   assert.equal(withoutRateLimitSecret.status, 200);
-  assert.equal(withoutRateLimitBody.readinessScope, "live");
-  assert.equal(withoutRateLimitBody.liveFirestoreVerified, false);
   assert.equal(withoutRateLimitBody.readinessScope, "live-probe-failed");
   assert.equal(withoutRateLimitBody.liveFirestoreVerified, false);
   assert.equal(withoutRateLimitBody.ready, false);
@@ -238,6 +236,7 @@ test("Worker health stays closed when service-account configuration is only synt
   );
   const completeBody = await complete.json();
   assert.equal(complete.status, 200);
+  assert.equal(completeBody.readinessScope, "live-probe-failed");
   assert.equal(completeBody.liveFirestoreVerified, false);
   assert.equal(completeBody.ready, false);
   assert.equal(completeBody.bookingReady, false);
