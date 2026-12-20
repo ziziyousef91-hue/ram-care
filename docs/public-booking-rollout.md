@@ -17,7 +17,7 @@ The public health route currently reports `readinessScope: "configuration-only"`
 - `liveFirestoreVerified === true`
 - `bookingReady === true`
 
-The current health response does not yet return the live-verification marker, so this change deliberately leaves public submissions disabled until a separate read-only backend probe has been implemented and tested. Do not submit synthetic bookings to production merely to probe availability.
+The review-branch Worker now performs a read-only `listCollectionIds` request with a one-item page size after obtaining a Google access token. It exposes only a boolean, caches positive results for 15 seconds and failures for 5 seconds, and keeps booking disabled when OAuth, Firestore access, or the rate-limit secret is unavailable. The probe itself does not read patient documents or return collection names. This code is not live in production until the reviewed branch is approved, merged, and deliberately deployed.
 
 ## Production state observed on 2026-12-20
 
@@ -27,10 +27,9 @@ This mismatch is a release blocker, not evidence that the Firestore backend work
 
 ## Required before enabling bookings
 
-1. Implement a bounded, read-only live readiness probe that verifies the configured service account can obtain a Google access token and perform a minimal read against the approved Firestore project. Keep the probe rate/cost bounded and never return collection names, documents, secrets, or patient data.
-2. Make the health route return `readinessScope: "live"`, `liveFirestoreVerified: true`, and `bookingReady: true` only after the probe succeeds; failures must remain closed.
-3. Test positive and negative probe outcomes with isolated mocks/emulators, and ensure network/auth/permission failures leave the booking form disabled.
-4. Run `npm test`, the Pages release verifier, and browser E2E checks against the review build.
-5. Only after explicit approval, reconcile the verified source with the production branch and deploy; then perform a separately approved smoke test using synthetic data.
+1. Confirm CI passes the success, permission-denied, malformed-key, missing-secret, and rate-limit-secret cases for the new probe.
+2. Run `npm test`, the Pages release verifier, and browser E2E checks against the review build.
+3. Inspect the served preview and confirm it returns only `readinessScope`, boolean readiness flags, and no collection IDs/secrets.
+4. Only after explicit approval, reconcile the verified source with the production branch and deploy; then separately approve any synthetic production smoke test.
 
 Firestore client rules remaining deny-all is not a substitute for this gate: server-side Worker requests use a privileged service account, while client-side access is governed separately by deployed Firestore Rules. Do not loosen rules or enable Firebase Blaze as a shortcut.

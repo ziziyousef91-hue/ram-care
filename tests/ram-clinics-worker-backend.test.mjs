@@ -181,6 +181,7 @@ test("Worker health exposes only safe metadata and stays disabled without explic
   assert.equal(body.ready, false);
   assert.equal(body.bookingReady, false);
   assert.equal(body.readinessScope, "configuration-only");
+  assert.equal(body.liveFirestoreVerified, false);
   assert.equal(Object.hasOwn(body, "diagnostics"), false);
   assert.equal(JSON.stringify(body).includes("private_key"), false);
   assert.equal(JSON.stringify(body).includes("service_account"), false);
@@ -200,11 +201,11 @@ test("originless health GET is allowed for same-origin pages while an unapproved
   assert.equal(unapproved.status, 403);
 });
 
-test("health reports booking ready only when backend, matching service account config and HMAC secret exist", async () => {
+test("Worker health stays closed when service-account configuration is only syntactically valid", async () => {
   const serviceAccount = JSON.stringify({
     type: "service_account",
     project_id: "ram-clinics-f55dd",
-    client_email: "synthetic@example.iam.gserviceaccount.com",
+    client_email: "synthetic-worker-health@example.iam.gserviceaccount.com",
     private_key: "-----BEGIN PRIVATE KEY-----synthetic-test-only-----END PRIVATE KEY-----",
   });
   const baseEnv = {
@@ -217,7 +218,9 @@ test("health reports booking ready only when backend, matching service account c
   );
   const withoutRateLimitBody = await withoutRateLimitSecret.json();
   assert.equal(withoutRateLimitSecret.status, 200);
-  assert.equal(withoutRateLimitBody.ready, true);
+  assert.equal(withoutRateLimitBody.readinessScope, "live");
+  assert.equal(withoutRateLimitBody.liveFirestoreVerified, false);
+  assert.equal(withoutRateLimitBody.ready, false);
   assert.equal(withoutRateLimitBody.bookingReady, false);
 
   const complete = await worker.fetch(
@@ -226,9 +229,10 @@ test("health reports booking ready only when backend, matching service account c
   );
   const completeBody = await complete.json();
   assert.equal(complete.status, 200);
-  assert.equal(completeBody.ready, true);
-  assert.equal(completeBody.bookingReady, true);
-  assert.equal(JSON.stringify(completeBody).includes("synthetic@example"), false);
+  assert.equal(completeBody.liveFirestoreVerified, false);
+  assert.equal(completeBody.ready, false);
+  assert.equal(completeBody.bookingReady, false);
+  assert.equal(JSON.stringify(completeBody).includes("synthetic-worker-health@example"), false);
   assert.equal(JSON.stringify(completeBody).includes("PRIVATE KEY"), false);
 });
 
