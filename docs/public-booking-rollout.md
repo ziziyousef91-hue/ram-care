@@ -17,7 +17,7 @@ The production health route observed on 2026-12-20 reported `readinessScope: "co
 - `liveFirestoreVerified === true`
 - `bookingReady === true`
 
-The review-branch Worker now performs a read-only `listCollectionIds` request with a one-item page size after obtaining a Google access token. It exposes only a boolean, caches positive results for 15 seconds and failures for 5 seconds, and keeps booking disabled when OAuth, Firestore access, or the rate-limit secret is unavailable. The probe itself does not read patient documents or return collection names. This code is not live in production until the reviewed branch is approved, merged, and deliberately deployed.
+The review-branch Worker now performs a read-only `listCollectionIds` request with a one-item page size after obtaining a Google access token. It exposes only a boolean, caches successful results for 15 minutes in Cloudflare Edge and one minute per isolate, and caches failures for 30 seconds at Edge and five seconds per isolate. This is deliberately conservative because Firestore bills a `listCollectionIds` request as one document read; the free tier provides 50,000 reads per day for the eligible default database ([pricing details](https://firebase.google.com/docs/firestore/pricing), [free quota](https://firebase.google.com/docs/firestore/quotas)). The probe does not read patient documents or return collection names, and still does not prove Firestore write permission or a successful booking write. This code is not live in production until the reviewed branch is approved, merged, and deliberately deployed.
 
 ## Production state observed on 2026-12-20
 

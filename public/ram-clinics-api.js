@@ -14,8 +14,10 @@ const APPROVED_FIRST_OWNER_EMAIL = "ramclinics8080@gmail.com";
 let cachedFirebaseKeys = { until: 0, keys: [] };
 let cachedGoogleToken = { key: "", until: 0, token: "" };
 let cachedFcmGoogleToken = { key: "", until: 0, token: "" };
-const LIVE_FIRESTORE_PROBE_SUCCESS_TTL_MS = 15_000;
+const LIVE_FIRESTORE_PROBE_SUCCESS_TTL_MS = 60_000;
 const LIVE_FIRESTORE_PROBE_FAILURE_TTL_MS = 5_000;
+const LIVE_FIRESTORE_PROBE_EDGE_SUCCESS_TTL_SECONDS = 15 * 60;
+const LIVE_FIRESTORE_PROBE_EDGE_FAILURE_TTL_SECONDS = 30;
 let cachedFirestoreProbe = { key: "", until: 0, verified: false, pending: null };
 
 class ApiError extends Error {
@@ -1717,7 +1719,21 @@ async function serviceAccountConfigFingerprint(raw) {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-async function verifyLiveFirestoreAccess(env) {
+function firestoreProbeEdgeCache(cacheOrigin, cacheKey) {
+  try {
+    if (typeof caches === "undefined" || !caches.default
+      || typeof caches.default.match !== "function" || typeof caches.default.put !== "function") return null;
+    const request = new Request(
+      new URL("/.well-known/ram-clinics-firestore-probe?key=" + encodeURIComponent(cacheKey), cacheOrigin),
+      { method: "GET" },
+    );
+    return { cache: caches.default, request };
+  } catch {
+    return null;
+  }
+}
+
+async function verifyLiveFirestoreAccess(env, cacheOrigin = APPROVED_ORIGIN) {
   const rawServiceAccount = env.RAM_CLINICS_SERVICE_ACCOUNT_JSON;
   if (env.RAM_CLINICS_WORKER_BACKEND_ENABLED !== "true"
     || !hasValidServiceAccountConfiguration(rawServiceAccount)) return false;
@@ -1730,6 +1746,34 @@ async function verifyLiveFirestoreAccess(env) {
   if (cachedFirestoreProbe.key === cacheKey) {
     if (cachedFirestoreProbe.pending) return cachedFirestoreProbe.pending;
     if (cachedFirestoreProbe.until > now) return cachedFirestoreProbe.verified;
+  }
+
+  const edgeCache = firestoreProbeEdgeCache(cacheOrigin, cacheKey);
+  if (edgeCache) {
+    try {
+      const response = await edgeCache.cache.match(edgeCache.request);
+      if (response?.ok) {
+        const payload = await response.json();
+        if (typeof payload?.verified === "boolean") {
+          cachedFirestoreProbe = {
+            key: cacheKey,
+            verified: payload.verified,
+            until: Date.now() + (payload.verified ? LIVE_FIRESTORE_PROBE_SUCCESS_TTL_MS : LIVE_FIRESTORE_PROBE_FAILURE_TTL_MS),
+            pending: null,
+          };
+          return payload.verified;
+        }
+      }
+    } catch {
+      // Edge cache is an optimization only; a cache failure falls through to a live probe.
+    }
+  }
+
+  // Another request in this isolate may have populated the local cache while
+  // this request was checking the shared Edge cache.
+  if (cachedFirestoreProbe.key === cacheKey) {
+    if (cachedFirestoreProbe.pending) return cachedFirestoreProbe.pending;
+    if (cachedFirestoreProbe.until > Date.now()) return cachedFirestoreProbe.verified;
   }
 
   let pending;
@@ -1755,6 +1799,20 @@ async function verifyLiveFirestoreAccess(env) {
         until: Date.now() + (verified ? LIVE_FIRESTORE_PROBE_SUCCESS_TTL_MS : LIVE_FIRESTORE_PROBE_FAILURE_TTL_MS),
         pending: null,
       };
+    }
+    if (edgeCache) {
+      const ttl = verified ? LIVE_FIRESTORE_PROBE_EDGE_SUCCESS_TTL_SECONDS : LIVE_FIRESTORE_PROBE_EDGE_FAILURE_TTL_SECONDS;
+      try {
+        await edgeCache.cache.put(edgeCache.request, new Response(JSON.stringify({ verified }), {
+          status: 200,
+          headers: {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "public, max-age=" + String(ttl),
+          },
+        }));
+      } catch {
+        // The process-local cache remains available if Edge Cache storage fails.
+      }
     }
     return verified;
   })();
@@ -1795,7 +1853,7 @@ export async function handleRamClinicsApiRequest(request, env, url = new URL(req
     const ownerBootstrapSecretReady = typeof ownerBootstrapSecret === "string"
       && new TextEncoder().encode(ownerBootstrapSecret).length >= 32;
     const liveProbeEligible = backendEnabled && serviceAccountReady;
-    const liveFirestoreVerified = liveProbeEligible ? await verifyLiveFirestoreAccess(env) : false;
+    const liveFirestoreVerified = liveProbeEligible ? await verifyLiveFirestoreAccess(env, url.origin) : false;
     return send({
       service: "RAM CLINICS",
       mode: "worker-backend",

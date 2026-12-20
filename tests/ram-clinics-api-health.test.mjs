@@ -46,6 +46,26 @@ async function withMockGoogleFetch(handler, callback) {
   }
 }
 
+async function fingerprintServiceAccount(raw) {
+  const digest = await webcrypto.subtle.digest("SHA-256", new TextEncoder().encode(raw));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function withMockEdgeCache(cache, callback) {
+  const previousDescriptor = Object.getOwnPropertyDescriptor(globalThis, "caches");
+  Object.defineProperty(globalThis, "caches", {
+    configurable: true,
+    writable: true,
+    value: { default: cache },
+  });
+  try {
+    return await callback();
+  } finally {
+    if (previousDescriptor) Object.defineProperty(globalThis, "caches", previousDescriptor);
+    else delete globalThis.caches;
+  }
+}
+
 function responseJson(body, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -107,6 +127,39 @@ test("health reports live readiness only after OAuth and a bounded Firestore met
   });
   assert.equal(calls.filter(call => call.url === OAUTH_TOKEN_URL).length, 1);
   assert.equal(calls.filter(call => call.url === FIRESTORE_LIST_URL).length, 1);
+});
+
+
+test("health reuses a cached Cloudflare Edge probe result without contacting Google", async () => {
+  const account = await serviceAccountSecret();
+  const fingerprint = await fingerprintServiceAccount(account.raw);
+  const cacheUrl = new URL(
+    "/.well-known/ram-clinics-firestore-probe?key=" + fingerprint,
+    new URL(HEALTH_URL).origin,
+  ).toString();
+  let matches = 0;
+  const cache = {
+    async match(request) {
+      matches += 1;
+      assert.equal(request.url, cacheUrl);
+      return responseJson({ verified: true });
+    },
+    async put() {
+      throw new Error("A cache hit must not trigger a fresh cache write.");
+    },
+  };
+  await withMockEdgeCache(cache, async () => {
+    await withMockGoogleFetch(async url => {
+      throw new Error("Cached readiness must not call Google: " + url);
+    }, async () => {
+      const { body } = await health(liveEnv(account.raw));
+      assert.equal(body.readinessScope, "live");
+      assert.equal(body.liveFirestoreVerified, true);
+      assert.equal(body.ready, true);
+      assert.equal(body.bookingReady, true);
+    });
+  });
+  assert.equal(matches, 1);
 });
 
 test("health stays fail-closed when Firestore denies the live metadata read", async () => {
