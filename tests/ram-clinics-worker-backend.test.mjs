@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import worker from "../public/_worker.js";
-import { buildBookingSlotReservationWrites, bookingSlotLockPath, isActiveConfirmedBooking, isApprovedFirstOwnerEmail, isVerifiedAdminAccount, validatePublicBookingInput, validBookingRecord } from "../public/ram-clinics-api.js";
+import { buildBookingSlotReservationWrites, bookingSlotLockPath, isActiveConfirmedBooking, isApprovedFirstOwnerEmail, isSafePreBootstrapCollectionSet, isVerifiedAdminAccount, validatePublicBookingInput, validBookingRecord } from "../public/ram-clinics-api.js";
 
 const ORIGIN = "https://ram-clinics-ui.pages.dev";
 
@@ -146,6 +146,20 @@ test("booking management routes confirm, arrival and cancellation through the tr
   assert.match(page, /status: "في انتظار تأكيد الريسبشن"/);
   assert.doesNotMatch(page, /b\.status = "مؤكد";/);
   assert.doesNotMatch(page, /b\.status = "تم الدخول للطبيب";/);
+});
+
+test("first-owner bootstrap permits only known operational booking collections", () => {
+  assert.equal(isSafePreBootstrapCollectionSet([]), true);
+  assert.equal(isSafePreBootstrapCollectionSet(["ram_care_bookings"]), true);
+  assert.equal(isSafePreBootstrapCollectionSet([
+    "ram_care_bookings",
+    "ram_care_public_booking_limits",
+    "ram_care_booking_slot_locks",
+  ]), true);
+  assert.equal(isSafePreBootstrapCollectionSet(["ram_care_security_config"]), false);
+  assert.equal(isSafePreBootstrapCollectionSet(["ram_care_patient_medical"]), false);
+  assert.equal(isSafePreBootstrapCollectionSet(["ram_care_bookings", "unknown_collection"]), false);
+  assert.equal(isSafePreBootstrapCollectionSet(null), false);
 });
 
 test("first-manager bootstrap is pinned to the approved clinic handoff email", () => {
