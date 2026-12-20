@@ -1164,26 +1164,32 @@ export function isSafePreBootstrapCollectionSet(collectionIds) {
     && collectionIds.every((id) => typeof id === "string" && PRE_BOOTSTRAP_OPERATIONAL_COLLECTIONS.has(id));
 }
 
-async function firestoreIsEmpty(env) {
-  const root = "https://firestore.googleapis.com/v1/projects/" + APPROVED_PROJECT_ID + "/databases/(default)/documents";
+export async function isPreBootstrapCollectionInventorySafe(listCollectionIdsPage) {
+  if (typeof listCollectionIdsPage !== "function") {
+    throw new TypeError("A Firestore collection-page reader is required.");
+  }
   let pageToken = "";
   for (let pageNumber = 0; pageNumber < 20; pageNumber += 1) {
-    const body = { pageSize: 1000 };
-    if (pageToken) body.pageToken = pageToken;
-    const result = await googleJson(env, root + ":listCollectionIds", {
-      method: "POST", body: JSON.stringify(body),
-    });
-    if (!Array.isArray(result.collectionIds)) {
+    const request = { pageSize: 1000 };
+    if (pageToken) request.pageToken = pageToken;
+    const result = await listCollectionIdsPage(request);
+    if (!Array.isArray(result?.collectionIds)) {
       fail("unavailable", "تعذر التحقق من خلو قاعدة البيانات؛ لم يتم منح الصلاحية.", 503);
     }
     // Public booking activity may predate first-owner setup. Allow only these
-    // operational collections; any other root collection (including nested
-    // subcollections whose parent document is missing) blocks bootstrap.
+    // operational collections; any other collection ID blocks bootstrap.
     if (!isSafePreBootstrapCollectionSet(result.collectionIds)) return false;
     pageToken = result.nextPageToken || "";
     if (!pageToken) return true;
   }
   fail("failed-precondition", "تعذر إكمال فحص خلو قاعدة البيانات ضمن الحد الآمن؛ لم يتم منح الصلاحية.", 409);
+}
+
+async function firestoreIsEmpty(env) {
+  const root = "https://firestore.googleapis.com/v1/projects/" + APPROVED_PROJECT_ID + "/databases/(default)/documents";
+  return isPreBootstrapCollectionInventorySafe((body) => googleJson(env, root + ":listCollectionIds", {
+    method: "POST", body: JSON.stringify(body),
+  }));
 }
 function constantTimeSecretMatch(expected, provided) {
   if (typeof expected !== "string" || typeof provided !== "string") return false;
