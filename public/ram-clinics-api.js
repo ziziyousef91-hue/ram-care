@@ -1827,6 +1827,11 @@ async function verifyLiveFirestoreAccess(env, cacheOrigin = APPROVED_ORIGIN) {
 }
 
 export async function handleRamClinicsApiRequest(request, env, url = new URL(request.url)) {
+  // Enforce the actual request host as well as Origin; headers alone are spoofable
+  // by non-browser clients, including requests aimed at Cloudflare preview hosts.
+  if (url.origin !== APPROVED_ORIGIN) {
+    return json({ error: { code: "permission-denied", message: "هذا المسار متاح فقط من عنوان RAM CLINICS المعتمد." } }, 403);
+  }
   const origin = request.headers.get("origin") || "";
   const corsHeaders = origin === APPROVED_ORIGIN ? {
     "access-control-allow-origin": APPROVED_ORIGIN,

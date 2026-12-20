@@ -244,6 +244,24 @@ test("Worker health stays closed when service-account configuration is only synt
   assert.equal(JSON.stringify(completeBody).includes("PRIVATE KEY"), false);
 });
 
+test("RAM CLINICS API rejects a preview host even when Origin is spoofed as approved", async () => {
+  const previewRequest = new Request(
+    "https://preview-branch.ram-clinics-ui.pages.dev/api/ram-clinics/public-booking",
+    {
+      method: "POST",
+      headers: {
+        origin: ORIGIN,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({}),
+    },
+  );
+  const response = await worker.fetch(previewRequest, {});
+  assert.equal(response.status, 403);
+  const body = await response.json();
+  assert.equal(body.error?.code, "permission-denied");
+});
+
 test("Worker backend rejects other origins before reading backend settings", async () => {
   const response = await worker.fetch(
     request("/api/ram-clinics/callable/listMyPatientBookings", {
