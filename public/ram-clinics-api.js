@@ -1865,7 +1865,7 @@ export async function handleRamClinicsApiRequest(request, env, url = new URL(req
       ownerBootstrapConfigured: backendEnabled && serviceAccountReady && ownerBootstrapSecretReady,
       // Only a successful, read-only Firestore metadata request can set
       // liveFirestoreVerified. Collection IDs and upstream error details never leave this route.
-      // Positive probes are cached for 15s and failures for 5s to bound public health traffic.
+      // Positive probes use a 15-minute Edge TTL and 1-minute isolate TTL; failures use 30s/5s.
     }, 200);
   }
   if (request.method !== "POST") return send({ error: { code: "method-not-allowed", message: "Method not allowed." } }, 405);

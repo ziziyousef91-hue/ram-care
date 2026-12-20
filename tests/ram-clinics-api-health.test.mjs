@@ -130,6 +130,45 @@ test("health reports live readiness only after OAuth and a bounded Firestore met
 });
 
 
+
+test("health stores only the readiness boolean in Cloudflare Edge with a bounded TTL", async () => {
+  const account = await serviceAccountSecret();
+  let cachedUrl = "";
+  let cachedResponse = null;
+  const cache = {
+    async match(request) {
+      cachedUrl = request.url;
+      return undefined;
+    },
+    async put(request, response) {
+      assert.equal(request.url, cachedUrl);
+      cachedResponse = response.clone();
+    },
+  };
+  await withMockEdgeCache(cache, async () => {
+    await withMockGoogleFetch(async (url, init) => {
+      if (url === OAUTH_TOKEN_URL) {
+        assert.ok(init.signal instanceof AbortSignal);
+        return responseJson({ access_token: "synthetic-edge-cache-write-token", expires_in: 3600 });
+      }
+      if (url === FIRESTORE_LIST_URL) {
+        assert.equal(new Headers(init.headers).get("authorization"), "Bearer synthetic-edge-cache-write-token");
+        assert.deepEqual(JSON.parse(init.body), { pageSize: 1 });
+        return responseJson({ collectionIds: ["ram_care_bookings"] });
+      }
+      throw new Error("Unexpected upstream URL during Edge cache write: " + url);
+    }, async () => {
+      const { body } = await health(liveEnv(account.raw));
+      assert.equal(body.liveFirestoreVerified, true);
+      assert.equal(body.bookingReady, true);
+    });
+  });
+  assert.match(cachedUrl, /ram-clinics-firestore-probe\?key=[a-f0-9]{64}$/u);
+  assert.equal(cachedResponse?.status, 200);
+  assert.equal(cachedResponse.headers.get("cache-control"), "public, max-age=900");
+  assert.deepEqual(await cachedResponse.json(), { verified: true });
+});
+
 test("health reuses a cached Cloudflare Edge probe result without contacting Google", async () => {
   const account = await serviceAccountSecret();
   const fingerprint = await fingerprintServiceAccount(account.raw);
