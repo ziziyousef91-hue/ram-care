@@ -1855,6 +1855,7 @@ export async function handleRamClinicsApiRequest(request, env, url = new URL(req
     const rateLimitSecret = env.RAM_CLINICS_RATE_LIMIT_HASH_SECRET;
     const rateLimitReady = typeof rateLimitSecret === "string"
       && new TextEncoder().encode(rateLimitSecret).length >= 32;
+    const publicBookingEnabled = env.RAM_CLINICS_PUBLIC_BOOKING_ENABLED === "true";
     const ownerBootstrapSecret = env.RAM_CLINICS_OWNER_BOOTSTRAP_SECRET;
     const ownerBootstrapSecretReady = typeof ownerBootstrapSecret === "string"
       && new TextEncoder().encode(ownerBootstrapSecret).length >= 32;
@@ -1866,8 +1867,9 @@ export async function handleRamClinicsApiRequest(request, env, url = new URL(req
       projectId: APPROVED_PROJECT_ID,
       readinessScope: !liveProbeEligible ? "configuration-only" : liveFirestoreVerified ? "live" : "live-probe-failed",
       liveFirestoreVerified,
+      publicBookingEnabled,
       ready: backendEnabled && serviceAccountReady && liveFirestoreVerified,
-      bookingReady: backendEnabled && serviceAccountReady && rateLimitReady && liveFirestoreVerified,
+      bookingReady: backendEnabled && serviceAccountReady && rateLimitReady && liveFirestoreVerified && publicBookingEnabled,
       ownerBootstrapConfigured: backendEnabled && serviceAccountReady && ownerBootstrapSecretReady,
       // Only a successful, read-only Firestore metadata request can set
       // liveFirestoreVerified. Collection IDs and upstream error details never leave this route.
@@ -1883,6 +1885,11 @@ export async function handleRamClinicsApiRequest(request, env, url = new URL(req
     return isPublicBookingPath
       ? send({ success: false, message: "خدمة الحجز غير متاحة مؤقتًا. لم يتم إرسال أي طلب." }, 503)
       : send({ error: { code: "unavailable", message: "خدمة الخادم الآمن غير مفعّلة؛ لم يتم تعديل أي بيانات." } }, 503);
+  }
+  // The browser readiness gate is not access control. Keep the unauthenticated
+  // POST route disabled server-side until the clinic deliberately enables it.
+  if (isPublicBookingPath && env.RAM_CLINICS_PUBLIC_BOOKING_ENABLED !== "true") {
+    return send({ success: false, message: "خدمة الحجز غير متاحة مؤقتًا. لم يتم إرسال أي طلب." }, 503);
   }
   if (isPublicBookingPath) {
     try {

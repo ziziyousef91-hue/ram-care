@@ -12,7 +12,7 @@
 
 The production health route observed on 2026-12-20 reported `readinessScope: "configuration-only"`. Its former `ready` and `bookingReady` values reflected environment-variable shape and configuration; they did **not** prove that Google accepted the service-account key, that the Worker could access the clinic Firestore database, or that a booking write would succeed. The review branch now replaces that configuration-only signal with an actual read-only probe; the production response stays unchanged until an approved deployment.
 
-**Do not use configuration-only readiness to enable the public form.** The page now requires all three conditions. When the probe fails, the Worker reports `readinessScope: "live-probe-failed"`; when required environment configuration is absent, it reports `configuration-only`:
+**Do not use configuration-only readiness to enable the public form.** The page checks `readinessScope === "live"`, `liveFirestoreVerified === true`, and `bookingReady === true`. The server also rejects direct public-booking POST requests unless `RAM_CLINICS_PUBLIC_BOOKING_ENABLED=true`; a disabled button is not access control. When the probe fails, the Worker reports `readinessScope: "live-probe-failed"`; when required environment configuration is absent, it reports `configuration-only`:
 - `readinessScope === "live"`
 - `liveFirestoreVerified === true`
 - `bookingReady === true`
@@ -26,6 +26,8 @@ The canonical Pages Worker returned `ready: true`, `bookingReady: true`, and `ow
 This mismatch is a release blocker, not evidence that the Firestore backend works. No production booking was submitted during this review.
 
 ## Required before enabling bookings
+
+Keep `RAM_CLINICS_PUBLIC_BOOKING_ENABLED` unset/false by default. Enable it only during a separately approved, controlled handoff smoke test after the approved project, service-account access, and backend source have been reviewed. The read-only metadata probe alone does not prove that a booking write will succeed.
 
 1. Confirm CI passes the success, permission-denied, malformed-key, missing-secret, and rate-limit-secret cases for the new probe.
 2. Run `npm test`, the Pages release verifier, and browser E2E checks against the review build.

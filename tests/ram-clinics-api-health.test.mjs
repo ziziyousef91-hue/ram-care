@@ -73,12 +73,13 @@ function responseJson(body, status = 200) {
   });
 }
 
-function liveEnv(rawServiceAccount, { rateLimit = true, bootstrap = true } = {}) {
+function liveEnv(rawServiceAccount, { rateLimit = true, bootstrap = true, publicBookingEnabled = false } = {}) {
   return {
     RAM_CLINICS_WORKER_BACKEND_ENABLED: "true",
     RAM_CLINICS_SERVICE_ACCOUNT_JSON: rawServiceAccount,
     ...(rateLimit ? { RAM_CLINICS_RATE_LIMIT_HASH_SECRET: RATE_LIMIT_SECRET } : {}),
     ...(bootstrap ? { RAM_CLINICS_OWNER_BOOTSTRAP_SECRET: BOOTSTRAP_SECRET } : {}),
+    ...(publicBookingEnabled ? { RAM_CLINICS_PUBLIC_BOOKING_ENABLED: "true" } : {}),
   };
 }
 
@@ -89,6 +90,7 @@ test("health fails closed when runtime secrets are missing", async () => {
   assert.equal(body.liveFirestoreVerified, false);
   assert.equal(body.ready, false);
   assert.equal(body.bookingReady, false);
+  assert.equal(body.publicBookingEnabled, false);
   assert.equal(body.ownerBootstrapConfigured, false);
 });
 
@@ -111,12 +113,13 @@ test("health reports live readiness only after OAuth and a bounded Firestore met
     }
     throw new Error("Unexpected upstream URL in live readiness test: " + url);
   }, async () => {
-    const { response, body } = await health(liveEnv(account.raw));
-    const cachedResult = await health(liveEnv(account.raw));
+    const { response, body } = await health(liveEnv(account.raw, { publicBookingEnabled: true }));
+    const cachedResult = await health(liveEnv(account.raw, { publicBookingEnabled: true }));
     assert.equal(response.status, 200);
     assert.equal(body.readinessScope, "live");
     assert.equal(body.liveFirestoreVerified, true);
     assert.equal(cachedResult.body.liveFirestoreVerified, true);
+    assert.equal(body.publicBookingEnabled, true);
     assert.equal(body.ready, true);
     assert.equal(body.bookingReady, true);
     assert.equal(body.ownerBootstrapConfigured, true);
@@ -158,7 +161,7 @@ test("health stores only the readiness boolean in Cloudflare Edge with a bounded
       }
       throw new Error("Unexpected upstream URL during Edge cache write: " + url);
     }, async () => {
-      const { body } = await health(liveEnv(account.raw));
+      const { body } = await health(liveEnv(account.raw, { publicBookingEnabled: true }));
       assert.equal(body.liveFirestoreVerified, true);
       assert.equal(body.bookingReady, true);
     });
@@ -191,7 +194,7 @@ test("health reuses a cached Cloudflare Edge probe result without contacting Goo
     await withMockGoogleFetch(async url => {
       throw new Error("Cached readiness must not call Google: " + url);
     }, async () => {
-      const { body } = await health(liveEnv(account.raw));
+      const { body } = await health(liveEnv(account.raw, { publicBookingEnabled: true }));
       assert.equal(body.readinessScope, "live");
       assert.equal(body.liveFirestoreVerified, true);
       assert.equal(body.ready, true);
@@ -199,6 +202,29 @@ test("health reuses a cached Cloudflare Edge probe result without contacting Goo
     });
   });
   assert.equal(matches, 1);
+});
+
+
+test("live Firestore access does not enable public booking until the clinic sets its explicit gate", async () => {
+  const account = await serviceAccountSecret();
+  await withMockGoogleFetch(async (url, init) => {
+    if (url === OAUTH_TOKEN_URL) {
+      assert.ok(init.signal instanceof AbortSignal);
+      return responseJson({ access_token: "synthetic-live-probe-token-no-booking-gate", expires_in: 3600 });
+    }
+    if (url === FIRESTORE_LIST_URL) {
+      assert.equal(new Headers(init.headers).get("authorization"), "Bearer synthetic-live-probe-token-no-booking-gate");
+      return responseJson({ collectionIds: [] });
+    }
+    throw new Error("Unexpected upstream URL while testing the default-deny booking gate: " + url);
+  }, async () => {
+    const { body } = await health(liveEnv(account.raw));
+    assert.equal(body.readinessScope, "live");
+    assert.equal(body.liveFirestoreVerified, true);
+    assert.equal(body.ready, true);
+    assert.equal(body.publicBookingEnabled, false);
+    assert.equal(body.bookingReady, false);
+  });
 });
 
 test("health stays fail-closed when Firestore denies the live metadata read", async () => {
@@ -231,7 +257,7 @@ test("a verified Firestore connection is not enough to enable booking without th
     if (url === FIRESTORE_LIST_URL) return responseJson({ collectionIds: [] });
     throw new Error("Unexpected upstream URL in missing rate-limit test: " + url);
   }, async () => {
-    const { body } = await health(liveEnv(account.raw, { rateLimit: false, bootstrap: false }));
+    const { body } = await health(liveEnv(account.raw, { rateLimit: false, bootstrap: false, publicBookingEnabled: true }));
     assert.equal(body.readinessScope, "live");
     assert.equal(body.liveFirestoreVerified, true);
     assert.equal(body.ready, true);

@@ -299,15 +299,44 @@ test("Worker privileged endpoints fail closed while the backend enable flag is u
   }
 });
 
-test("Public bookings remain disabled until the clinic explicitly enables the backend", async () => {
-  const response = await worker.fetch(
+test("Public bookings remain disabled until both the backend and public booking gate are enabled", async () => {
+  const backendOff = await worker.fetch(
     request("/api/ram-clinics/public-booking", { method: "POST", body: validBooking() }),
     {},
   );
-  const body = await response.json();
-  assert.equal(response.status, 503);
-  assert.equal(body.success, false);
-  assert.match(body.message, /غير متاحة مؤقتًا/);
+  const backendOffBody = await backendOff.json();
+  assert.equal(backendOff.status, 503);
+  assert.equal(backendOffBody.success, false);
+  assert.match(backendOffBody.message, /غير متاحة مؤقتًا/);
+
+  const previousFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  globalThis.fetch = async () => {
+    upstreamCalls += 1;
+    throw new Error("The public booking gate should reject before any Google request.");
+  };
+  try {
+    const backendOnButBookingOff = await worker.fetch(
+      request("/api/ram-clinics/public-booking", { method: "POST", body: validBooking() }),
+      {
+        RAM_CLINICS_WORKER_BACKEND_ENABLED: "true",
+        RAM_CLINICS_RATE_LIMIT_HASH_SECRET: "synthetic-rate-limit-secret-at-least-32-characters",
+        RAM_CLINICS_SERVICE_ACCOUNT_JSON: JSON.stringify({
+          type: "service_account",
+          project_id: "ram-clinics-f55dd",
+          client_email: "synthetic-gate-test@ram-clinics-f55dd.iam.gserviceaccount.com",
+          private_key: "-----BEGIN PRIVATE KEY-----synthetic-only-----END PRIVATE KEY-----",
+        }),
+      },
+    );
+    const body = await backendOnButBookingOff.json();
+    assert.equal(backendOnButBookingOff.status, 503);
+    assert.equal(body.success, false);
+    assert.match(body.message, /غير متاحة مؤقتًا/);
+    assert.equal(upstreamCalls, 0, "disabled public booking must not attempt Google/Firestore access");
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
 });
 
 test("Worker public booking rejects non-JSON requests before attempting database access", async () => {
@@ -317,7 +346,7 @@ test("Worker public booking rejects non-JSON requests before attempting database
       body: validBooking(),
       headers: { "content-type": "text/plain" },
     }),
-    { RAM_CLINICS_WORKER_BACKEND_ENABLED: "true" },
+    { RAM_CLINICS_WORKER_BACKEND_ENABLED: "true", RAM_CLINICS_PUBLIC_BOOKING_ENABLED: "true" },
   );
   const body = await response.json();
 
