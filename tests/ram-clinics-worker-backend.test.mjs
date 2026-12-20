@@ -200,7 +200,7 @@ test("originless health GET is allowed for same-origin pages while an unapproved
   assert.equal(unapproved.status, 403);
 });
 
-test("health reports booking ready only when backend, matching service account config and HMAC secret exist", async () => {
+test("health never reports readiness from service-account configuration alone without live Firestore verification", async () => {
   const serviceAccount = JSON.stringify({
     type: "service_account",
     project_id: "ram-clinics-f55dd",
@@ -217,17 +217,20 @@ test("health reports booking ready only when backend, matching service account c
   );
   const withoutRateLimitBody = await withoutRateLimitSecret.json();
   assert.equal(withoutRateLimitSecret.status, 200);
-  assert.equal(withoutRateLimitBody.ready, true);
+  assert.equal(withoutRateLimitBody.ready, false);
   assert.equal(withoutRateLimitBody.bookingReady, false);
+  assert.notEqual(withoutRateLimitBody.readinessScope, "live");
+  assert.equal(withoutRateLimitBody.liveFirestoreVerified, false);
 
   const complete = await worker.fetch(
     request("/api/ram-clinics/health", { origin: null }),
-    { ...baseEnv, RAM_CLINICS_RATE_LIMIT_HASH_SECRET: "x".repeat(32) },
+    { ...baseEnv, RAM_CLINICS_RATE_LIMIT_HASH_SECRET: "x".repeat(32), RAM_CLINICS_PUBLIC_BOOKING_ENABLED: "true" },
   );
   const completeBody = await complete.json();
   assert.equal(complete.status, 200);
-  assert.equal(completeBody.ready, true);
-  assert.equal(completeBody.bookingReady, true);
+  assert.equal(completeBody.ready, false);
+  assert.equal(completeBody.bookingReady, false);
+  assert.equal(completeBody.liveFirestoreVerified, false);
   assert.equal(JSON.stringify(completeBody).includes("synthetic@example"), false);
   assert.equal(JSON.stringify(completeBody).includes("PRIVATE KEY"), false);
 });
