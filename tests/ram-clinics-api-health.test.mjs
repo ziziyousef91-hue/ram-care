@@ -90,7 +90,7 @@ test("health fails closed when runtime secrets are missing", async () => {
   assert.equal(body.liveFirestoreVerified, false);
   assert.equal(body.ready, false);
   assert.equal(body.bookingReady, false);
-  assert.equal(body.publicBookingEnabled, false);
+  assert.equal(Object.hasOwn(body, "publicBookingEnabled"), false, "public health must not disclose the feature-flag state");
   assert.equal(body.ownerBootstrapConfigured, false);
 });
 
@@ -119,7 +119,7 @@ test("health reports live readiness only after OAuth and a bounded Firestore met
     assert.equal(body.readinessScope, "live");
     assert.equal(body.liveFirestoreVerified, true);
     assert.equal(cachedResult.body.liveFirestoreVerified, true);
-    assert.equal(body.publicBookingEnabled, true);
+    assert.equal(Object.hasOwn(body, "publicBookingEnabled"), false, "public health must not echo the feature-flag state");
     assert.equal(body.ready, true);
     assert.equal(body.bookingReady, true);
     assert.equal(body.ownerBootstrapConfigured, true);
@@ -222,7 +222,7 @@ test("live Firestore access does not enable public booking until the clinic sets
     assert.equal(body.readinessScope, "live");
     assert.equal(body.liveFirestoreVerified, true);
     assert.equal(body.ready, true);
-    assert.equal(body.publicBookingEnabled, false);
+    assert.equal(Object.hasOwn(body, "publicBookingEnabled"), false, "public health must not disclose the feature-flag state");
     assert.equal(body.bookingReady, false);
   });
 });
