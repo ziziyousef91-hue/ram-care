@@ -1,3 +1,4 @@
+// Reconciliation review: preserve production release gates and validate native push setup.
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 
