@@ -1572,12 +1572,17 @@ export async function handleRamClinicsApiRequest(request, env, url = new URL(req
       ? send({ success: false, message: "خدمة الحجز غير متاحة مؤقتًا. لم يتم إرسال أي طلب." }, 503)
       : send({ error: { code: "unavailable", message: "خدمة الخادم الآمن غير مفعّلة؛ لم يتم تعديل أي بيانات." } }, 503);
   }
-  // Fail closed: public booking stays disabled unless the clinic explicitly opens the gate.
-  if (isPublicBookingPath && env.RAM_CLINICS_PUBLIC_BOOKING_ENABLED !== "true") {
-    return send({ success: false, message: "خدمة الحجز غير متاحة مؤقتًا. لم يتم إرسال أي طلب." }, 503);
-  }
   if (isPublicBookingPath) {
     try {
+      // Validate request format before reporting the feature gate; this does not access Firebase.
+      const contentType = (request.headers.get("content-type") || "").toLowerCase();
+      if (!contentType.split(";")[0].trim().startsWith("application/json")) {
+        return send({ success: false, message: "نوع الطلب غير مدعوم؛ استخدمي JSON." }, 415);
+      }
+      // Fail closed: public booking stays disabled unless the clinic explicitly opens the gate.
+      if (env.RAM_CLINICS_PUBLIC_BOOKING_ENABLED !== "true") {
+        return send({ success: false, message: "خدمة الحجز غير متاحة مؤقتًا. لم يتم إرسال أي طلب." }, 503);
+      }
       const body = await readJsonBody(request, 8 * 1024);
       const rateLimitSecret = env.RAM_CLINICS_RATE_LIMIT_HASH_SECRET;
       const rateLimitReady = typeof rateLimitSecret === "string"
