@@ -1892,6 +1892,14 @@ export async function handleRamClinicsApiRequest(request, env, url = new URL(req
     return send({ success: false, message: "خدمة الحجز غير متاحة مؤقتًا. لم يتم إرسال أي طلب." }, 503);
   }
   if (isPublicBookingPath) {
+    const rateLimitSecret = env.RAM_CLINICS_RATE_LIMIT_HASH_SECRET;
+    const rateLimitReady = typeof rateLimitSecret === "string"
+      && new TextEncoder().encode(rateLimitSecret).length >= 32;
+    if (!rateLimitReady || !await verifyLiveFirestoreAccess(env, url.origin)) {
+      return send({ success: false, message: "خدمة الحجز غير متاحة مؤقتًا. لم يتم إرسال أي طلب." }, 503);
+    }
+  }
+  if (isPublicBookingPath) {
     try {
       const body = await readJsonBody(request, 8 * 1024);
       const result = await submitPublicBooking(env, request, body);

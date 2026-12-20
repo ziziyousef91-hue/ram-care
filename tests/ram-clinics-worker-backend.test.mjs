@@ -339,6 +339,46 @@ test("Public bookings remain disabled until both the backend and public booking 
   }
 });
 
+
+test("Public booking POST stays closed when the public flag is on but Firestore readiness is not verified", async () => {
+  const previousFetch = globalThis.fetch;
+  const upstreamCalls = [];
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    upstreamCalls.push(url);
+    if (url === "https://oauth2.googleapis.com/token") {
+      return new Response(JSON.stringify({ error: "invalid_grant" }), {
+        status: 400,
+        headers: { "content-type": "application/json; charset=utf-8" },
+      });
+    }
+    throw new Error("A disabled/unready booking must not call Firestore: " + url);
+  };
+  try {
+    const response = await worker.fetch(
+      request("/api/ram-clinics/public-booking", { method: "POST", body: validBooking() }),
+      {
+        RAM_CLINICS_WORKER_BACKEND_ENABLED: "true",
+        RAM_CLINICS_PUBLIC_BOOKING_ENABLED: "true",
+        RAM_CLINICS_RATE_LIMIT_HASH_SECRET: "synthetic-rate-limit-secret-at-least-32-characters",
+        RAM_CLINICS_SERVICE_ACCOUNT_JSON: JSON.stringify({
+          type: "service_account",
+          project_id: "ram-clinics-f55dd",
+          client_email: "synthetic-unready-post@ram-clinics-f55dd.iam.gserviceaccount.com",
+          private_key: "-----BEGIN PRIVATE KEY-----synthetic-invalid-key-----END PRIVATE KEY-----",
+        }),
+      },
+    );
+    const body = await response.json();
+    assert.equal(response.status, 503);
+    assert.equal(body.success, false);
+    assert.match(body.message, /غير متاحة مؤقتًا/);
+    assert.equal(upstreamCalls.includes("https://firestore.googleapis.com/v1/projects/ram-clinics-f55dd/databases/(default)/documents:listCollectionIds"), false);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
 test("Worker public booking rejects non-JSON requests before attempting database access", async () => {
   const response = await worker.fetch(
     request("/api/ram-clinics/public-booking", {
