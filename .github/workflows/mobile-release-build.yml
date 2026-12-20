@@ -1,4 +1,4 @@
-name: RAM CLINICS Android Release AAB
+name: RAM CLINICS Android Release AAB and APK
 
 on:
   workflow_dispatch:
@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   android-release:
-    name: Android signed release bundle
+    name: Android signed release bundle and APK
     if: github.ref == 'refs/heads/ram-care-security-launch-2026-12-09'
     environment:
       name: android-release
@@ -27,7 +27,7 @@ jobs:
         with:
           node-version: "24"
 
-      - name: Verify native release configuration and owner approvals
+      - name: Verify native release configuration, notifications, and owner approval
         env:
           REQUIRE_NATIVE_RELEASE_APPROVAL: "true"
           ANDROID_PACKAGE_ID_OWNER_APPROVED: ${{ vars.ANDROID_PACKAGE_ID_OWNER_APPROVED }}
@@ -107,7 +107,7 @@ jobs:
           path: mobile/android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 14
- 
+
       - name: Build release-signed installable APK
         working-directory: mobile/android
         env:
@@ -121,7 +121,7 @@ jobs:
             -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
 
-      - name: Upload installable release APK
+      - name: Upload installable release APK for device testing
         uses: actions/upload-artifact@v4
         with:
           name: ram-clinics-installable-apk
