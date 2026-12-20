@@ -50,6 +50,10 @@ test("the public booking page is a separate no-password form and fails closed on
     "preview must block native form navigation before the host/project guard returns");
   assert.match(html, /if \(!approvedHost \|\| endpointIsTestOnly \|\| !endpointMatchesApprovedProject\)/);
   assert.match(html, /credentials: "omit"/);
+  assert.match(html, /readinessBody\.readinessScope !== "live"/,
+    "configuration-only Worker health must not enable public bookings");
+  assert.match(html, /readinessBody\.liveFirestoreVerified !== true/,
+    "booking must wait for explicit live Firestore verification");
 
   const guardIndex = html.indexOf("if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject)");
   const handlerIndex = html.indexOf('form.addEventListener("submit", async function (event) {');

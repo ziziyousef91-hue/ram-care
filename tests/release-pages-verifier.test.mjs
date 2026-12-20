@@ -62,8 +62,8 @@ const endpointMatchesApprovedProject = Boolean(APPROVED_PUBLIC_BOOKING_PROJECT_I
 if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject) { return; }
 async function checkBookingReadiness() {
  const readinessResponse = await fetch("/api/ram-clinics/health");
- const readinessBody = { bookingReady: true };
- if (!readinessResponse.ok || readinessBody.bookingReady !== true) return;
+ const readinessBody = { bookingReady: true, readinessScope: "live", liveFirestoreVerified: true };
+ if (!readinessResponse.ok || readinessBody.readinessScope !== "live" || readinessBody.liveFirestoreVerified !== true || readinessBody.bookingReady !== true) return;
 }
 async function submit() { await fetch(ENDPOINT); }
 </script></body></html>`;
@@ -161,7 +161,7 @@ test("release gate rejects a client config that differs from the intended clinic
 
 test("release gate rejects booking that lacks a fail-closed Worker readiness check", async () => {
   const unguarded = bookingPage().replace(
-    "if (!readinessResponse.ok || readinessBody.bookingReady !== true) return;",
+    'if (!readinessResponse.ok || readinessBody.readinessScope !== "live" || readinessBody.liveFirestoreVerified !== true || readinessBody.bookingReady !== true) return;',
     "",
   );
   const { fetchImpl } = createFixtureFetch({ overrides: { "/booking.html": unguarded } });
@@ -169,7 +169,7 @@ test("release gate rejects booking that lacks a fail-closed Worker readiness che
 
   assert.equal(result.ok, false);
   assert.ok(result.errors.some(item => item.route === "/booking.html"
-    && /does not fail closed when the Worker readiness check/.test(item.message)));
+    && /does not require live Firestore verification/.test(item.message)));
 });
 
 test("release gate rejects a public booking endpoint or allowlist that differs from the approved Worker configuration", async () => {

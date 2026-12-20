@@ -1,10 +1,11 @@
 import { handleRamClinicsApiRequest } from "./ram-clinics-api.js";
 
 /**
- * RAM CLINICS — isolated Cloudflare Pages Advanced Mode prototype.
+ * RAM CLINICS — Cloudflare Pages Advanced Mode worker.
  *
- * Safe non-production diagnostics only. No Firebase, clinic data, secrets,
- * roles, booking writes, or account-management integration.
+ * The prototype diagnostics are synthetic-only. API routes are handled by the
+ * dedicated module, which enforces the approved request host/origin and applies
+ * server-side access checks. Never serialize environment secrets into responses.
  */
 const PROTOTYPE_PREFIX = "/api/prototype/";
 

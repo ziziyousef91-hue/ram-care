@@ -14,6 +14,11 @@ const APPROVED_FIRST_OWNER_EMAIL = "ramclinics8080@gmail.com";
 let cachedFirebaseKeys = { until: 0, keys: [] };
 let cachedGoogleToken = { key: "", until: 0, token: "" };
 let cachedFcmGoogleToken = { key: "", until: 0, token: "" };
+const LIVE_FIRESTORE_PROBE_SUCCESS_TTL_MS = 60_000;
+const LIVE_FIRESTORE_PROBE_FAILURE_TTL_MS = 5_000;
+const LIVE_FIRESTORE_PROBE_EDGE_SUCCESS_TTL_SECONDS = 15 * 60;
+const LIVE_FIRESTORE_PROBE_EDGE_FAILURE_TTL_SECONDS = 30;
+let cachedFirestoreProbe = { key: "", until: 0, verified: false, pending: null };
 
 class ApiError extends Error {
   constructor(code, message, status = 400) {
@@ -235,6 +240,7 @@ async function mintGoogleAccessToken(account, scope, cache, purpose) {
   const assertion = unsigned + "." + base64UrlEncode(new Uint8Array(signature));
   const response = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
+    signal: AbortSignal.timeout(4_000),
     headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
     body: new URLSearchParams({
       grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
@@ -1725,7 +1731,125 @@ async function readJsonBody(request, maximumBytes = MAX_BODY_BYTES) {
   if (new TextEncoder().encode(raw).length > maximumBytes) fail("invalid-argument", "حجم الطلب أكبر من المسموح.", 413);
   try { return JSON.parse(raw); } catch { fail("invalid-argument", "صيغة JSON غير صحيحة."); }
 }
+
+async function serviceAccountConfigFingerprint(raw) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function firestoreProbeEdgeCache(cacheOrigin, cacheKey) {
+  try {
+    if (typeof caches === "undefined" || !caches.default
+      || typeof caches.default.match !== "function" || typeof caches.default.put !== "function") return null;
+    const request = new Request(
+      new URL("/.well-known/ram-clinics-firestore-probe?key=" + encodeURIComponent(cacheKey), cacheOrigin),
+      { method: "GET" },
+    );
+    return { cache: caches.default, request };
+  } catch {
+    return null;
+  }
+}
+
+async function verifyLiveFirestoreAccess(env, cacheOrigin = APPROVED_ORIGIN) {
+  const rawServiceAccount = env.RAM_CLINICS_SERVICE_ACCOUNT_JSON;
+  if (env.RAM_CLINICS_WORKER_BACKEND_ENABLED !== "true"
+    || !hasValidServiceAccountConfiguration(rawServiceAccount)) return false;
+
+  let cacheKey;
+  try { cacheKey = await serviceAccountConfigFingerprint(rawServiceAccount); }
+  catch { return false; }
+
+  const now = Date.now();
+  if (cachedFirestoreProbe.key === cacheKey) {
+    if (cachedFirestoreProbe.pending) return cachedFirestoreProbe.pending;
+    if (cachedFirestoreProbe.until > now) return cachedFirestoreProbe.verified;
+  }
+
+  const edgeCache = firestoreProbeEdgeCache(cacheOrigin, cacheKey);
+  if (edgeCache) {
+    try {
+      const response = await edgeCache.cache.match(edgeCache.request);
+      if (response?.ok) {
+        const payload = await response.json();
+        if (typeof payload?.verified === "boolean") {
+          cachedFirestoreProbe = {
+            key: cacheKey,
+            verified: payload.verified,
+            until: Date.now() + (payload.verified ? LIVE_FIRESTORE_PROBE_SUCCESS_TTL_MS : LIVE_FIRESTORE_PROBE_FAILURE_TTL_MS),
+            pending: null,
+          };
+          return payload.verified;
+        }
+      }
+    } catch {
+      // Edge cache is an optimization only; a cache failure falls through to a live probe.
+    }
+  }
+
+  // Another request in this isolate may have populated the local cache while
+  // this request was checking the shared Edge cache.
+  if (cachedFirestoreProbe.key === cacheKey) {
+    if (cachedFirestoreProbe.pending) return cachedFirestoreProbe.pending;
+    if (cachedFirestoreProbe.until > Date.now()) return cachedFirestoreProbe.verified;
+  }
+
+  let pending;
+  pending = (async () => {
+    let verified = false;
+    try {
+      const result = await googleJson(env, restRoot() + ":listCollectionIds", {
+        method: "POST",
+        body: JSON.stringify({ pageSize: 1 }),
+        signal: AbortSignal.timeout(4_000),
+      });
+      verified = Array.isArray(result.collectionIds)
+        && result.collectionIds.every(id => typeof id === "string")
+        && (result.nextPageToken == null || typeof result.nextPageToken === "string");
+    } catch {
+      // Health is public: expose only a boolean and never upstream details.
+      verified = false;
+    }
+    if (cachedFirestoreProbe.key === cacheKey && cachedFirestoreProbe.pending === pending) {
+      cachedFirestoreProbe = {
+        key: cacheKey,
+        verified,
+        until: Date.now() + (verified ? LIVE_FIRESTORE_PROBE_SUCCESS_TTL_MS : LIVE_FIRESTORE_PROBE_FAILURE_TTL_MS),
+        pending: null,
+      };
+    }
+    if (edgeCache) {
+      const ttl = verified ? LIVE_FIRESTORE_PROBE_EDGE_SUCCESS_TTL_SECONDS : LIVE_FIRESTORE_PROBE_EDGE_FAILURE_TTL_SECONDS;
+      try {
+        await edgeCache.cache.put(edgeCache.request, new Response(JSON.stringify({ verified }), {
+          status: 200,
+          headers: {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "public, max-age=" + String(ttl),
+          },
+        }));
+      } catch {
+        // The process-local cache remains available if Edge Cache storage fails.
+      }
+    }
+    return verified;
+  })();
+
+  cachedFirestoreProbe = {
+    key: cacheKey,
+    verified: false,
+    until: now + LIVE_FIRESTORE_PROBE_FAILURE_TTL_MS,
+    pending,
+  };
+  return pending;
+}
+
 export async function handleRamClinicsApiRequest(request, env, url = new URL(request.url)) {
+  // Enforce the actual request host as well as Origin; headers alone are spoofable
+  // by non-browser clients, including requests aimed at Cloudflare preview hosts.
+  if (url.origin !== APPROVED_ORIGIN) {
+    return json({ error: { code: "permission-denied", message: "هذا المسار متاح فقط من عنوان RAM CLINICS المعتمد." } }, 403);
+  }
   const origin = request.headers.get("origin") || "";
   const corsHeaders = origin === APPROVED_ORIGIN ? {
     "access-control-allow-origin": APPROVED_ORIGIN,
@@ -1736,6 +1860,7 @@ export async function handleRamClinicsApiRequest(request, env, url = new URL(req
   } : {};
   const send = (body, status) => json(body, status, corsHeaders);
   const isOriginlessHealthRead = !origin && request.method === "GET"
+    && url.origin === APPROVED_ORIGIN
     && url.pathname === "/api/ram-clinics/health";
   if (origin !== APPROVED_ORIGIN && !isOriginlessHealthRead) {
     return send({ error: { code: "permission-denied", message: "هذا المسار متاح فقط من تطبيق RAM CLINICS الأصلي." } }, 403);
@@ -1744,26 +1869,28 @@ export async function handleRamClinicsApiRequest(request, env, url = new URL(req
   if (url.pathname === "/api/ram-clinics/health") {
     if (request.method !== "GET") return send({ error: { code: "method-not-allowed", message: "Method not allowed." } }, 405);
     const backendEnabled = env.RAM_CLINICS_WORKER_BACKEND_ENABLED === "true";
-    const serviceAccountDiagnostics = serviceAccountConfigurationDiagnostics(env.RAM_CLINICS_SERVICE_ACCOUNT_JSON);
     const serviceAccountReady = hasValidServiceAccountConfiguration(env.RAM_CLINICS_SERVICE_ACCOUNT_JSON);
     const rateLimitSecret = env.RAM_CLINICS_RATE_LIMIT_HASH_SECRET;
     const rateLimitReady = typeof rateLimitSecret === "string"
       && new TextEncoder().encode(rateLimitSecret).length >= 32;
+    const publicBookingGateOpen = env.RAM_CLINICS_PUBLIC_BOOKING_ENABLED === "true";
     const ownerBootstrapSecret = env.RAM_CLINICS_OWNER_BOOTSTRAP_SECRET;
     const ownerBootstrapSecretReady = typeof ownerBootstrapSecret === "string"
       && new TextEncoder().encode(ownerBootstrapSecret).length >= 32;
+    const liveProbeEligible = backendEnabled && serviceAccountReady;
+    const liveFirestoreVerified = liveProbeEligible ? await verifyLiveFirestoreAccess(env, url.origin) : false;
     return send({
       service: "RAM CLINICS",
       mode: "worker-backend",
       projectId: APPROVED_PROJECT_ID,
-      readinessScope: "configuration-only",
-      ready: backendEnabled && serviceAccountReady,
-      bookingReady: backendEnabled && serviceAccountReady && rateLimitReady,
+      readinessScope: !liveProbeEligible ? "configuration-only" : liveFirestoreVerified ? "live" : "live-probe-failed",
+      liveFirestoreVerified,
+      ready: backendEnabled && serviceAccountReady && liveFirestoreVerified,
+      bookingReady: backendEnabled && serviceAccountReady && rateLimitReady && liveFirestoreVerified && publicBookingGateOpen,
       ownerBootstrapConfigured: backendEnabled && serviceAccountReady && ownerBootstrapSecretReady,
-      // Keep operational configuration details private. This endpoint is public
-      // and intentionally reports configuration readiness only, never secrets
-      // or per-secret/configuration booleans. It does not verify live Firebase
-      // Auth/Firestore operations and must not be treated as production readiness.
+      // Only a successful, read-only Firestore metadata request can set
+      // liveFirestoreVerified. Collection IDs and upstream error details never leave this route.
+      // Positive probes use a 15-minute Edge TTL and 1-minute isolate TTL; failures use 30s/5s.
     }, 200);
   }
   if (request.method !== "POST") return send({ error: { code: "method-not-allowed", message: "Method not allowed." } }, 405);
@@ -1776,9 +1903,22 @@ export async function handleRamClinicsApiRequest(request, env, url = new URL(req
       ? send({ success: false, message: "خدمة الحجز غير متاحة مؤقتًا. لم يتم إرسال أي طلب." }, 503)
       : send({ error: { code: "unavailable", message: "خدمة الخادم الآمن غير مفعّلة؛ لم يتم تعديل أي بيانات." } }, 503);
   }
+  // The browser readiness gate is not access control. Keep the unauthenticated
+  // POST route disabled server-side until the clinic deliberately enables it.
+  if (isPublicBookingPath && env.RAM_CLINICS_PUBLIC_BOOKING_ENABLED !== "true") {
+    return send({ success: false, message: "خدمة الحجز غير متاحة مؤقتًا. لم يتم إرسال أي طلب." }, 503);
+  }
   if (isPublicBookingPath) {
     try {
+      // Validate the HTTP shape before any outbound readiness request, so malformed
+      // public traffic cannot cause Google/Firestore calls.
       const body = await readJsonBody(request, 8 * 1024);
+      const rateLimitSecret = env.RAM_CLINICS_RATE_LIMIT_HASH_SECRET;
+      const rateLimitReady = typeof rateLimitSecret === "string"
+        && new TextEncoder().encode(rateLimitSecret).length >= 32;
+      if (!rateLimitReady || !await verifyLiveFirestoreAccess(env, url.origin)) {
+        return send({ success: false, message: "خدمة الحجز غير متاحة مؤقتًا. لم يتم إرسال أي طلب." }, 503);
+      }
       const result = await submitPublicBooking(env, request, body);
       return send(result.body, result.status);
     } catch (error) {

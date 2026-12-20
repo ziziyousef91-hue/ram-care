@@ -211,11 +211,48 @@ async function run() {
       "an unavailable booking service must not send the user-entered payload");
     await unavailableBookingPage.close();
 
+    const configurationOnlyBookingPage = await browser.newPage({ serviceWorkers: "block" });
+    let configurationOnlySubmissionAttempted = false;
+    await configurationOnlyBookingPage.route("**/api/ram-clinics/health", route => route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        service: "RAM CLINICS",
+        ready: true,
+        bookingReady: true,
+        readinessScope: "configuration-only",
+        liveFirestoreVerified: false,
+      }),
+    }));
+    await configurationOnlyBookingPage.route("**/submitPublicBooking", async route => {
+      configurationOnlySubmissionAttempted = true;
+      await route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({ success: false, message: "الخدمة غير متاحة" }),
+      });
+    });
+    await configurationOnlyBookingPage.goto(
+      "http://127.0.0.1:" + address.port + "/booking.html",
+      { waitUntil: "domcontentloaded" },
+    );
+    await configurationOnlyBookingPage.locator("#bookingResult")
+      .getByText("خدمة الحجز غير متاحة مؤقتًا", { exact: false })
+      .waitFor({ state: "visible" });
+    assert.equal(await configurationOnlyBookingPage.locator("#bookingSubmit").isDisabled(), true,
+      "configuration-only health must not enable public booking, even when bookingReady is incorrectly true");
+    await configurationOnlyBookingPage.locator("#publicBookingForm").evaluate(form => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    assert.equal(configurationOnlySubmissionAttempted, false,
+      "configuration-only health must not send a booking request");
+    await configurationOnlyBookingPage.close();
+
     const bookingPage = await browser.newPage({ serviceWorkers: "block" });
     await bookingPage.route("**/api/ram-clinics/health", route => route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ service: "RAM CLINICS", ready: true, bookingReady: true }),
+      body: JSON.stringify({ service: "RAM CLINICS", ready: true, bookingReady: true, readinessScope: "live", liveFirestoreVerified: true }),
     }));
     let submittedPayload = null;
     await bookingPage.route("**/submitPublicBooking", async route => {

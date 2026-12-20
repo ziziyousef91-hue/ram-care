@@ -258,7 +258,7 @@
             cache: "no-store"
           });
           const readinessBody = await readinessResponse.json().catch(() => ({}));
-          if (!readinessResponse.ok || readinessBody.bookingReady !== true) {
+          if (!readinessResponse.ok || readinessBody.readinessScope !== "live" || readinessBody.liveFirestoreVerified !== true || readinessBody.bookingReady !== true) {
             showMessage("خدمة الحجز غير متاحة مؤقتًا. لم يتم إرسال أي طلب.", "error");
             return;
           }

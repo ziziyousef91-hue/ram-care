@@ -1,33 +1,37 @@
 # RAM CLINICS — public booking rollout
 
-## What this adds
-- `public/booking.html` is the patient-facing booking page. It does not load the staff app, initialize Firebase in the browser, or require a patient account.
-- The page posts only name, phone, branch, visit type, preferred date/time, and a consent flag to `submitPublicBooking`.
-- The HTTP function validates every field against allowlists, accepts only RAM CLINICS Pages origins, limits each IP to five submissions per 15-minute window, and stores only a pending booking request.
-- It returns no booking document ID and exposes no read/list endpoint.
-- Firestore rules remain closed to unauthenticated client writes. The function writes through the server Admin SDK after validation.
-- A request is **not a confirmed appointment** until reception contacts the patient.
+## Current implementation
 
-## Deployment gate — selected Firebase project, backend not deployed
+- `public/booking.html` is a separate patient-facing form; it does not initialize Firebase in the browser or require a patient account.
+- The page sends the patient's name, phone, branch, visit type, preferred date/time, and consent to the same-origin Cloudflare Pages Worker route `/api/ram-clinics/public-booking`.
+- The Worker validates input, accepts requests only from the approved Pages origin, applies an IP-based rate limit, prevents conflicts with active confirmed appointments, and stores a pending request through the server-side Firestore REST API.
+- The response exposes no booking document ID and there is no public read/list endpoint.
+- A submitted request is **not a confirmed appointment** until reception contacts the patient.
 
-**Do not deploy `submitPublicBooking` to `ram-care-security-test`.** The current RAM CLINICS Firebase project has been identified as `ram-clinics-f55dd`, and `functions/index.js` hard-codes that exact project as its approved runtime target. This confirms the selected project ID, not that the booking backend is live. The public page keeps `APPROVED_PUBLIC_BOOKING_PROJECT_ID` empty as a separate release gate until the function is deployed and independently verified. The function fails closed if the runtime resolves to the test project or any project other than the approved target; a supplied `RAM_CLINICS_APPROVED_PROJECT_ID` must match exactly. No live Cloud Function is currently deployed, and Firestore rules remain deny-all.
+## Live-readiness gate
 
-Until the clinic-owned production Firebase project is independently confirmed, verify the booking flow only with the local unit tests and emulator using synthetic data:
+The production health route observed on 2026-12-20 reported `readinessScope: "configuration-only"`. Its former `ready` and `bookingReady` values reflected environment-variable shape and configuration; they did **not** prove that Google accepted the service-account key, that the Worker could access the clinic Firestore database, or that a booking write would succeed. The review branch now replaces that configuration-only signal with an actual read-only probe; the production response stays unchanged until an approved deployment.
 
-```bash
-npm --prefix functions install
-npm --prefix functions test
-```
+**Do not use configuration-only readiness to enable the public form.** The page checks `readinessScope === "live"`, `liveFirestoreVerified === true`, and `bookingReady === true`. The server also rejects direct public-booking POST requests unless `RAM_CLINICS_PUBLIC_BOOKING_ENABLED=true`; for every POST it additionally checks the configured rate-limit secret and a cached/read-only live Firestore metadata probe before processing the request. A disabled button is not access control. The public health response does not echo the feature-flag value; it exposes only the effective `bookingReady` state. When the probe fails, the Worker reports `readinessScope: "live-probe-failed"`; when required environment configuration is absent, it reports `configuration-only`:
+- `readinessScope === "live"`
+- `liveFirestoreVerified === true`
+- `bookingReady === true`
 
-Before final clinic handoff, separately confirm the purchasing clinic's Firebase project ownership, exact project ID, and billing/Cloud Functions readiness. Do not assume the current review project automatically transfers with the product. Confirm the deployed Functions runtime project matches that exact ID; if `RAM_CLINICS_APPROVED_PROJECT_ID` is configured, it must match too. Set the client booking allowlist only after the handler and endpoint have been deployed and independently verified, then run the release verification below against the newly deployed, approved build. Do not copy the developer's test project ID or loosen Firestore rules to make the public form work. If billing/setup is rejected, stop and resolve it rather than permitting anonymous Firestore writes.
+The review-branch Worker now performs a read-only `listCollectionIds` request with a one-item page size after obtaining a Google access token. It exposes only a boolean, caches successful results for 15 minutes in Cloudflare Edge and one minute per isolate, and caches failures for 30 seconds at Edge and five seconds per isolate. This is deliberately conservative because Firestore bills a `listCollectionIds` request as one document read; the free tier provides 50,000 reads per day for the eligible default database ([pricing details](https://firebase.google.com/docs/firestore/pricing), [free quota](https://firebase.google.com/docs/firestore/quotas)). The probe does not read patient documents or return collection names, and still does not prove Firestore write permission or a successful booking write. This code is not live in production until the reviewed branch is approved, merged, and deliberately deployed.
 
-## Verify after approved production deployment
-Run these checks only after the client allowlist and deployed Functions runtime are confirmed to target the independently approved clinic-owned project, any configured `RAM_CLINICS_APPROVED_PROJECT_ID` matches, and the deployed source has been inspected:
+## Production state observed on 2026-12-20
 
-1. Use the approved clinic URL in a private/incognito browser without signing in; do not use the current production URL while it still serves the old test-project build.
-2. Submit one clearly synthetic request using a test phone number.
-3. Sign into the clinic's authorized manager account and confirm the request appears under **الحجز أونلاين والمواعيد**.
-4. Confirm an unauthenticated browser cannot read `ram_care_bookings` or create a booking directly through the Firestore client SDK.
-5. Confirm repeated public submissions are rate-limited and the patient sees the pending-confirmation notice.
+The canonical Pages Worker returned `ready: true`, `bookingReady: true`, and `ownerBootstrapConfigured: true`, while explicitly labeling its readiness scope as `configuration-only`. Its separate prototype build-info and static-check endpoints continued to report `productionReady: false` and `clinicDataAccess: "disabled"`. The static check verified only markup and default disabled attributes; it did not prove that the browser keeps the form disabled after the health request.
 
-Until those prerequisites are met, the approved-project guard should keep booking submissions disabled.
+This mismatch is a release blocker, not evidence that the Firestore backend works. No production booking was submitted during this review.
+
+## Required before enabling bookings
+
+Keep `RAM_CLINICS_PUBLIC_BOOKING_ENABLED` unset/false by default. Enable it only during a separately approved, controlled handoff smoke test after the approved project, service-account access, and backend source have been reviewed. The read-only metadata probe alone does not prove that a booking write will succeed.
+
+1. Confirm CI passes the success, permission-denied, malformed-key, missing-secret, and rate-limit-secret cases for the new probe.
+2. Run `npm test`, the Pages release verifier, and browser E2E checks against the review build.
+3. Inspect the served preview and confirm it returns only `readinessScope`, boolean readiness flags, and no collection IDs/secrets.
+4. Only after explicit approval, reconcile the verified source with the production branch and deploy; then separately approve any synthetic production smoke test.
+
+Firestore client rules remaining deny-all is not a substitute for this gate: server-side Worker requests use a privileged service account, while client-side access is governed separately by deployed Firestore Rules. Do not loosen rules or enable Firebase Blaze as a shortcut.
