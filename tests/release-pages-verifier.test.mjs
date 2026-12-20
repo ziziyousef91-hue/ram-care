@@ -62,8 +62,8 @@ const endpointMatchesApprovedProject = Boolean(APPROVED_PUBLIC_BOOKING_PROJECT_I
 if (!approvedHost || endpointIsTestOnly || !endpointMatchesApprovedProject) { return; }
 async function checkBookingReadiness() {
  const readinessResponse = await fetch("/api/ram-clinics/health");
- const readinessBody = { bookingReady: true };
- if (!readinessResponse.ok || readinessBody.bookingReady !== true) return;
+ const readinessBody = { bookingReady: true, readinessScope: "live", liveFirestoreVerified: true };
+ if (!readinessResponse.ok || readinessBody.readinessScope !== "live" || readinessBody.liveFirestoreVerified !== true || readinessBody.bookingReady !== true) return;
 }
 async function submit() { await fetch(ENDPOINT); }
 </script></body></html>`;

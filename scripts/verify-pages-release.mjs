@@ -216,8 +216,10 @@ export async function verifyDeployedPages({
           addError(errors, route.path, "The public booking host/project fail-closed guard is missing or runs after the endpoint request.");
         }
         if (!html.includes('const readinessResponse = await fetch("/api/ram-clinics/health"')
+          || !html.includes('readinessBody.readinessScope !== "live"')
+          || !html.includes("readinessBody.liveFirestoreVerified !== true")
           || !html.includes("readinessBody.bookingReady !== true")) {
-          addError(errors, route.path, "Public booking does not fail closed when the Worker readiness check is false or unavailable.");
+          addError(errors, route.path, "Public booking does not require live Firestore verification; configuration-only health must not enable submissions.");
         }
       } else if (route.accountDeletion) {
         for (const marker of route.required) {
