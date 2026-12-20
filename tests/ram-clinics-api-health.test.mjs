@@ -79,10 +79,12 @@ test("health reports live readiness only after OAuth and a bounded Firestore met
     calls.push({ url, init });
     if (url === OAUTH_TOKEN_URL) {
       assert.equal(init.method, "POST");
+      assert.ok(init.signal instanceof AbortSignal, "Google OAuth token exchange must be time-bounded");
       return responseJson({ access_token: "synthetic-live-probe-token", expires_in: 3600 });
     }
     if (url === FIRESTORE_LIST_URL) {
       assert.equal(init.method, "POST");
+      assert.ok(init.signal instanceof AbortSignal, "Firestore metadata probe must be time-bounded");
       assert.equal(new Headers(init.headers).get("authorization"), "Bearer synthetic-live-probe-token");
       assert.deepEqual(JSON.parse(init.body), { pageSize: 1 });
       return responseJson({ collectionIds: ["ram_care_bookings"] });
