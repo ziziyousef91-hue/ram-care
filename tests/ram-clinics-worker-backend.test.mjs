@@ -199,6 +199,13 @@ test("originless health GET is allowed for same-origin pages while an unapproved
     {},
   );
   assert.equal(unapproved.status, 403);
+
+  const previewHost = await worker.fetch(
+    new Request("https://preview-branch.ram-clinics-ui.pages.dev/api/ram-clinics/health", { method: "GET" }),
+    {},
+  );
+  assert.equal(previewHost.status, 403,
+    "originless health reads must not be served on preview hosts that could trigger live Firestore probes");
 });
 
 test("Worker health stays closed when service-account configuration is only syntactically valid", async () => {
@@ -219,6 +226,8 @@ test("Worker health stays closed when service-account configuration is only synt
   const withoutRateLimitBody = await withoutRateLimitSecret.json();
   assert.equal(withoutRateLimitSecret.status, 200);
   assert.equal(withoutRateLimitBody.readinessScope, "live");
+  assert.equal(withoutRateLimitBody.liveFirestoreVerified, false);
+  assert.equal(withoutRateLimitBody.readinessScope, "live-probe-failed");
   assert.equal(withoutRateLimitBody.liveFirestoreVerified, false);
   assert.equal(withoutRateLimitBody.ready, false);
   assert.equal(withoutRateLimitBody.bookingReady, false);

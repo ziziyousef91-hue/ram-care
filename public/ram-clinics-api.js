@@ -1837,6 +1837,7 @@ export async function handleRamClinicsApiRequest(request, env, url = new URL(req
   } : {};
   const send = (body, status) => json(body, status, corsHeaders);
   const isOriginlessHealthRead = !origin && request.method === "GET"
+    && url.origin === APPROVED_ORIGIN
     && url.pathname === "/api/ram-clinics/health";
   if (origin !== APPROVED_ORIGIN && !isOriginlessHealthRead) {
     return send({ error: { code: "permission-denied", message: "هذا المسار متاح فقط من تطبيق RAM CLINICS الأصلي." } }, 403);
@@ -1858,7 +1859,7 @@ export async function handleRamClinicsApiRequest(request, env, url = new URL(req
       service: "RAM CLINICS",
       mode: "worker-backend",
       projectId: APPROVED_PROJECT_ID,
-      readinessScope: liveProbeEligible ? "live" : "configuration-only",
+      readinessScope: !liveProbeEligible ? "configuration-only" : liveFirestoreVerified ? "live" : "live-probe-failed",
       liveFirestoreVerified,
       ready: backendEnabled && serviceAccountReady && liveFirestoreVerified,
       bookingReady: backendEnabled && serviceAccountReady && rateLimitReady && liveFirestoreVerified,

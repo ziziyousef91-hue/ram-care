@@ -215,7 +215,7 @@ test("health stays fail-closed when Firestore denies the live metadata read", as
   }, async () => {
     const { response, body } = await health(liveEnv(account.raw));
     assert.equal(response.status, 200);
-    assert.equal(body.readinessScope, "live");
+    assert.equal(body.readinessScope, "live-probe-failed");
     assert.equal(body.liveFirestoreVerified, false);
     assert.equal(body.ready, false);
     assert.equal(body.bookingReady, false);
@@ -251,7 +251,7 @@ test("health fails closed when Google rejects the service-account token exchange
     return responseJson({ error: "invalid_grant" }, 400);
   }, async () => {
     const { body } = await health(liveEnv(account.raw));
-    assert.equal(body.readinessScope, "live");
+    assert.equal(body.readinessScope, "live-probe-failed");
     assert.equal(body.liveFirestoreVerified, false);
     assert.equal(body.ready, false);
     assert.equal(body.bookingReady, false);
@@ -268,7 +268,7 @@ test("health fails closed when the service-account private key is malformed", as
     private_key: "-----BEGIN PRIVATE KEY-----synthetic-test-invalid-key-----END PRIVATE KEY-----",
   });
   const { body } = await health(liveEnv(invalidServiceAccount));
-  assert.equal(body.readinessScope, "live");
+  assert.equal(body.readinessScope, "live-probe-failed");
   assert.equal(body.liveFirestoreVerified, false);
   assert.equal(body.ready, false);
   assert.equal(body.bookingReady, false);
