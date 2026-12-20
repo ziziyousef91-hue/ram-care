@@ -215,7 +215,7 @@ async function run() {
     await bookingPage.route("**/api/ram-clinics/health", route => route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ service: "RAM CLINICS", ready: true, bookingReady: true }),
+      body: JSON.stringify({ service: "RAM CLINICS", ready: true, bookingReady: true, readinessScope: "live", liveFirestoreVerified: true }),
     }));
     let submittedPayload = null;
     await bookingPage.route("**/submitPublicBooking", async route => {
