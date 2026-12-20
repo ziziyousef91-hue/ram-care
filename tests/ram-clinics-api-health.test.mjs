@@ -28,27 +28,30 @@ test("health fails closed when runtime secrets are missing", async () => {
   assert.equal(body.ownerBootstrapConfigured, false);
 });
 
-test("first-owner readiness remains false when the bootstrap secret is absent", async () => {
+test("first-owner readiness remains false when the bootstrap secret is absent and live Firestore is unverified", async () => {
   const { body } = await health({
     RAM_CLINICS_WORKER_BACKEND_ENABLED: "true",
     RAM_CLINICS_SERVICE_ACCOUNT_JSON: SERVICE_ACCOUNT_SECRET,
     RAM_CLINICS_RATE_LIMIT_HASH_SECRET: RATE_LIMIT_SECRET,
   });
-  assert.equal(body.ready, true);
-  assert.equal(body.bookingReady, true);
+  assert.equal(body.readinessScope, "live-probe-failed");
+  assert.equal(body.liveFirestoreVerified, false);
+  assert.equal(body.ready, false);
+  assert.equal(body.bookingReady, false);
   assert.equal(body.ownerBootstrapConfigured, false);
 });
 
-test("health reports configuration readiness without returning secret material", async () => {
+test("health reports failed live verification without returning secret material", async () => {
   const { body } = await health({
     RAM_CLINICS_WORKER_BACKEND_ENABLED: "true",
     RAM_CLINICS_SERVICE_ACCOUNT_JSON: SERVICE_ACCOUNT_SECRET,
     RAM_CLINICS_RATE_LIMIT_HASH_SECRET: RATE_LIMIT_SECRET,
     RAM_CLINICS_OWNER_BOOTSTRAP_SECRET: BOOTSTRAP_SECRET,
   });
-  assert.equal(body.readinessScope, "configuration-only");
-  assert.equal(body.ready, true);
-  assert.equal(body.bookingReady, true);
+  assert.equal(body.readinessScope, "live-probe-failed");
+  assert.equal(body.liveFirestoreVerified, false);
+  assert.equal(body.ready, false);
+  assert.equal(body.bookingReady, false);
   assert.equal(body.ownerBootstrapConfigured, true);
   const serialized = JSON.stringify(body);
   assert.equal(serialized.includes(PRIVATE_KEY), false);
