@@ -290,7 +290,17 @@ async function googleJson(env, url, options = {}) {
       ...(options.headers || {}),
     },
   });
-  const body = await response.json().catch(() => ({}));
+  let body;
+  try {
+    body = await response.json();
+  } catch {
+    if (response.ok) {
+      const error = new ApiError("unavailable", "تعذر الوصول إلى خدمة البيانات الموثوقة. لم يتم تأكيد أي تغيير.", 503);
+      error.diagnosticCode = "google_invalid_json_response";
+      throw error;
+    }
+    body = {};
+  }
   if (!response.ok) {
     const status = response.status === 401 || response.status === 403 ? 503
       : response.status === 404 ? 404 : response.status === 409 || response.status === 412 ? 409 : 503;
@@ -304,6 +314,11 @@ async function googleJson(env, url, options = {}) {
         : response.status === 404 ? "firestore_resource_not_found"
           : response.status === 409 || response.status === 412 ? "firestore_conflict"
             : response.status === 429 ? "firestore_rate_limited" : "firestore_http_error";
+    throw error;
+  }
+  if (!body || typeof body !== "object") {
+    const error = new ApiError("unavailable", "تعذر الوصول إلى خدمة البيانات الموثوقة. لم يتم تأكيد أي تغيير.", 503);
+    error.diagnosticCode = "google_unexpected_response";
     throw error;
   }
   return body;
@@ -1443,7 +1458,8 @@ const SAFE_FIRESTORE_PROBE_FAILURE_CODES = new Set([
   "oauth_token_rejected", "oauth_token_exchange_failed", "firestore_auth_rejected",
   "firestore_permission_denied", "firestore_resource_not_found", "firestore_conflict",
   "firestore_rate_limited", "firestore_http_error", "firestore_network_or_timeout",
-  "firestore_unexpected_response", "probe_in_progress", "probe_failed",
+  "firestore_unexpected_response", "google_invalid_json_response", "google_unexpected_response",
+  "probe_in_progress", "probe_failed",
 ]);
 function safeFirestoreProbeFailureCode(value) {
   return typeof value === "string" && SAFE_FIRESTORE_PROBE_FAILURE_CODES.has(value)
@@ -1509,8 +1525,12 @@ async function verifyLiveFirestoreAccess(env, cacheOrigin = APPROVED_ORIGIN) {
         body: JSON.stringify({ pageSize: 1 }),
         signal: AbortSignal.timeout(4_000),
       });
-      verified = Array.isArray(result.collectionIds)
-        && result.collectionIds.every(id => typeof id === "string")
+      // Protobuf JSON omits default-valued empty repeated fields, so an empty
+      // Firestore database may validly return no collectionIds property at all.
+      const collectionIds = result.collectionIds == null ? [] : result.collectionIds;
+      verified = result !== null && typeof result === "object" && !Array.isArray(result)
+        && Array.isArray(collectionIds)
+        && collectionIds.every(id => typeof id === "string")
         && (result.nextPageToken == null || typeof result.nextPageToken === "string");
       failureCode = verified ? null : "firestore_unexpected_response";
     } catch (error) {
