@@ -5,6 +5,10 @@ import { initializeTestEnvironment, assertFails, assertSucceeds } from "@firebas
 import { collection, doc, getDoc, getDocs, setDoc, updateDoc } from "firebase/firestore";
 
 const PROJECT_ID = "demo-ram-care-proposed-rules-tests";
+
+function verifiedContext(env, uid, claims = {}) {
+  return env.authenticatedContext(uid, { email_verified: true, ...claims });
+}
 const ADMIN_UID = "synthetic-test-admin-only";
 const RECEPTION_UID = "synthetic-test-reception";
 const DOCTOR_UID = "synthetic-test-doctor";
@@ -95,12 +99,12 @@ test("proposed Firestore rules enforce direct per-role reads and writes", async 
       });
     });
 
-    const reception = env.authenticatedContext(RECEPTION_UID).firestore();
-    const doctor = env.authenticatedContext(DOCTOR_UID).firestore();
-    const nursing = env.authenticatedContext(NURSING_UID).firestore();
-    const intern = env.authenticatedContext(INTERN_UID).firestore();
-    const inactive = env.authenticatedContext(INACTIVE_UID).firestore();
-    const admin = env.authenticatedContext(ADMIN_UID, { admin: true, email_verified: true }).firestore();
+    const reception = verifiedContext(env, RECEPTION_UID).firestore();
+    const doctor = verifiedContext(env, DOCTOR_UID).firestore();
+    const nursing = verifiedContext(env, NURSING_UID).firestore();
+    const intern = verifiedContext(env, INTERN_UID).firestore();
+    const inactive = verifiedContext(env, INACTIVE_UID).firestore();
+    const admin = verifiedContext(env, ADMIN_UID, { admin: true, email_verified: true }).firestore();
 
     // Each account can only read its own safe profile; roles cannot self-promote.
     await assertSucceeds(getDoc(doc(reception, "ram_care_users", RECEPTION_UID)));
