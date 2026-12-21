@@ -28,5 +28,11 @@ assert.ok(
   "The launcher activity must use the verified title_activity_main resource.",
 );
 
+assert.doesNotMatch(
+  manifest,
+  /<meta-data\\b(?=[^>]*\\bandroid:name="firebase_messaging_installation_id_enabled")(?=[^>]*\\bandroid:value="true")[^>]*>/su,
+  "Firebase Installation IDs must stay disabled while the client/Worker use legacy FCM registration tokens.",
+);
+
 console.log("Verified Android display name: RAM CLINICS");
 console.log("Verified Android package ID: com.ramclinics.app");
