@@ -145,3 +145,32 @@ test("health rejects a non-JSON 200 response instead of treating it as an empty 
     assert.equal(body.firestoreProbeFailure, "google_invalid_json_response");
   });
 });
+
+test("health rejects a JSON array as a Firestore collection-list response", async () => {
+  const env = {
+    RAM_CLINICS_WORKER_BACKEND_ENABLED: "true",
+    RAM_CLINICS_SERVICE_ACCOUNT_JSON: testServiceAccount("test-array-response-key-20261221"),
+    RAM_CLINICS_RATE_LIMIT_HASH_SECRET: "test-only-rate-limit-secret-long-enough-32",
+    RAM_CLINICS_PUBLIC_BOOKING_ENABLED: "false",
+  };
+
+  await withMockFetch(async (resource) => {
+    const url = typeof resource === "string" ? resource : resource.url;
+    if (url === "https://oauth2.googleapis.com/token") {
+      return jsonResponse({ access_token: "synthetic-test-access-token", expires_in: 3600 });
+    }
+    if (url.includes("firestore.googleapis.com/v1/projects/ram-clinics-f55dd/databases/(default)/documents:listCollectionIds")) {
+      return jsonResponse([]);
+    }
+    throw new Error("Unexpected test fetch target.");
+  }, async () => {
+    const request = new Request(HEALTH_URL, { method: "GET" });
+    const response = await handleRamClinicsApiRequest(request, env, new URL(HEALTH_URL));
+    const body = await response.json();
+
+    assert.equal(body.liveFirestoreVerified, false);
+    assert.equal(body.ready, false);
+    assert.equal(body.bookingReady, false);
+    assert.equal(body.firestoreProbeFailure, "firestore_unexpected_response");
+  });
+});
