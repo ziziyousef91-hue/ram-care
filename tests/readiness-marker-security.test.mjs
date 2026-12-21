@@ -7,6 +7,10 @@ const PROJECT_ID = "demo-ram-clinics-readiness-marker-test";
 const ADMIN_UID = "1Z9LchbFtFhu26Xh452rG0419Ox1";
 let env;
 
+function verifiedContext(env, uid, claims = {}) {
+  return env.authenticatedContext(uid, { email_verified: true, ...claims });
+}
+
 before(async () => {
   env = await initializeTestEnvironment({
     projectId: PROJECT_ID,
@@ -22,7 +26,7 @@ beforeEach(async () => {
 });
 
 test("even the admin client cannot create, update, or delete the readiness marker", async () => {
-  const db = env.authenticatedContext(ADMIN_UID, { admin: true }).firestore();
+  const db = verifiedContext(env, ADMIN_UID, { admin: true }).firestore();
   const marker = doc(db, "ram_care_security_config", "staffCollectionsV1");
   const ready = { contactsReady: true, bookingsReady: true, medicalReady: true, treatmentReady: true };
   await assertFails(setDoc(marker, ready));
@@ -34,7 +38,7 @@ test("even the admin client cannot create, update, or delete the readiness marke
 });
 
 test("staff cannot forge a readiness marker", async () => {
-  const db = env.authenticatedContext("staff-test").firestore();
+  const db = verifiedContext(env, "staff-test").firestore();
   await assertFails(setDoc(doc(db, "ram_care_security_config", "staffCollectionsV1"), {
     contactsReady: true, bookingsReady: true, medicalReady: true, treatmentReady: true,
   }));
@@ -46,6 +50,6 @@ test("staff can read only an existing schema-safe marker", async () => {
       contactsReady: false, bookingsReady: false, medicalReady: false, treatmentReady: false,
     });
   });
-  const db = env.authenticatedContext("staff-test").firestore();
+  const db = verifiedContext(env, "staff-test").firestore();
   await assertSucceeds(getDoc(doc(db, "ram_care_security_config", "staffCollectionsV1")));
 });

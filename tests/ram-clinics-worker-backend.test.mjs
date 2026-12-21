@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import worker from "../public/_worker.js";
-import { buildBookingSlotReservationWrites, bookingSlotLockPath, isActiveConfirmedBooking, isApprovedFirstOwnerEmail, isVerifiedAdminAccount, validatePublicBookingInput, validBookingRecord } from "../public/ram-clinics-api.js";
+import { buildBookingSlotReservationWrites, bookingSlotLockPath, isActiveConfirmedBooking, isApprovedFirstOwnerEmail, isPreBootstrapCollectionInventorySafe, isSafePreBootstrapCollectionSet, isVerifiedAdminAccount, validatePublicBookingInput, validBookingRecord } from "../public/ram-clinics-api.js";
 
 const ORIGIN = "https://ram-clinics-ui.pages.dev";
 
@@ -146,6 +146,74 @@ test("booking management routes confirm, arrival and cancellation through the tr
   assert.match(page, /status: "في انتظار تأكيد الريسبشن"/);
   assert.doesNotMatch(page, /b\.status = "مؤكد";/);
   assert.doesNotMatch(page, /b\.status = "تم الدخول للطبيب";/);
+});
+
+test("first-owner bootstrap permits only known operational booking collections", () => {
+  assert.equal(isSafePreBootstrapCollectionSet([]), true);
+  assert.equal(isSafePreBootstrapCollectionSet(["ram_care_bookings"]), true);
+  assert.equal(isSafePreBootstrapCollectionSet([
+    "ram_care_bookings",
+    "ram_care_public_booking_limits",
+    "ram_care_booking_slot_locks",
+  ]), true);
+  assert.equal(isSafePreBootstrapCollectionSet(["ram_care_security_config"]), false);
+  assert.equal(isSafePreBootstrapCollectionSet(["ram_care_patient_medical"]), false);
+  assert.equal(isSafePreBootstrapCollectionSet(["ram_care_bookings", "unknown_collection"]), false);
+  assert.equal(isSafePreBootstrapCollectionSet(null), false);
+});
+
+test("first-owner bootstrap accepts Firestore's omitted empty collectionIds field", async () => {
+  assert.equal(await isPreBootstrapCollectionInventorySafe(async () => ({})), true);
+  assert.equal(await isPreBootstrapCollectionInventorySafe(async () => ({ collectionIds: [] })), true);
+  assert.equal(await isPreBootstrapCollectionInventorySafe(async () => ({
+    collectionIds: null,
+    nextPageToken: null,
+  })), true);
+  await assert.rejects(
+    isPreBootstrapCollectionInventorySafe(async () => null),
+    /تعذر التحقق من خلو قاعدة البيانات/u,
+  );
+  await assert.rejects(
+    isPreBootstrapCollectionInventorySafe(async () => ({ collectionIds: [], unexpected: true })),
+    /تعذر التحقق من خلو قاعدة البيانات/u,
+  );
+  await assert.rejects(
+    isPreBootstrapCollectionInventorySafe(async () => ({ collectionIds: [], nextPageToken: 42 })),
+    /تعذر التحقق من خلو قاعدة البيانات/u,
+  );
+});
+
+test("first-owner bootstrap validates every paginated Firestore collection-ID response", async () => {
+  const requests = [];
+  const allOperational = await isPreBootstrapCollectionInventorySafe(async requestData => {
+    requests.push(requestData);
+    if (!requestData.pageToken) {
+      return { collectionIds: ["ram_care_bookings"], nextPageToken: "next-page" };
+    }
+    return { collectionIds: ["ram_care_public_booking_limits", "ram_care_booking_slot_locks"] };
+  });
+  assert.equal(allOperational, true);
+  assert.deepEqual(requests, [
+    { pageSize: 1000 },
+    { pageSize: 1000, pageToken: "next-page" },
+  ]);
+
+  const unknownOnLaterPage = await isPreBootstrapCollectionInventorySafe(async requestData => {
+    if (!requestData.pageToken) {
+      return { collectionIds: ["ram_care_bookings"], nextPageToken: "later-page" };
+    }
+    return { collectionIds: ["ram_care_security_config"] };
+  });
+  assert.equal(unknownOnLaterPage, false);
+
+  await assert.rejects(
+    isPreBootstrapCollectionInventorySafe(async () => ({ collectionIds: [], nextPageToken: "continues" })),
+    /تعذر إكمال فحص خلو قاعدة البيانات ضمن الحد الآمن/u,
+  );
+  await assert.rejects(
+    isPreBootstrapCollectionInventorySafe(async () => ({ unexpected: [] })),
+    /تعذر التحقق من خلو قاعدة البيانات/u,
+  );
 });
 
 test("first-manager bootstrap is pinned to the approved clinic handoff email", () => {

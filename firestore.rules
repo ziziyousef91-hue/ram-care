@@ -61,6 +61,7 @@ service cloud.firestore {
 
     function hasActiveRole(allowedRoles) {
       return signedIn()
+        && request.auth.token.get("email_verified", false) == true
         && exists(userProfilePath())
         && safeUserProfile(get(userProfilePath()).data)
         && get(userProfilePath()).data.active == true
@@ -70,6 +71,7 @@ service cloud.firestore {
     // A patient can only resolve documents whose ID exactly matches the patientId on their trusted profile.
     function isLinkedPatient(patientId) {
       return signedIn()
+        && request.auth.token.get("email_verified", false) == true
         && exists(userProfilePath())
         && safePatientProfile(get(userProfilePath()).data)
         && get(userProfilePath()).data.active == true
@@ -446,6 +448,67 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Push tokens are private device credentials. Users can manage only their own
+    // devices; the trusted worker reads tokens to deliver generic notifications.
+    match /ram_care_push_tokens/{uid}/devices/{deviceId} {
+      function safePushDevice(data) {
+        return data.keys().hasOnly(["ownerUid", "token", "platform", "updatedAt"])
+          && data.keys().hasAll(["ownerUid", "token", "platform", "updatedAt"])
+          && data.ownerUid == uid
+          && data.token is string
+          && data.token.size() > 0
+          && data.token.size() <= 4096
+          && data.platform in ["android", "ios", "web"]
+          && data.updatedAt is timestamp;
+      }
+      allow get, list: if signedIn()
+        && request.auth.token.get("email_verified", false) == true
+        && request.auth.uid == uid
+        && resource.data.ownerUid == uid;
+      allow create, update: if signedIn()
+        && request.auth.token.get("email_verified", false) == true
+        && request.auth.uid == uid
+        && safePushDevice(request.resource.data);
+      allow delete: if signedIn()
+        && request.auth.token.get("email_verified", false) == true
+        && request.auth.uid == uid
+        && resource.data.ownerUid == uid;
+    }
+
+    // Server-only idempotency markers for notification delivery. Never expose event
+    // metadata or permit browser clients to suppress or replay trusted notifications.
+    match /ram_care_notification_events/{eventId} {
+      allow read, write: if false;
+    }
+
+    // Notifications contain generic, non-clinical summaries only. Each user can
+    // read their own records and update only the readAt marker. Creation is trusted-admin
+    // only until a reviewed server event producer is deployed.
+    match /ram_care_notifications/{notificationId} {
+      function safeNotification(data) {
+        return data.keys().hasOnly(["recipientUid", "title", "body", "type", "createdAt", "readAt", "route"])
+          && data.keys().hasAll(["recipientUid", "title", "body", "type", "createdAt", "readAt"])
+          && data.recipientUid is string
+          && data.recipientUid.size() > 0
+          && data.title is string && data.title.size() <= 100
+          && data.body is string && data.body.size() <= 240
+          && data.type in ["appointment", "booking", "session", "system"]
+          && data.createdAt is timestamp
+          && (data.readAt == null || data.readAt is timestamp)
+          && (!("route" in data) || (data.route is string && data.route.size() <= 80));
+      }
+      allow get, list: if signedIn()
+        && request.auth.token.get("email_verified", false) == true
+        && resource.data.recipientUid == request.auth.uid;
+      allow create: if isAdmin() && safeNotification(request.resource.data);
+      allow update: if signedIn()
+        && request.auth.token.get("email_verified", false) == true
+        && resource.data.recipientUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["readAt"])
+        && request.resource.data.readAt is timestamp;
+      allow delete: if isAdmin();
+    }
+
     // Safety default: unmodeled collections remain admin-only. Exclude every
     // collection with dedicated schema rules so this additive fallback cannot bypass them.
     match /{collectionName}/{document=**} {
@@ -460,7 +523,10 @@ service cloud.firestore {
         && collectionName != "ram_care_patient_reception_notes"
         && collectionName != "ram_care_sessions"
         && collectionName != "ram_care_admin_access"
-        && collectionName != "ram_care_manager_candidates";
+        && collectionName != "ram_care_manager_candidates"
+        && collectionName != "ram_care_notifications"
+        && collectionName != "ram_care_push_tokens"
+        && collectionName != "ram_care_notification_events";
     }
   }
 }

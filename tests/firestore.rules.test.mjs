@@ -22,6 +22,10 @@ const OTHER_PATIENT_UID = "synthetic-test-other-patient-user";
 
 let testEnv;
 
+function authenticatedContext(uid, claims = {}) {
+  return testEnv.authenticatedContext(uid, { email_verified: true, ...claims });
+}
+
 before(async () => {
   const deployableRules = readFileSync("firestore.rules", "utf8");
   const reviewedRoleRules = readFileSync("firestore.roles-proposed.rules", "utf8");
@@ -189,7 +193,7 @@ test("unauthenticated users cannot read or write protected clinic records", asyn
 });
 
 test("linked patients can read only their own approved profile, treatment plan and linked bookings", async () => {
-  const db = testEnv.authenticatedContext(PATIENT_UID).firestore();
+  const db = authenticatedContext(PATIENT_UID).firestore();
   await assertSucceeds(getDoc(doc(db, "ram_care_users", PATIENT_UID)));
   await assertFails(getDoc(doc(db, "ram_care_users", OTHER_PATIENT_UID)));
 
@@ -247,7 +251,7 @@ function syntheticSession(id, doctorUid) {
 }
 
 test("session doctors stay blocked while the session readiness marker is closed", async () => {
-  const db = testEnv.authenticatedContext(SESSION_DOCTOR_UID).firestore();
+  const db = authenticatedContext(SESSION_DOCTOR_UID).firestore();
   await assertFails(getDoc(doc(db, "ram_care_sessions", "synthetic-session")));
   await assertFails(getDocs(query(
     collection(db, "ram_care_sessions"),
@@ -270,7 +274,7 @@ test("session-doctor clients cannot read or write raw session docs, even after r
     });
   });
 
-  const db = testEnv.authenticatedContext(SESSION_DOCTOR_UID).firestore();
+  const db = authenticatedContext(SESSION_DOCTOR_UID).firestore();
   await assertSucceeds(getDoc(doc(db, "ram_care_security_config", "sessionDoctorAccessV1")));
   await assertFails(getDoc(doc(db, "ram_care_sessions", "synthetic-session")));
   await assertFails(getDoc(doc(db, "ram_care_sessions", "other-session")));
@@ -286,13 +290,13 @@ test("session-doctor clients cannot read or write raw session docs, even after r
   await assertFails(setDoc(doc(db, "ram_care_sessions", "injected-session"),
     syntheticSession("injected-session", SESSION_DOCTOR_UID)));
 
-  const adminDb = testEnv.authenticatedContext(ADMIN_UID, { admin: true, email_verified: true }).firestore();
+  const adminDb = authenticatedContext(ADMIN_UID, { admin: true, email_verified: true }).firestore();
   await assertSucceeds(getDoc(doc(adminDb, "ram_care_sessions", "synthetic-session")));
 });
 
 test("newly registered but unlinked users can check only their own missing profile", async () => {
   const unlinkedUid = "synthetic-unlinked-patient";
-  const db = testEnv.authenticatedContext(unlinkedUid).firestore();
+  const db = authenticatedContext(unlinkedUid).firestore();
   const own = await assertSucceeds(getDoc(doc(db, "ram_care_users", unlinkedUid)));
   assert.equal(own.exists(), false);
   await assertFails(getDoc(doc(db, "ram_care_users", PATIENT_UID)));
@@ -310,12 +314,29 @@ test("unverified or malformed patient profiles do not gain cross-record access",
       extra: "not allowed",
     });
   });
-  const db = testEnv.authenticatedContext(malformedUid).firestore();
+  const db = authenticatedContext(malformedUid).firestore();
   await assertFails(getDoc(doc(db, "ram_care_patient_contacts", OTHER_PATIENT_ID)));
 });
 
+test("unverified staff and linked patient accounts cannot access protected clinic records", async () => {
+  const unverifiedReception = authenticatedContext(RECEPTION_UID, { email_verified: false }).firestore();
+  await assertFails(getDoc(doc(unverifiedReception, "ram_care_patient_contacts", PATIENT_ID)));
+  await assertFails(getDoc(doc(unverifiedReception, "ram_care_bookings", "synthetic-booking")));
+
+  const unverifiedDoctor = authenticatedContext(DOCTOR_UID, { email_verified: false }).firestore();
+  await assertFails(getDoc(doc(unverifiedDoctor, "ram_care_patient_medical", PATIENT_ID)));
+  await assertFails(getDoc(doc(unverifiedDoctor, "ram_care_patient_contacts", PATIENT_ID)));
+
+  const unverifiedSessionDoctor = authenticatedContext(SESSION_DOCTOR_UID, { email_verified: false }).firestore();
+  await assertFails(getDoc(doc(unverifiedSessionDoctor, "ram_care_patient_contacts", PATIENT_ID)));
+
+  const unverifiedPatient = authenticatedContext(PATIENT_UID, { email_verified: false }).firestore();
+  await assertFails(getDoc(doc(unverifiedPatient, "ram_care_patient_contacts", PATIENT_ID)));
+  await assertFails(getDoc(doc(unverifiedPatient, "ram_care_patient_treatment", PATIENT_ID)));
+});
+
 test("reception can read its own profile and approved operations data, but not clinical or finance data", async () => {
-  const db = testEnv.authenticatedContext(RECEPTION_UID).firestore();
+  const db = authenticatedContext(RECEPTION_UID).firestore();
   await assertSucceeds(getDoc(doc(db, "ram_care_users", RECEPTION_UID)));
   await assertFails(getDoc(doc(db, "ram_care_users", DOCTOR_UID)));
   await assertSucceeds(getDoc(doc(db, "ram_care_patient_contacts", PATIENT_ID)));
@@ -334,7 +355,7 @@ test("reception can read its own profile and approved operations data, but not c
 });
 
 test("doctor can read clinical data and cannot impersonate another user in updates", async () => {
-  const db = testEnv.authenticatedContext(DOCTOR_UID).firestore();
+  const db = authenticatedContext(DOCTOR_UID).firestore();
   await assertSucceeds(getDoc(doc(db, "ram_care_patient_medical", PATIENT_ID)));
   await assertSucceeds(getDoc(doc(db, "ram_care_patient_contacts", PATIENT_ID)));
   await assertFails(getDoc(doc(db, "ram_care_patient_finance", PATIENT_ID)));
@@ -349,11 +370,11 @@ test("doctor can read clinical data and cannot impersonate another user in updat
 });
 
 test("client-provided admin-like fields and the legacy manager UID do not grant administrator access", async () => {
-  const fakeAdmin = testEnv.authenticatedContext("synthetic-fake-admin", {
+  const fakeAdmin = authenticatedContext("synthetic-fake-admin", {
     role: "admin",
     isAdmin: true,
   }).firestore();
-  const legacyManager = testEnv.authenticatedContext(LEGACY_MANAGER_UID).firestore();
+  const legacyManager = authenticatedContext(LEGACY_MANAGER_UID).firestore();
   for (const db of [fakeAdmin, legacyManager]) {
     await assertFails(getDoc(doc(db, "ram_care_patient_finance", PATIENT_ID)));
     await assertFails(getDoc(doc(db, "ram_care_sessions", "synthetic-session")));
@@ -364,7 +385,7 @@ test("admin claims are denied when the manager registry is missing", async () =>
   await testEnv.withSecurityRulesDisabled(async context => {
     await deleteDoc(doc(context.firestore(), "ram_care_security_config", "managerRegistryV1"));
   });
-  const db = testEnv.authenticatedContext(ADMIN_UID, {
+  const db = authenticatedContext(ADMIN_UID, {
     admin: true,
     email_verified: true,
   }).firestore();
@@ -373,7 +394,7 @@ test("admin claims are denied when the manager registry is missing", async () =>
 });
 
 test("admin claims are denied when the live token does not confirm the email", async () => {
-  const db = testEnv.authenticatedContext(ADMIN_UID, {
+  const db = authenticatedContext(ADMIN_UID, {
     admin: true,
     email_verified: false,
   }).firestore();
@@ -382,7 +403,7 @@ test("admin claims are denied when the live token does not confirm the email", a
 });
 
 test("manager candidate approval records remain server-only", async () => {
-  const db = testEnv.authenticatedContext(ADMIN_UID, { admin: true, email_verified: true }).firestore();
+  const db = authenticatedContext(ADMIN_UID, { admin: true, email_verified: true }).firestore();
   await assertFails(getDoc(doc(db, "ram_care_manager_candidates", "synthetic-candidate")));
   await assertFails(setDoc(doc(db, "ram_care_manager_candidates", "synthetic-candidate"), {
     email: "candidate@example.test",
@@ -397,7 +418,7 @@ test("revoked manager marker overrides a stale admin token and remains server-ow
       active: false,
     });
   });
-  const staleAdmin = testEnv.authenticatedContext(ADMIN_UID, { admin: true, email_verified: true }).firestore();
+  const staleAdmin = authenticatedContext(ADMIN_UID, { admin: true, email_verified: true }).firestore();
   await assertFails(getDoc(doc(staleAdmin, "ram_care_patient_finance", PATIENT_ID)));
   await assertFails(getDoc(doc(staleAdmin, "ram_care_admin_access", ADMIN_UID)));
   await assertFails(setDoc(doc(staleAdmin, "ram_care_admin_access", ADMIN_UID), { active: true }));
@@ -412,7 +433,7 @@ test("active manager marker permits admin access but cannot be changed from a br
       active: true,
     });
   });
-  const db = testEnv.authenticatedContext(ADMIN_UID, { admin: true, email_verified: true }).firestore();
+  const db = authenticatedContext(ADMIN_UID, { admin: true, email_verified: true }).firestore();
   await assertSucceeds(getDoc(doc(db, "ram_care_patient_finance", PATIENT_ID)));
   await assertSucceeds(getDoc(doc(db, "ram_care_admin_access", ADMIN_UID)));
   await assertFails(getDoc(doc(db, "ram_care_admin_access", "synthetic-other-manager")));
@@ -420,7 +441,7 @@ test("active manager marker permits admin access but cannot be changed from a br
 });
 
 test("only a trusted admin custom claim unlocks legacy and financial records", async () => {
-  const db = testEnv.authenticatedContext(ADMIN_UID, { admin: true, email_verified: true }).firestore();
+  const db = authenticatedContext(ADMIN_UID, { admin: true, email_verified: true }).firestore();
   await assertSucceeds(getDoc(doc(db, "ram_care_patient_finance", PATIENT_ID)));
   await assertSucceeds(getDoc(doc(db, "ram_care_sessions", "synthetic-session")));
   await assertSucceeds(getDocs(collection(db, "ram_care_users")));
@@ -434,8 +455,86 @@ test("only a trusted admin custom claim unlocks legacy and financial records", a
 });
 
 
+test("notification inbox is email-verified and recipient-scoped; users can only change readAt", async () => {
+  await testEnv.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), "ram_care_notifications", "synthetic-notification"), {
+      recipientUid: RECEPTION_UID,
+      title: "Appointment update",
+      body: "A generic appointment update is available.",
+      type: "booking",
+      createdAt: new Date("2026-12-20T10:00:00.000Z"),
+      readAt: null,
+    });
+  });
+
+  const reception = authenticatedContext(RECEPTION_UID).firestore();
+  const doctor = authenticatedContext(DOCTOR_UID).firestore();
+  const unverifiedReception = authenticatedContext(RECEPTION_UID, { email_verified: false }).firestore();
+  const notificationRef = doc(reception, "ram_care_notifications", "synthetic-notification");
+  await assertSucceeds(getDoc(notificationRef));
+  await assertFails(getDoc(doc(doctor, "ram_care_notifications", "synthetic-notification")));
+  await assertFails(getDoc(doc(unverifiedReception, "ram_care_notifications", "synthetic-notification")));
+  await assertSucceeds(updateDoc(notificationRef, { readAt: new Date("2026-12-20T10:05:00.000Z") }));
+  await assertFails(updateDoc(notificationRef, { title: "Changed by client" }));
+  await assertFails(deleteDoc(notificationRef));
+
+  await assertFails(setDoc(doc(reception, "ram_care_notifications", "client-created-notification"), {
+    recipientUid: RECEPTION_UID,
+    title: "Client-created",
+    body: "Should be denied.",
+    type: "booking",
+    createdAt: new Date(),
+    readAt: null,
+  }));
+});
+
+test("push device credentials are accessible only to their verified owner", async () => {
+  const reception = authenticatedContext(RECEPTION_UID).firestore();
+  const doctor = authenticatedContext(DOCTOR_UID).firestore();
+  const unverifiedReception = authenticatedContext(RECEPTION_UID, { email_verified: false }).firestore();
+  const deviceRef = doc(reception, "ram_care_push_tokens", RECEPTION_UID, "devices", "synthetic-device");
+  const device = {
+    ownerUid: RECEPTION_UID,
+    token: "synthetic-fcm-registration-token",
+    platform: "android",
+    updatedAt: new Date("2026-12-20T10:00:00.000Z"),
+  };
+
+  await assertSucceeds(setDoc(deviceRef, device));
+  await assertSucceeds(getDoc(deviceRef));
+  await assertFails(getDoc(doc(doctor, "ram_care_push_tokens", RECEPTION_UID, "devices", "synthetic-device")));
+  await assertFails(getDoc(doc(unverifiedReception, "ram_care_push_tokens", RECEPTION_UID, "devices", "synthetic-device")));
+  await assertFails(setDoc(doc(doctor, "ram_care_push_tokens", RECEPTION_UID, "devices", "forged-device"), device));
+  await assertFails(setDoc(doc(reception, "ram_care_push_tokens", RECEPTION_UID, "devices", "forged-owner"), {
+    ...device,
+    ownerUid: DOCTOR_UID,
+  }));
+  await assertFails(updateDoc(deviceRef, { ownerUid: DOCTOR_UID }));
+  await assertSucceeds(deleteDoc(deviceRef));
+});
+
+test("notification event markers remain unreadable and unwritable from every client role", async () => {
+  await testEnv.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), "ram_care_notification_events", "synthetic-event"), {
+      recipientUid: RECEPTION_UID,
+      type: "booking",
+    });
+  });
+  for (const db of [
+    authenticatedContext(RECEPTION_UID).firestore(),
+    authenticatedContext(DOCTOR_UID).firestore(),
+    authenticatedContext(ADMIN_UID, { admin: true }).firestore(),
+  ]) {
+    await assertFails(getDoc(doc(db, "ram_care_notification_events", "synthetic-event")));
+    await assertFails(setDoc(doc(db, "ram_care_notification_events", "client-event"), {
+      recipientUid: RECEPTION_UID,
+      type: "booking",
+    }));
+  }
+});
+
 test("booking status must be one of the supported workflow states", async () => {
-  const db = testEnv.authenticatedContext(RECEPTION_UID).firestore();
+  const db = authenticatedContext(RECEPTION_UID).firestore();
   const valid = {
     name: "Synthetic Patient",
     phone: "01000000000",

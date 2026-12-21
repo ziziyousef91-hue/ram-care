@@ -13,6 +13,7 @@ const APPROVED_FIRST_OWNER_EMAIL = "ramclinics8080@gmail.com";
 
 let cachedFirebaseKeys = { until: 0, keys: [] };
 let cachedGoogleToken = { key: "", until: 0, token: "" };
+let cachedFcmGoogleToken = { key: "", until: 0, token: "" };
 const LIVE_FIRESTORE_PROBE_SUCCESS_TTL_MS = 60_000;
 const LIVE_FIRESTORE_PROBE_FAILURE_TTL_MS = 5_000;
 const LIVE_FIRESTORE_PROBE_EDGE_SUCCESS_TTL_SECONDS = 15 * 60;
@@ -240,6 +241,85 @@ async function googleAccessToken(env) {
   };
   return body.access_token;
 }
+function parseFcmServiceAccount(env) {
+  if (env.RAM_CLINICS_WORKER_BACKEND_ENABLED !== "true") {
+    fail("unavailable", "خدمة الخادم الآمن غير مفعّلة بعد. لم يتم إرسال إشعار.", 503);
+  }
+  const raw = env.RAM_CLINICS_FCM_SERVICE_ACCOUNT_JSON;
+  if (typeof raw !== "string" || !raw) {
+    fail("unavailable", "إعداد حساب خدمة الإشعارات غير مكتمل. لم يتم إرسال إشعار.", 503);
+  }
+  let account;
+  try {
+    account = JSON.parse(raw);
+  } catch {
+    fail("unavailable", "إعداد حساب خدمة الإشعارات غير صالح. لم يتم إرسال إشعار.", 503);
+  }
+  if (!account || account.type !== "service_account" || account.project_id !== APPROVED_PROJECT_ID
+    || typeof account.client_email !== "string" || typeof account.private_key !== "string"
+    || !account.private_key.includes("PRIVATE KEY")) {
+    fail("failed-precondition", "حساب خدمة الإشعارات لا يطابق مشروع Firebase المعتمد. لم يتم إرسال إشعار.", 503);
+  }
+  return account;
+}
+async function googleFcmAccessToken(env) {
+  const account = parseFcmServiceAccount(env);
+  const scope = "https://www.googleapis.com/auth/firebase.messaging";
+  const cacheKey = account.project_id + "|" + account.client_email + "|" + (account.private_key_id || "") + "|" + scope;
+  if (cachedFcmGoogleToken.key === cacheKey && cachedFcmGoogleToken.until > Date.now() + 60000) {
+    return cachedFcmGoogleToken.token;
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const header = { alg: "RS256", typ: "JWT" };
+  if (account.private_key_id) header.kid = account.private_key_id;
+  const claims = {
+    iss: account.client_email,
+    scope,
+    aud: "https://oauth2.googleapis.com/token",
+    iat: now,
+    exp: now + 3600,
+  };
+  const unsigned = base64UrlEncode(new TextEncoder().encode(JSON.stringify(header))) + "."
+    + base64UrlEncode(new TextEncoder().encode(JSON.stringify(claims)));
+  const pem = account.private_key.replace(/\\n/g, "\n").replace(/-----BEGIN PRIVATE KEY-----/g, "")
+    .replace(/-----END PRIVATE KEY-----/g, "").replace(/\s+/g, "");
+  let privateKeyBytes;
+  try {
+    privateKeyBytes = base64UrlDecode(pem.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, ""));
+  } catch {
+    const binary = atob(pem);
+    privateKeyBytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+  }
+  let key;
+  try {
+    key = await crypto.subtle.importKey("pkcs8", privateKeyBytes, {
+      name: "RSASSA-PKCS1-v1_5", hash: "SHA-256",
+    }, false, ["sign"]);
+  } catch {
+    fail("failed-precondition", "مفتاح خدمة الإشعارات غير صالح. لم يتم إرسال إشعار.", 503);
+  }
+  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned));
+  const assertion = unsigned + "." + base64UrlEncode(new Uint8Array(signature));
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion,
+    }),
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok || typeof body.access_token !== "string") {
+    fail("unavailable", "تعذر اعتماد حساب خدمة الإشعارات لدى Google. لم يتم إرسال إشعار.", 503);
+  }
+  cachedFcmGoogleToken = {
+    key: cacheKey,
+    token: body.access_token,
+    until: Date.now() + Math.max(60, Number(body.expires_in) || 3600) * 1000,
+  };
+  return body.access_token;
+}
+
 function encodeValue(value) {
   if (value === null) return { nullValue: null };
   if (value instanceof Date) return { timestampValue: value.toISOString() };
@@ -673,6 +753,7 @@ async function updateBookingStatus(env, tokenClaims, data) {
     const writes = [makeWrite(bookingPath, updatedBooking, initial)];
     if (lock) writes.push({ delete: docResource(lockPath), currentDocument: { updateTime: lock.updateTime } });
     await fsCommit(env, writes);
+    await safelyNotifyLinkedPatientOfBookingStatus(env, updatedBooking, bookingId);
     return { success: true, bookingId, status: "ملغي", arrived: false };
   }
 
@@ -711,6 +792,7 @@ async function updateBookingStatus(env, tokenClaims, data) {
     );
     try {
       await fsCommit(env, reservation.writes);
+      await safelyNotifyLinkedPatientOfBookingStatus(env, reservation.updatedBooking, bookingId);
       return {
         success: true,
         bookingId,
@@ -1144,25 +1226,51 @@ async function initializeManagerRegistry(env, claims, data) {
   await fsCommit(env, writes);
   return { success: true, initialized: true, managerCount: verified.length };
 }
-async function firestoreIsEmpty(env) {
-  const root = "https://firestore.googleapis.com/v1/projects/" + APPROVED_PROJECT_ID + "/databases/(default)/documents";
+const PRE_BOOTSTRAP_OPERATIONAL_COLLECTIONS = new Set([
+  "ram_care_bookings",
+  "ram_care_public_booking_limits",
+  "ram_care_booking_slot_locks",
+]);
+
+export function isSafePreBootstrapCollectionSet(collectionIds) {
+  return Array.isArray(collectionIds)
+    && collectionIds.every((id) => typeof id === "string" && PRE_BOOTSTRAP_OPERATIONAL_COLLECTIONS.has(id));
+}
+
+export async function isPreBootstrapCollectionInventorySafe(listCollectionIdsPage) {
+  if (typeof listCollectionIdsPage !== "function") {
+    throw new TypeError("A Firestore collection-page reader is required.");
+  }
   let pageToken = "";
   for (let pageNumber = 0; pageNumber < 20; pageNumber += 1) {
-    const body = { pageSize: 1000 };
-    if (pageToken) body.pageToken = pageToken;
-    const result = await googleJson(env, root + ":listCollectionIds", {
-      method: "POST", body: JSON.stringify(body),
-    });
-    if (!Array.isArray(result.collectionIds)) {
+    const request = { pageSize: 1000 };
+    if (pageToken) request.pageToken = pageToken;
+    const result = await listCollectionIdsPage(request);
+    // Firestore's protobuf-JSON response may omit the default-valued empty
+    // repeated field entirely, so {} is a valid empty collection inventory.
+    const collectionIds = result?.collectionIds == null ? [] : result.collectionIds;
+    const validResponse = result !== null && typeof result === "object" && !Array.isArray(result)
+      && Array.isArray(collectionIds)
+      && collectionIds.every(id => typeof id === "string")
+      && (result.nextPageToken == null || typeof result.nextPageToken === "string")
+      && Object.keys(result).every(key => ["collectionIds", "nextPageToken"].includes(key));
+    if (!validResponse) {
       fail("unavailable", "تعذر التحقق من خلو قاعدة البيانات؛ لم يتم منح الصلاحية.", 503);
     }
-    // A collection ID at the database root means documents exist somewhere under it,
-    // including missing parent documents with nested subcollections. Never bootstrap over it.
-    if (result.collectionIds.length > 0) return false;
+    // Public booking activity may predate first-owner setup. Allow only these
+    // operational collections; any other collection ID blocks bootstrap.
+    if (!isSafePreBootstrapCollectionSet(collectionIds)) return false;
     pageToken = result.nextPageToken || "";
     if (!pageToken) return true;
   }
   fail("failed-precondition", "تعذر إكمال فحص خلو قاعدة البيانات ضمن الحد الآمن؛ لم يتم منح الصلاحية.", 409);
+}
+
+async function firestoreIsEmpty(env) {
+  const root = "https://firestore.googleapis.com/v1/projects/" + APPROVED_PROJECT_ID + "/databases/(default)/documents";
+  return isPreBootstrapCollectionInventorySafe((body) => googleJson(env, root + ":listCollectionIds", {
+    method: "POST", body: JSON.stringify(body),
+  }));
 }
 function constantTimeSecretMatch(expected, provided) {
   if (typeof expected !== "string" || typeof provided !== "string") return false;
@@ -1353,6 +1461,283 @@ async function consumePublicBookingRateLimit(env, ip, nowMs) {
   }
   throw new ApiError("unavailable", "تعذر التحقق من حد الطلبات بأمان. لم يتم إرسال أي طلب.", 503);
 }
+export async function buildNotificationEventId(eventType, eventId, recipientUid) {
+  if (typeof eventType !== "string" || !eventType || eventType.length > 80
+    || typeof eventId !== "string" || !eventId || eventId.length > 512
+    || !validUid(recipientUid)) {
+    fail("invalid-argument", "معرّف حدث الإشعار غير صالح.");
+  }
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(eventType + "|" + eventId + "|" + recipientUid),
+  );
+  const hex = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  return "evt_" + hex;
+}
+
+const PUSH_NOTIFICATION_COPY = Object.freeze({
+  newBooking: Object.freeze({
+    title: "حجز جديد / New booking",
+    body: "يوجد طلب حجز جديد يحتاج مراجعة / A new booking is waiting for review.",
+    type: "booking",
+  }),
+  bookingUpdated: Object.freeze({
+    title: "تحديث الموعد / Appointment update",
+    body: "تم تحديث حالة موعدك. افتحي التطبيق للتفاصيل / Your appointment was updated. Open the app for details.",
+    type: "booking",
+  }),
+  sessionAssigned: Object.freeze({
+    title: "جلسة جديدة مسندة / New session assigned",
+    body: "تم إسناد جلسة جديدة إلى حسابك. افتح التطبيق للتفاصيل / A new session has been assigned to your account. Open the app for details.",
+    type: "session",
+  }),
+  testPush: Object.freeze({
+    title: "اختبار إشعارات RAM CLINICS / RAM CLINICS notification test",
+    body: "إذا وصلك هذا التنبيه، فإشعارات الهاتف تعمل / If you received this notification, phone alerts are working.",
+    type: "system",
+  }),
+});
+
+async function sendFcmNotification(env, token, copy) {
+  if (typeof token !== "string" || token.length < 1 || token.length > 4096) return false;
+  try {
+    const accessToken = await googleFcmAccessToken(env);
+    const response = await fetch(
+      "https://fcm.googleapis.com/v1/projects/" + APPROVED_PROJECT_ID + "/messages:send",
+      {
+        method: "POST",
+        headers: {
+          authorization: "Bearer " + accessToken,
+          "content-type": "application/json",
+          accept: "application/json",
+        },
+        body: JSON.stringify({
+          message: {
+            token,
+            notification: { title: copy.title, body: copy.body },
+            data: { type: copy.type },
+            android: { priority: "HIGH" },
+          },
+        }),
+      },
+    );
+    if (!response.ok) {
+      // Never fail the underlying booking operation because push delivery failed.
+      console.warn("RAM CLINICS FCM delivery returned status", response.status);
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.warn("RAM CLINICS FCM delivery is unavailable:", error instanceof ApiError ? error.code : "network_error");
+    return false;
+  }
+}
+
+async function createAndDeliverUserNotification(env, recipientUid, copy, suppliedNotificationId = null) {
+  if (!validUid(recipientUid)) return;
+  const notificationId = suppliedNotificationId || crypto.randomUUID().replace(/-/g, "");
+  const notificationPath = "ram_care_notifications/" + notificationId;
+  const previous = suppliedNotificationId ? await fsGet(env, notificationPath) : null;
+  if (previous) {
+    if (previous.data.recipientUid !== recipientUid || previous.data.type !== copy.type) {
+      fail("failed-precondition", "معرّف إشعار موجود لنوع أو حساب مختلف.", 409);
+    }
+    // A deterministic notification ID means another request already created it.
+    // Do not fan out the same lock-screen push again on retries.
+    return;
+  } else {
+    await fsSet(env, notificationPath, {
+      recipientUid,
+      title: copy.title,
+      body: copy.body,
+      type: copy.type,
+      createdAt: new Date(),
+      readAt: null,
+    }, { createOnly: true });
+  }
+
+  // Device registration documents are scoped under the same UID. Keep the
+  // delivery fan-out bounded so a corrupted token collection cannot stall a booking.
+  const result = await fsList(env, "ram_care_push_tokens/" + recipientUid + "/devices", 50);
+  const devices = result.rows.slice(0, 50).filter(({ data }) =>
+    data && data.ownerUid === recipientUid
+      && typeof data.token === "string" && data.token.length > 0
+      && ["android", "ios"].includes(data.platform)
+  );
+  await Promise.all(devices.map(({ data }) => sendFcmNotification(env, data.token, copy)));
+}
+
+async function sendTestPushToMyDevice(env, claims, data) {
+  const actor = await requireCurrentAdmin(env, claims);
+  if (!onlyKeys(data, ["deviceId"]) || !requiredKeys(data, ["deviceId"])
+    || !validDocumentId(data.deviceId) || data.deviceId.length > 128) {
+    fail("invalid-argument", "معرّف الجهاز غير صالح.");
+  }
+
+  // The client can name only one device under the authenticated manager's own UID.
+  // Never accept a token or target UID directly from browser input.
+  const device = await fsGet(
+    env,
+    "ram_care_push_tokens/" + actor.uid + "/devices/" + data.deviceId,
+  );
+  if (!device || device.data.ownerUid !== actor.uid
+    || !["android", "ios"].includes(device.data.platform)
+    || typeof device.data.token !== "string" || !device.data.token.length) {
+    fail("failed-precondition", "فعّلي إشعارات الهاتف على هذا الجهاز أولًا.");
+  }
+
+  const notificationId = crypto.randomUUID().replace(/-/g, "");
+  await fsSet(env, "ram_care_notifications/" + notificationId, {
+    recipientUid: actor.uid,
+    title: PUSH_NOTIFICATION_COPY.testPush.title,
+    body: PUSH_NOTIFICATION_COPY.testPush.body,
+    type: PUSH_NOTIFICATION_COPY.testPush.type,
+    createdAt: new Date(),
+    readAt: null,
+  }, { createOnly: true });
+
+  const delivered = await sendFcmNotification(env, device.data.token, PUSH_NOTIFICATION_COPY.testPush);
+  if (!delivered) {
+    fail("unavailable", "تم حفظ إشعار الاختبار داخل التطبيق، لكن تعذر تأكيد إرساله للهاتف. راجعي إعداد FCM وصلاحيات حساب الخدمة.", 503);
+  }
+  return { success: true, notificationId, platform: device.data.platform };
+}
+
+async function safelyNotifyStaffOfNewBooking(env, bookingId) {
+  try {
+    const recipients = new Set();
+    const reception = await fsQueryEqual(env, "ram_care_users", "role", "reception", 101);
+    for (const row of reception) {
+      if (sortedKeys(row.data) !== "active,role" || row.data.active !== true) continue;
+      try {
+        const user = await authUserByUid(env, row.id);
+        if (!user.disabled && user.emailVerified) recipients.add(row.id);
+      } catch {}
+    }
+
+    const registry = await fsGet(env, ADMIN_REGISTRY_PATH);
+    if (registry?.data?.initialized === true && Array.isArray(registry.data.activeUids)) {
+      for (const uid of registry.data.activeUids) {
+        if (!validUid(uid)) continue;
+        try {
+          const [marker, user] = await Promise.all([
+            fsGet(env, ADMIN_MARKER_PREFIX + uid),
+            authUserByUid(env, uid),
+          ]);
+          if (marker?.data?.active === true && !user.disabled && user.emailVerified) recipients.add(uid);
+        } catch {}
+      }
+    }
+
+    await Promise.all([...recipients].map(async uid => {
+      try {
+        const notificationId = await buildNotificationEventId("new-booking", bookingId, uid);
+        await createAndDeliverUserNotification(env, uid, PUSH_NOTIFICATION_COPY.newBooking, notificationId);
+      } catch (error) {
+        console.warn("RAM CLINICS new-booking notification was not delivered:", error instanceof ApiError ? error.code : "unavailable");
+      }
+    }));
+  } catch (error) {
+    // A notification problem must never turn a successfully saved booking into a
+    // reported failure, which could cause the patient to submit duplicate bookings.
+    console.warn("RAM CLINICS new-booking notification fan-out failed:", error instanceof ApiError ? error.code : "unavailable");
+  }
+}
+
+async function notifySessionAssigned(env, claims, data) {
+  const actor = await requireCurrentAdmin(env, claims);
+  if (!onlyKeys(data, ["sessionId"]) || !requiredKeys(data, ["sessionId"])
+    || !validDocumentId(data.sessionId) || data.sessionId.length > 160) {
+    fail("invalid-argument", "معرّف الجلسة غير صالح.");
+  }
+  const session = await fsGet(env, "ram_care_sessions/" + data.sessionId);
+  if (!session || !validSessionRecord(data.sessionId, session.data)) {
+    fail("failed-precondition", "الجلسة غير موجودة أو بياناتها تحتاج مراجعة؛ لم يتم إرسال إشعار.", 409);
+  }
+
+  const recipientUid = session.data.doctorUid;
+  const profile = await fsGet(env, USER_PROFILE_PREFIX + recipientUid);
+  if (!profile?.data || sortedKeys(profile.data) !== "active,role"
+    || profile.data.active !== true || profile.data.role !== "session_doctor") {
+    fail("failed-precondition", "حساب دكتور الجلسات غير معتمد؛ لم يتم إرسال إشعار.", 409);
+  }
+  const user = await authUserByUid(env, recipientUid);
+  if (user.disabled || !user.emailVerified || user.customClaims.admin === true) {
+    fail("failed-precondition", "حساب دكتور الجلسات غير مفعّل أو غير موثّق؛ لم يتم إرسال إشعار.", 409);
+  }
+
+  const eventDigest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode("session-assigned|" + data.sessionId + "|" + recipientUid + "|" + session.data.updatedAt),
+  );
+  const eventHash = Array.from(new Uint8Array(eventDigest), byte => byte.toString(16).padStart(2, "0")).join("");
+  const eventId = "session_" + eventHash;
+  const eventPath = "ram_care_notification_events/" + eventId;
+  const notificationPath = "ram_care_notifications/" + eventId;
+  const existingEvent = await fsGet(env, eventPath);
+  if (existingEvent && await fsGet(env, notificationPath)) {
+    return { success: true, alreadyNotified: true, recipientUid };
+  }
+
+  if (!existingEvent) {
+    try {
+      await fsSet(env, eventPath, {
+        type: "session-assignment",
+        sessionId: data.sessionId,
+        recipientUid,
+        createdBy: actor.uid,
+        createdAt: new Date(),
+      }, { createOnly: true });
+    } catch (error) {
+      if (!(error instanceof ApiError) || !["already-exists", "aborted"].includes(error.code)) throw error;
+      const event = await fsGet(env, eventPath);
+      if (!event) throw error;
+      if (await fsGet(env, notificationPath)) {
+        return { success: true, alreadyNotified: true, recipientUid };
+      }
+    }
+  }
+
+  try {
+    await createAndDeliverUserNotification(
+      env, recipientUid, PUSH_NOTIFICATION_COPY.sessionAssigned, eventId,
+    );
+  } catch (error) {
+    const existingNotification = await fsGet(env, notificationPath).catch(() => null);
+    if (!existingNotification || existingNotification.data.recipientUid !== recipientUid
+      || existingNotification.data.type !== "session") {
+      throw error;
+    }
+    // The in-app notification was persisted; a subsequent push delivery issue
+    // should not make the caller retry the assignment write itself.
+  }
+  return { success: true, alreadyNotified: false, recipientUid };
+}
+
+async function safelyNotifyLinkedPatientOfBookingStatus(env, booking, bookingId) {
+  try {
+    if (!booking || !validDocumentId(bookingId || "") || !validDocumentId(booking.patientId || "")) return;
+    const rows = await fsQueryEqual(env, "ram_care_users", "patientId", booking.patientId, 5);
+    const recipients = rows.filter(({ data }) =>
+      data && sortedKeys(data) === "active,patientId,role"
+        && data.role === "patient" && data.active === true
+        && data.patientId === booking.patientId
+    );
+    await Promise.all(recipients.map(async row => {
+      try {
+        const user = await authUserByUid(env, row.id);
+        if (user.disabled || !user.emailVerified) return;
+        const notificationId = await buildNotificationEventId("booking-status", bookingId + "|" + String(booking.updatedAt || booking.status), row.id);
+        await createAndDeliverUserNotification(env, row.id, PUSH_NOTIFICATION_COPY.bookingUpdated, notificationId);
+      } catch (error) {
+        console.warn("RAM CLINICS booking-update notification was not delivered:", error instanceof ApiError ? error.code : "unavailable");
+      }
+    }));
+  } catch (error) {
+    console.warn("RAM CLINICS linked-patient notification fan-out failed:", error instanceof ApiError ? error.code : "unavailable");
+  }
+}
+
 async function submitPublicBooking(env, request, input) {
   const now = new Date();
   const validation = validatePublicBookingInput(input, now);
@@ -1384,6 +1769,7 @@ async function submitPublicBooking(env, request, input) {
       status: "طلب أونلاين جديد",
       updatedAt: now.toISOString(),
     }, { createOnly: true });
+    await safelyNotifyStaffOfNewBooking(env, bookingId);
     return {
       status: 201,
       body: { success: true, message: "تم استلام طلبك. الحجز غير نهائي حتى يتواصل معك الاستقبال لتأكيد الموعد." },
@@ -1415,6 +1801,8 @@ async function handleCallable(env, tokenClaims, name, data) {
     case "createManagerCandidate": return createManagerCandidate(env, tokenClaims, data);
     case "grantManagerRole": return grantManagerRole(env, tokenClaims, data);
     case "revokeManagerRole": return revokeManagerRole(env, tokenClaims, data);
+    case "sendTestPushToMyDevice": return sendTestPushToMyDevice(env, tokenClaims, data);
+    case "notifySessionAssigned": return notifySessionAssigned(env, tokenClaims, data);
     case "listMyAssignedSessions": return listMyAssignedSessions(env, tokenClaims);
     case "updateMyAssignedSessionStatus": return updateMyAssignedSessionStatus(env, tokenClaims, data);
     case "updateBookingStatus": return updateBookingStatus(env, tokenClaims, data);
