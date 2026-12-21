@@ -86,6 +86,10 @@ jobs:
           chmod 600 android/app/google-services.json
           node scripts/configure-android-fcm.mjs
 
+      - name: Re-verify Android manifest and FCM token compatibility mode
+        working-directory: mobile
+        run: node scripts/check-android-generated-config.mjs
+
       - name: Build release-signed AAB
         working-directory: mobile/android
         env:
