@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 const html = await readFile(new URL("../../public/index.html", import.meta.url), "utf8");
 const workflow = await readFile(new URL("../../.github/workflows/mobile-preview-build.yml", import.meta.url), "utf8");
 const capacitor = JSON.parse(await readFile(new URL("../capacitor.config.json", import.meta.url), "utf8"));
+const generatedAndroidCheck = await readFile(new URL("./check-android-generated-config.mjs", import.meta.url), "utf8");
 
 assert.match(html, /const approvedProductionHosts = new Set\(\["ram-clinics-ui\.pages\.dev"\]\)/,
   "Only the official Pages host should be allowed by the production host guard.");
@@ -16,6 +17,15 @@ assert.match(html, /window\.RAM_CLINICS_NATIVE_RELEASE === true/,
 assert.match(html, /firebaseConfig\.projectId === "ram-care-security-test"/,
   "The production page must reject the test-only Firebase project.");
 assert.equal(capacitor.appName, "RAM CLINICS", "Product name must remain RAM CLINICS.");
+assert.equal(capacitor.appId, "com.ramclinics.app", "The owner-approved Android package ID must remain stable.");
+assert.ok(workflow.includes("node scripts/check-android-generated-config.mjs"),
+  "The debug preview must verify the generated Android launcher name and package ID.");
+assert.ok(generatedAndroidCheck.includes('<string name="app_name">RAM CLINICS</string>'));
+assert.ok(generatedAndroidCheck.includes('<string name="title_activity_main">RAM CLINICS</string>'));
+assert.ok(generatedAndroidCheck.includes('applicationId'));
+assert.ok(generatedAndroidCheck.includes('com.ramclinics.app'));
+assert.ok(generatedAndroidCheck.includes('android:label="@string/app_name"'));
+assert.ok(generatedAndroidCheck.includes('android:label="@string/title_activity_main"'));
 assert.equal(capacitor.webDir, "../public", "Capacitor must package the reviewed production web files.");
 assert.doesNotMatch(workflow, /RAM_CLINICS_NATIVE_RELEASE\s*=\s*true/,
   "The debug-preview workflow must never unlock live Firebase in the native shell.");
