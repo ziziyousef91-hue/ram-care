@@ -753,7 +753,7 @@ async function updateBookingStatus(env, tokenClaims, data) {
     const writes = [makeWrite(bookingPath, updatedBooking, initial)];
     if (lock) writes.push({ delete: docResource(lockPath), currentDocument: { updateTime: lock.updateTime } });
     await fsCommit(env, writes);
-    await safelyNotifyLinkedPatientOfBookingStatus(env, updatedBooking);
+    await safelyNotifyLinkedPatientOfBookingStatus(env, updatedBooking, bookingId);
     return { success: true, bookingId, status: "ملغي", arrived: false };
   }
 
@@ -792,7 +792,7 @@ async function updateBookingStatus(env, tokenClaims, data) {
     );
     try {
       await fsCommit(env, reservation.writes);
-      await safelyNotifyLinkedPatientOfBookingStatus(env, reservation.updatedBooking);
+      await safelyNotifyLinkedPatientOfBookingStatus(env, reservation.updatedBooking, bookingId);
       return {
         success: true,
         bookingId,
@@ -1453,6 +1453,20 @@ async function consumePublicBookingRateLimit(env, ip, nowMs) {
   }
   throw new ApiError("unavailable", "تعذر التحقق من حد الطلبات بأمان. لم يتم إرسال أي طلب.", 503);
 }
+export async function buildNotificationEventId(eventType, eventId, recipientUid) {
+  if (typeof eventType !== "string" || !eventType || eventType.length > 80
+    || typeof eventId !== "string" || !eventId || eventId.length > 512
+    || !validUid(recipientUid)) {
+    fail("invalid-argument", "معرّف حدث الإشعار غير صالح.");
+  }
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(eventType + "|" + eventId + "|" + recipientUid),
+  );
+  const hex = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  return "evt_" + hex;
+}
+
 const PUSH_NOTIFICATION_COPY = Object.freeze({
   newBooking: Object.freeze({
     title: "حجز جديد / New booking",
@@ -1581,7 +1595,7 @@ async function sendTestPushToMyDevice(env, claims, data) {
   return { success: true, notificationId, platform: device.data.platform };
 }
 
-async function safelyNotifyStaffOfNewBooking(env) {
+async function safelyNotifyStaffOfNewBooking(env, bookingId) {
   try {
     const recipients = new Set();
     const reception = await fsQueryEqual(env, "ram_care_users", "role", "reception", 101);
@@ -1609,7 +1623,8 @@ async function safelyNotifyStaffOfNewBooking(env) {
 
     await Promise.all([...recipients].map(async uid => {
       try {
-        await createAndDeliverUserNotification(env, uid, PUSH_NOTIFICATION_COPY.newBooking);
+        const notificationId = await buildNotificationEventId("new-booking", bookingId, uid);
+        await createAndDeliverUserNotification(env, uid, PUSH_NOTIFICATION_COPY.newBooking, notificationId);
       } catch (error) {
         console.warn("RAM CLINICS new-booking notification was not delivered:", error instanceof ApiError ? error.code : "unavailable");
       }
@@ -1691,9 +1706,9 @@ async function notifySessionAssigned(env, claims, data) {
   return { success: true, alreadyNotified: false, recipientUid };
 }
 
-async function safelyNotifyLinkedPatientOfBookingStatus(env, booking) {
+async function safelyNotifyLinkedPatientOfBookingStatus(env, booking, bookingId) {
   try {
-    if (!booking || !validDocumentId(booking.patientId || "")) return;
+    if (!booking || !validDocumentId(bookingId || "") || !validDocumentId(booking.patientId || "")) return;
     const rows = await fsQueryEqual(env, "ram_care_users", "patientId", booking.patientId, 5);
     const recipients = rows.filter(({ data }) =>
       data && sortedKeys(data) === "active,patientId,role"
@@ -1704,7 +1719,8 @@ async function safelyNotifyLinkedPatientOfBookingStatus(env, booking) {
       try {
         const user = await authUserByUid(env, row.id);
         if (user.disabled || !user.emailVerified) return;
-        await createAndDeliverUserNotification(env, row.id, PUSH_NOTIFICATION_COPY.bookingUpdated);
+        const notificationId = await buildNotificationEventId("booking-status", bookingId + "|" + String(booking.updatedAt || booking.status), row.id);
+        await createAndDeliverUserNotification(env, row.id, PUSH_NOTIFICATION_COPY.bookingUpdated, notificationId);
       } catch (error) {
         console.warn("RAM CLINICS booking-update notification was not delivered:", error instanceof ApiError ? error.code : "unavailable");
       }
@@ -1745,7 +1761,7 @@ async function submitPublicBooking(env, request, input) {
       status: "طلب أونلاين جديد",
       updatedAt: now.toISOString(),
     }, { createOnly: true });
-    await safelyNotifyStaffOfNewBooking(env);
+    await safelyNotifyStaffOfNewBooking(env, bookingId);
     return {
       status: 201,
       body: { success: true, message: "تم استلام طلبك. الحجز غير نهائي حتى يتواصل معك الاستقبال لتأكيد الموعد." },
