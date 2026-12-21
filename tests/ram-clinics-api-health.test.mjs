@@ -88,4 +88,16 @@ test("health reports FCM configuration as false for malformed or wrong-project c
     }),
   });
   assert.equal(wrongProject.body.fcmConfigurationReady, false);
+  
+  for (const invalidAccount of [
+    { type: "authorized_user", project_id: "ram-clinics-f55dd", client_email: "synthetic-worker@example.invalid", private_key: PRIVATE_KEY },
+    { type: "service_account", project_id: "ram-clinics-f55dd", client_email: "   ", private_key: PRIVATE_KEY },
+    { type: "service_account", project_id: "ram-clinics-f55dd", client_email: "synthetic-worker@example.invalid", private_key: "not-a-private-key" },
+    [],
+  ]) {
+    const invalid = await health({
+      RAM_CLINICS_FCM_SERVICE_ACCOUNT_JSON: JSON.stringify(invalidAccount),
+    });
+    assert.equal(invalid.body.fcmConfigurationReady, false);
+  }
 });
