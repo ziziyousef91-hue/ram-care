@@ -19,6 +19,10 @@ const TEST_UIDS = {
 };
 let testEnv;
 
+function verifiedContext(uid, claims = {}) {
+  return testEnv.authenticatedContext(uid, { email_verified: true, ...claims });
+}
+
 async function writeReadinessMarker(flags = {}) {
   // Emulate the trusted Admin SDK/server path. Client contexts must never write this marker.
   await testEnv.withSecurityRulesDisabled(async (context) => {
@@ -135,7 +139,7 @@ beforeEach(async () => {
 
 test("reception can work with contact data but not clinical or legacy combined records", async () => {
   await approveStaffCollections();
-  const db = testEnv.authenticatedContext(TEST_UIDS.reception).firestore();
+  const db = verifiedContext(TEST_UIDS.reception).firestore();
   await assertSucceeds(getDoc(doc(db, "ram_care_patient_contacts", "patient-1")));
   await assertFails(getDoc(doc(db, "ram_care_patient_reception_notes", "patient-1")));
   await assertFails(getDoc(doc(db, "ram_care_patient_medical", "patient-1")));
@@ -161,7 +165,7 @@ test("reception can work with contact data but not clinical or legacy combined r
 
 test("doctor can read contacts and manage clinical data, but cannot edit contacts or read legacy combined records", async () => {
   await approveStaffCollections();
-  const db = testEnv.authenticatedContext(TEST_UIDS.doctor).firestore();
+  const db = verifiedContext(TEST_UIDS.doctor).firestore();
   await assertSucceeds(getDoc(doc(db, "ram_care_patient_contacts", "patient-1")));
   await assertSucceeds(getDoc(doc(db, "ram_care_patient_medical", "patient-1")));
   await assertSucceeds(getDoc(doc(db, "ram_care_patient_treatment", "patient-1")));
@@ -188,7 +192,7 @@ test("doctor can read contacts and manage clinical data, but cannot edit contact
 
 test("nursing can read the treatment plan but not diagnosis/history, and cannot edit clinical data", async () => {
   await approveStaffCollections();
-  const db = testEnv.authenticatedContext(TEST_UIDS.nursing).firestore();
+  const db = verifiedContext(TEST_UIDS.nursing).firestore();
   await assertSucceeds(getDoc(doc(db, "ram_care_patient_contacts", "patient-1")));
   await assertFails(getDoc(doc(db, "ram_care_patient_medical", "patient-1")));
   await assertSucceeds(getDoc(doc(db, "ram_care_patient_treatment", "patient-1")));
@@ -205,9 +209,9 @@ test("nursing can read the treatment plan but not diagnosis/history, and cannot 
 });
 
 test("interns, inactive staff, and staff with contaminated profiles have no access", async () => {
-  const internDb = testEnv.authenticatedContext(TEST_UIDS.intern).firestore();
-  const inactiveDb = testEnv.authenticatedContext(TEST_UIDS.inactiveReception).firestore();
-  const contaminatedProfileDb = testEnv.authenticatedContext(TEST_UIDS.contaminatedProfile).firestore();
+  const internDb = verifiedContext(TEST_UIDS.intern).firestore();
+  const inactiveDb = verifiedContext(TEST_UIDS.inactiveReception).firestore();
+  const contaminatedProfileDb = verifiedContext(TEST_UIDS.contaminatedProfile).firestore();
   await assertFails(getDoc(doc(contaminatedProfileDb, "ram_care_users", TEST_UIDS.contaminatedProfile)));
   await assertFails(getDoc(doc(contaminatedProfileDb, "ram_care_patient_contacts", "patient-1")));
   for (const collectionName of [
@@ -224,7 +228,7 @@ test("interns, inactive staff, and staff with contaminated profiles have no acce
 
 test("reception can manage booking-only records but cannot smuggle medical or financial fields", async () => {
   await approveStaffCollections();
-  const db = testEnv.authenticatedContext(TEST_UIDS.reception).firestore();
+  const db = verifiedContext(TEST_UIDS.reception).firestore();
   await assertSucceeds(getDoc(doc(db, "ram_care_bookings", "booking-1")));
   await assertSucceeds(setDoc(doc(db, "ram_care_bookings", "booking-2"), {
     name: "Synthetic New Patient", phone: "01000000002", branch: "test",
@@ -255,7 +259,7 @@ test("reception can manage booking-only records but cannot smuggle medical or fi
 
 test("medical and treatment fields reject nested objects on staff writes", async () => {
   await approveStaffCollections();
-  const db = testEnv.authenticatedContext(TEST_UIDS.doctor).firestore();
+  const db = verifiedContext(TEST_UIDS.doctor).firestore();
   await assertFails(setDoc(doc(db, "ram_care_patient_medical", "nested-write"), {
     diagnosis: { hiddenExtra: "must be rejected" },
   }));
@@ -271,7 +275,7 @@ test("medical and treatment fields reject nested objects on staff writes", async
 
 test("booking writes reject malformed date, time, and empty branch values", async () => {
   await approveStaffCollections();
-  const db = testEnv.authenticatedContext(TEST_UIDS.reception).firestore();
+  const db = verifiedContext(TEST_UIDS.reception).firestore();
   const valid = {
     name: "Synthetic Booking Patient",
     phone: "01000000010",
@@ -304,7 +308,7 @@ test("booking writes reject malformed date, time, and empty branch values", asyn
 });
 
 test("staff cannot create or escalate role profiles, list all staff, or self-grant admin via auth claims", async () => {
-  const db = testEnv.authenticatedContext(TEST_UIDS.reception, {
+  const db = verifiedContext(TEST_UIDS.reception, {
     role: "admin",
     isAdmin: true,
   }).firestore();
@@ -322,9 +326,9 @@ test("staff cannot create or escalate role profiles, list all staff, or self-gra
 });
 
 test("staff cannot read existing contact, booking, medical, treatment, or note documents with extra fields", async () => {
-  const receptionDb = testEnv.authenticatedContext(TEST_UIDS.reception).firestore();
-  const doctorDb = testEnv.authenticatedContext(TEST_UIDS.doctor).firestore();
-  const nursingDb = testEnv.authenticatedContext(TEST_UIDS.nursing).firestore();
+  const receptionDb = verifiedContext(TEST_UIDS.reception).firestore();
+  const doctorDb = verifiedContext(TEST_UIDS.doctor).firestore();
+  const nursingDb = verifiedContext(TEST_UIDS.nursing).firestore();
 
   await assertFails(getDoc(doc(receptionDb, "ram_care_patient_contacts", "contaminated-contact")));
   // Rules do not filter lists: one contaminated document must make the whole query fail.
@@ -344,7 +348,7 @@ test("staff cannot read existing contact, booking, medical, treatment, or note d
 });
 
 test("admin retains access to legacy data and controls staff profiles", async () => {
-  const db = testEnv.authenticatedContext(ADMIN_UID, { admin: true, email_verified: true }).firestore();
+  const db = verifiedContext(ADMIN_UID, { admin: true, email_verified: true }).firestore();
   await assertSucceeds(getDoc(doc(db, "ram_care_patients", "legacy-patient-1")));
   await assertSucceeds(updateDoc(doc(db, "ram_care_users", TEST_UIDS.reception), { active: false }));
   await assertSucceeds(setDoc(doc(db, "ram_care_patient_medical", "patient-2"), {
@@ -357,9 +361,9 @@ test("admin retains access to legacy data and controls staff profiles", async ()
 
 
 test("withdrawing readiness blocks staff writes to the matching collection", async () => {
-  const adminDb = testEnv.authenticatedContext(ADMIN_UID, { admin: true, email_verified: true }).firestore();
-  const receptionDb = testEnv.authenticatedContext(TEST_UIDS.reception).firestore();
-  const doctorDb = testEnv.authenticatedContext(TEST_UIDS.doctor).firestore();
+  const adminDb = verifiedContext(ADMIN_UID, { admin: true, email_verified: true }).firestore();
+  const receptionDb = verifiedContext(TEST_UIDS.reception).firestore();
+  const doctorDb = verifiedContext(TEST_UIDS.doctor).firestore();
   await approveStaffCollections({ contactsReady: false });
 
   await assertFails(setDoc(doc(receptionDb, "ram_care_patient_contacts", "blocked-contact"), {
@@ -388,10 +392,10 @@ test("withdrawing readiness blocks staff writes to the matching collection", asy
 });
 
 test("staff list queries require an approved schema-audit marker and work for clean collections", async () => {
-  const adminDb = testEnv.authenticatedContext(ADMIN_UID, { admin: true, email_verified: true }).firestore();
-  const receptionDb = testEnv.authenticatedContext(TEST_UIDS.reception).firestore();
-  const doctorDb = testEnv.authenticatedContext(TEST_UIDS.doctor).firestore();
-  const nursingDb = testEnv.authenticatedContext(TEST_UIDS.nursing).firestore();
+  const adminDb = verifiedContext(ADMIN_UID, { admin: true, email_verified: true }).firestore();
+  const receptionDb = verifiedContext(TEST_UIDS.reception).firestore();
+  const doctorDb = verifiedContext(TEST_UIDS.doctor).firestore();
+  const nursingDb = verifiedContext(TEST_UIDS.nursing).firestore();
 
   // Lists remain denied while malformed historical documents might be present.
   await assertFails(getDocs(collection(receptionDb, "ram_care_patient_contacts")));
@@ -466,7 +470,7 @@ test("all active staff roles are denied access to financial legacy sessions subs
   ];
 
   for (const [role, uid] of staffRoles) {
-    const db = testEnv.authenticatedContext(uid).firestore();
+    const db = verifiedContext(uid).firestore();
     for (const [collectionName, existingId, proposedRecord] of restrictedRecords) {
       await assertFails(getDoc(doc(db, collectionName, existingId)));
       await assertFails(setDoc(doc(db, collectionName, "staff-write-" + role), proposedRecord));
@@ -475,8 +479,8 @@ test("all active staff roles are denied access to financial legacy sessions subs
 });
 
 test("deactivating a staff profile blocks subsequent contact reads and writes", async () => {
-  const adminDb = testEnv.authenticatedContext(ADMIN_UID, { admin: true, email_verified: true }).firestore();
-  const staffDb = testEnv.authenticatedContext(TEST_UIDS.reception).firestore();
+  const adminDb = verifiedContext(ADMIN_UID, { admin: true, email_verified: true }).firestore();
+  const staffDb = verifiedContext(TEST_UIDS.reception).firestore();
   await approveStaffCollections();
   await assertSucceeds(getDoc(doc(staffDb, "ram_care_patient_contacts", "patient-1")));
   await assertSucceeds(updateDoc(doc(adminDb, "ram_care_users", TEST_UIDS.reception), { active: false }));
