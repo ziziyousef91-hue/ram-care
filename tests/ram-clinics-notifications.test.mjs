@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { validateApprovedAndroidFirebaseConfig } from "../mobile/scripts/android-fcm-config-validation.mjs";
+import {
+  validateApprovedAndroidFirebaseConfig,
+  hasEnabledFirebaseInstallationIds,
+} from "../mobile/scripts/android-fcm-config-validation.mjs";
 import { buildNotificationEventId, handleRamClinicsApiRequest } from "../public/ram-clinics-api.js";
 
 const APPROVED_ORIGIN = "https://ram-clinics-ui.pages.dev";
@@ -219,6 +222,16 @@ test("approved Firebase Android configuration rejects wrong project, project num
     ...valid,
     client: [{ client_info: { android_client_info: { package_name: "com.example.app" } } }],
   }), /approved Android package ID/);
+});
+
+test("Android manifest guard detects enabled Firebase Installation IDs regardless of attribute order", () => {
+  const metadataNameFirst = '<meta-data android:name="firebase_messaging_installation_id_enabled" android:value="true" />';
+  const metadataValueFirst = '<meta-data android:value="true" android:name="firebase_messaging_installation_id_enabled" />';
+  const disabled = '<meta-data android:name="firebase_messaging_installation_id_enabled" android:value="false" />';
+  assert.equal(hasEnabledFirebaseInstallationIds(metadataNameFirst), true);
+  assert.equal(hasEnabledFirebaseInstallationIds(metadataValueFirst), true);
+  assert.equal(hasEnabledFirebaseInstallationIds(disabled), false);
+  assert.equal(hasEnabledFirebaseInstallationIds('<manifest />'), false);
 });
 
 test("signed store release refuses to run until the owner explicitly approves the package ID", () => {
