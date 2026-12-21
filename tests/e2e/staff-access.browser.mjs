@@ -206,6 +206,21 @@ async function createAuthUser(userEmail = email, userPassword = password) {
   if (!response.ok || !data.localId) {
     throw new Error("Auth emulator test-user creation failed: " + JSON.stringify(data));
   }
+
+  // Role-access E2E fixtures model users who have completed email verification.
+  // Separate rules tests explicitly exercise unverified identities and must remain denied.
+  const verificationResponse = await fetch(
+    AUTH_EMULATOR + "/identitytoolkit.googleapis.com/v1/accounts:update?key=demo-key",
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ localId: data.localId, emailVerified: true }),
+    }
+  );
+  const verificationData = await verificationResponse.json().catch(() => ({}));
+  if (!verificationResponse.ok || verificationData.emailVerified !== true) {
+    throw new Error("Auth emulator could not verify the synthetic E2E user: " + JSON.stringify(verificationData));
+  }
   return data.localId;
 }
 
