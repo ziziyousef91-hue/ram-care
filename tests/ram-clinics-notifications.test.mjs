@@ -4,9 +4,19 @@ import { readFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { validateApprovedAndroidFirebaseConfig } from "../mobile/scripts/android-fcm-config-validation.mjs";
-import { handleRamClinicsApiRequest } from "../public/ram-clinics-api.js";
+import { buildNotificationEventId, handleRamClinicsApiRequest } from "../public/ram-clinics-api.js";
 
 const APPROVED_ORIGIN = "https://ram-clinics-ui.pages.dev";
+
+test("notification event IDs are deterministic for retries and scoped to the recipient", async () => {
+  const first = await buildNotificationEventId("new-booking", "synthetic-booking-id", "synthetic-user-a");
+  const retry = await buildNotificationEventId("new-booking", "synthetic-booking-id", "synthetic-user-a");
+  const otherRecipient = await buildNotificationEventId("new-booking", "synthetic-booking-id", "synthetic-user-b");
+  assert.equal(first, retry);
+  assert.notEqual(first, otherRecipient);
+  assert.match(first, /^evt_[a-f0-9]{64}$/u);
+  assert.notEqual(first, await buildNotificationEventId("booking-status", "synthetic-booking-id", "synthetic-user-a"));
+});
 
 test("notification backend stays closed unless the owner enables the Worker backend", async () => {
   const request = new Request(APPROVED_ORIGIN + "/api/ram-clinics/health", { method: "GET" });
