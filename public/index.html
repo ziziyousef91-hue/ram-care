@@ -816,7 +816,7 @@
       <p id="managerRegistryStateNotice" class="notice warning" role="status" aria-live="polite"></p>
       <hr />
       <h4>تهيئة سجل المديرين الموثوق (مرة واحدة فقط)</h4>
-      <p class="notice warning">تم تحديث إعدادات النسخة إلى مشروع Firebase الجديد <code>ram-clinics-f55dd</code>. قبل أي تهيئة، راجعي الحسابات الحالية التي تحمل مطالبة <code>admin: true</code>؛ أي مدير قائم غير مدرج سيفقد صلاحية المدير بعد التهيئة. الاتصال ما زال متوقفًا حتى اكتمال مراجعة قواعد Firestore وخدمات Cloud Functions واعتماد المشروع صراحةً.</p>
+      <p class="notice warning">تم تحديث إعدادات النسخة إلى مشروع Firebase الجديد <code>ram-clinics-f55dd</code>. قبل أي تهيئة، راجعي الحسابات الحالية التي تحمل مطالبة <code>admin: true</code>؛ أي مدير غير مُدرج سيفقد صلاحية المدير بعد التهيئة. يشترط قبل التهيئة نجاح فحص الاتصال الحي بخادم RAM CLINICS وقاعدة Firestore؛ وإذا تعذر الفحص، تظل الصلاحيات مقفلة.</p>
       <form id="managerRegistryInitForm">
         <div class="form-grid"><div class="field">
           <label for="managerRegistryOtherUids">UIDs حسابات المديرين الحاليين الأخرى (UID واحد لكل سطر أو افصلي بفاصلة)</label>
@@ -4237,6 +4237,8 @@
       ["حساب المدير وتسليم الصلاحيات","Manager account and handoff"],["UID الجلسة الحالية:","Current session UID:"],
       ["تهيئة سجل المديرين الموثوق (مرة واحدة فقط)","Initialize trusted manager registry (one time only)"],
       ["تم تحديث إعدادات النسخة إلى مشروع Firebase الجديد","The build's Firebase project configuration was updated"],
+      ["قبل أي تهيئة، راجعي الحسابات الحالية التي تحمل مطالبة","Before initialization, review all existing accounts with the claim"],
+      ["؛ أي مدير غير مُدرج سيفقد صلاحية المدير بعد التهيئة. يشترط قبل التهيئة نجاح فحص الاتصال الحي بخادم RAM CLINICS وقاعدة Firestore؛ وإذا تعذر الفحص، تظل الصلاحيات مقفلة.","; any manager not listed will lose manager access after initialization. A successful live connection check to the RAM CLINICS server and Firestore is required before setup; if the check cannot complete, permissions stay locked."],
       ["UIDs حسابات المديرين الحاليين الأخرى (UID واحد لكل سطر أو افصلي بفاصلة)","Other current manager UIDs (one per line or comma-separated)"],
       ["تهيئة سجل المديرين — مرة واحدة","Initialize manager registry — one time only"],
       ["بريد حساب مالك العيادة الذي أنشأه وأكّد بريده بنفسه","Email of the clinic owner's self-created, verified account"],
