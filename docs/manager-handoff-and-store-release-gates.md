@@ -15,7 +15,7 @@ The first-owner endpoint is deployed in the Worker. It requires the exact approv
 **Mobile-store status:** this backend/CI verification is not evidence of Google Play or Apple App Store publication, signing-key ownership, or a production mobile build. Track those as separate release tasks and ensure the clinic controls the store publisher accounts and signing assets before handoff.
 
 
-This is a release checklist, not evidence that a release has already happened. The role/session changes remain on a review branch until CI, Firebase test-project checks, and deployment reconciliation pass.
+The remaining checklist sections below preserve the earlier pre-Worker release-gate baseline. Their statements that the production backend is unavailable or that the live Pages routes are not configured are superseded by the dated production-status addendum above. The still-open gates are owner handoff, explicit staff/session readiness approval, public-booking authorization, and separate mobile-store release and ownership checks.
 
 ## Product sale: separate clinic administration from developer access
 
