@@ -226,6 +226,58 @@
     html[dir="ltr"] .side-drawer.open { left: 0 !important; right: auto !important; }
     html[dir="ltr"] .drawer-header, html[dir="ltr"] .drawer-item { text-align: left; }
     html[dir="ltr"] .form-grid, html[dir="ltr"] .grid-stats { direction: ltr; }
+  
+    /* RAM CLINICS mobile-first layout correction — scoped to narrow screens */
+    html, body { width: 100%; max-width: 100%; overflow-x: hidden; }
+    img, svg, canvas, video { max-width: 100%; }
+    @media (max-width: 640px) {
+      body { font-size: 15px; }
+      .container { width: 100%; max-width: 100%; padding: 8px; margin: 0; }
+      header { align-items: stretch; gap: 10px; padding: 12px; border-radius: 14px; }
+      .brand-row { width: 100%; min-width: 0; gap: 9px; }
+      .brand { min-width: 0; }
+      .brand h1 { font-size: 1.08rem; overflow-wrap: anywhere; }
+      .brand p { font-size: .76rem; }
+      .header-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; gap: 8px; }
+      .header-actions > * { min-width: 0; max-width: 100%; }
+      .header-actions .sync-badge { grid-column: 1 / -1; text-align: center; overflow-wrap: anywhere; }
+      .header-actions button, .header-actions select { width: 100%; min-height: 44px; padding: 9px 10px; font-size: .86rem; }
+      .grid-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .stat-card { min-width: 0; padding: 10px; border-radius: 12px; }
+      .stat-card .label { font-size: .76rem; line-height: 1.45; overflow-wrap: anywhere; }
+      .stat-card .value { font-size: 1.2rem; overflow-wrap: anywhere; }
+      .panel { min-width: 0; padding: 12px; margin-bottom: 10px; border-radius: 14px; }
+      .panel h2 { font-size: 1rem; line-height: 1.5; }
+      .form-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+      .field { min-width: 0; }
+      input, select, textarea { min-width: 0; font-size: 16px; padding: 11px 10px; }
+      button { min-height: 42px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+      .toolbar { align-items: stretch; gap: 8px; }
+      .toolbar > * { min-width: 0; max-width: 100%; }
+      .cards-list { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+      .item-card { min-width: 0; padding: 11px; }
+      .card-top { flex-wrap: wrap; }
+      .card-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .card-actions button { min-width: 0; padding: 9px 7px; }
+      .sessions-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      table { display: block; width: 100%; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+      th, td { padding: 7px; min-width: 88px; }
+      .side-drawer { width: min(310px, 88vw); max-width: 88vw; padding: 14px 10px; }
+      .drawer-item { min-height: 44px; padding: 10px; white-space: normal; }
+      #ramLoginGate { padding: 10px; align-items: safe center; overflow-y: auto; }
+      #ramLoginGate .login-card { width: 100%; max-width: 440px; padding: 17px; max-height: calc(100dvh - 20px); overflow-y: auto; }
+      #ramLoginGate h2 { font-size: 1.15rem; line-height: 1.45; }
+      #ramLoginGate .public-booking-link { overflow-wrap: anywhere; }
+      .footer-note { padding-bottom: 18px; }
+    }
+    @media (max-width: 380px) {
+      .grid-stats { grid-template-columns: minmax(0, 1fr); }
+      .header-actions { grid-template-columns: minmax(0, 1fr); }
+      .card-actions { grid-template-columns: minmax(0, 1fr); }
+      .sessions-grid { grid-template-columns: minmax(0, 1fr); }
+      .brand h1 { font-size: 1rem; }
+    }
+
   </style>
   <link rel="stylesheet" href="./ram-clinics-themes.css?v=20261215" />
 </head>
@@ -288,6 +340,7 @@
 
       <div class="header-actions">
         <span id="syncStatus" class="sync-badge">جاري الاتصال بـ Firebase...</span>
+        <button id="ramNotificationsButton" class="secondary" type="button" aria-label="الإشعارات" aria-controls="ramNotificationsPanel" aria-expanded="false">🔔 <span>الإشعارات</span> <span id="ramNotificationsUnread" aria-live="polite">0</span></button>
         <select id="roleSelect" aria-label="الصلاحية">
           <option value="admin">مدير / إدارة (صلاحيات كاملة)</option>
           <option value="doctor">طبيب بالمركز (التشخيص والعلاج)</option>
@@ -2080,6 +2133,8 @@
       stopStaffProfileListener();
       const notice = reason || "تم تعطيل الحساب أو تغيير صلاحياته أثناء الجلسة. تم إخفاء البيانات وتسجيل الخروج؛ تواصلي مع مسؤول النظام.";
       pendingAuthNotice = notice;
+      try { await window.RAM_CLINICS_PUSH_CLEANUP?.(uid); }
+      catch (error) { console.warn("تعذر حذف تسجيل جهاز الإشعارات قبل إيقاف الحساب:", error); }
       clearSensitiveLocalData(uid, false);
       setDashboardLocked(true);
       loginGate.style.display = "flex";
@@ -2402,6 +2457,10 @@
           } catch (storageError) {
             console.warn("تعذر إرسال إشارة تسجيل الخروج للتبويبات الأخرى:", storageError);
           }
+        }
+        if (uidToClear) {
+          try { await window.RAM_CLINICS_PUSH_CLEANUP?.(uidToClear); }
+          catch (pushCleanupError) { console.warn("تعذر حذف تسجيل جهاز الإشعارات قبل تسجيل الخروج:", pushCleanupError); }
         }
         await signOut(auth);
         clearSensitiveLocalData(uidToClear, !preserveQueueOnLogout);
@@ -3617,6 +3676,19 @@
         updatedAt: new Date().toISOString()
       };
       await saveRecord("sessions", item);
+      // Only ask the trusted worker to notify after Firestore confirms that the
+      // assignment was persisted. Notification failure must not undo the session.
+      if (isAdminAuthenticated && currentRole === "admin" && navigator.onLine
+        && !pendingOperations.some(operation => operation && operation.type === "sessions" && operation.id === item.id)) {
+        try {
+          const savedSession = await getDocFromServer(doc(db, "ram_care_sessions", item.id));
+          if (savedSession.exists() && savedSession.data().doctorUid === item.doctorUid) {
+            await callWorkerCallable("notifySessionAssigned", { sessionId: item.id });
+          }
+        } catch (notificationError) {
+          console.warn("RAM CLINICS session assignment notification is not available:", notificationError?.code || "unavailable");
+        }
+      }
       e.target.reset();
     });
 
@@ -4396,6 +4468,29 @@
       ["سجّلي الدخول أولًا لحفظ اختيار مستقل لهذا الحساب.","Sign in first to save a separate choice for this account."],
       ["افتحي الملف الشخصي من القائمة لتغيير المظهر.","Open Profile from the menu to change appearance."],
       ["يُحفظ اختيارك محليًا لهذا الحساب على هذا الجهاز. لا يتم تغيير أي إعداد في Firebase عند تغيير الثيم.","Your choice is stored locally for this account on this device. Changing the theme does not change Firebase settings."],
+      ["الإشعارات / Notifications","Notifications"],
+      ["مركز الإشعارات","Notification center"],
+      ["سجّلي الدخول لعرض إشعارات حسابك.","Sign in to view your account notifications."],
+      ["إشعارات شاشة القفل اختيارية وتعمل بعد تفعيلها على التطبيق المثبت.","Lock-screen notifications are optional and work after enabling them in the installed app."],
+      ["تفعيل إشعارات شاشة الموبايل","Enable phone notifications"],
+      ["جارٍ تفعيل الإشعارات…","Enabling notifications…"],
+      ["إرسال إشعار اختبار","Send test notification"],
+      ["تعذر تحميل الإشعارات. تأكدي من اعتماد قواعد الإشعارات ثم أعيدي المحاولة.","Could not load notifications. Confirm the notification rules are approved, then try again."],
+      ["لا توجد إشعارات جديدة حاليًا.","There are no new notifications right now."],
+      ["تحديث جديد","New update"],
+      ["لديك تحديث جديد.","You have a new update."],
+      ["تحديد كمقروء","Mark as read"],
+      ["مقروء","Read"],
+      ["فعّلي إشعارات الهاتف لهذا الحساب أولًا.","Enable phone notifications for this account first."],
+      ["جارٍ إرسال إشعار اختبار إلى جهازك…","Sending a test notification to your device…"],
+      ["تم إرسال إشعار الاختبار. تحققي من شاشة الهاتف؛ وقد يتأخر وصوله قليلًا.","Test notification sent. Check your phone; delivery may take a moment."],
+      ["تعذر تأكيد إرسال إشعار الاختبار. تأكدي من تفعيل خدمة الخادم وصلاحية إرسال FCM.","Could not confirm the test notification. Check that the server service and FCM sending permission are enabled."],
+      ["إشعارات شاشة القفل تحتاج تطبيق RAM CLINICS المثبت؛ نسخة المتصفح تحتاج إعداد Web Push منفصلًا.","Lock-screen notifications require the installed RAM CLINICS app; the browser version needs separate Web Push setup."],
+      ["جارٍ التحقق من دعم الجهاز والإذن…","Checking device support and permission…"],
+      ["لم يتم منح إذن الإشعارات. يمكنك تفعيله لاحقًا من إعدادات الموبايل.","Notification permission was not granted. You can enable it later in your phone settings."],
+      ["تم حفظ الجهاز لهذا الحساب. ستصل فقط الإشعارات العامة المسموح بها.","This device is registered for this account. Only permitted general notifications will be delivered."],
+      ["تعذر تفعيل إشعارات الهاتف. يلزم إعداد Firebase لتطبيق Android/ iOS ثم إعادة بناء التطبيق.","Could not enable phone notifications. Firebase must be configured for Android/iOS, then the app rebuilt."],
+      ["تعذر تحديث تسجيل جهاز الإشعارات. افتحي مركز الإشعارات وأعيدي المحاولة.","Could not refresh this device's notification registration. Open the notification center and try again."],
       ["09:00 م","09:00 PM"]
     ];
     const ramArabicToEnglish = new Map(ramLanguagePairs);
@@ -4523,6 +4618,7 @@
 
     applyPermissions();
   </script>
+  <script type="module" src="./ram-clinics-notifications.js?v=20261217"></script>
   <script src="./ram-clinics-themes.js?v=20261215"></script>
 </body>
 </html>
