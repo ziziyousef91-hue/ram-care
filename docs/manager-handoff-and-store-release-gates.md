@@ -14,6 +14,15 @@ The first-owner endpoint is deployed in the Worker. It requires the exact approv
 
 **Mobile-store status:** this backend/CI verification is not evidence of Google Play or Apple App Store publication, signing-key ownership, or a production mobile build. Track those as separate release tasks and ensure the clinic controls the store publisher accounts and signing assets before handoff.
 
+### Android and iOS build evidence — 2026-12-21
+
+The pull-request workflow run `50805236938` completed successfully on commit `02c82872be4bbf24c1bf7fff91ae62e1d8f4c927` and uploaded a debug-signed preview APK. The artifact contains only `app-debug.apk` (7,393,538 bytes); its SHA-256 is `e9c12ae2262a307444c9f971ae70bdf9457e142ff3821e604de03ed2961018e8`. This is a device/UI smoke-test build, **not a release-signed artifact and not a Play Store submission**. It is a Capacitor shell configured with the official HTTPS Pages URL, so the app loads the live website rather than bundling an independently hosted offline web application. The CI success is a build result, not evidence of a manual real-device workflow test or of clinic-owner handoff.
+
+The production branch contains a manual Android release workflow. It checks the protected `android-release` environment, requires the four Android signing secrets, and builds/uploads a signed AAB (and installable release APK in the current branch workflow). It does not publish to Google Play. Secret presence/values and environment-approval configuration are not verified by the public build logs; the clinic must own and control the signing key and Play Console publisher account. Do not add the signing credentials to repository files or chat.
+
+No iOS build/release workflow or iOS native project was present in the inspected production-branch workflow/mobile file inventory on 2026-12-21. App Store readiness must therefore remain open pending a separate iOS project, signing, device testing, privacy review, and store-submission path.
+
+
 
 The remaining checklist sections below preserve the earlier pre-Worker release-gate baseline. Their statements that the production backend is unavailable or that the live Pages routes are not configured are superseded by the dated production-status addendum above. The still-open gates are owner handoff, explicit staff/session readiness approval, public-booking authorization, and separate mobile-store release and ownership checks.
 
