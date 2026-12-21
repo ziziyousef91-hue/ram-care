@@ -455,6 +455,84 @@ test("only a trusted admin custom claim unlocks legacy and financial records", a
 });
 
 
+test("notification inbox is email-verified and recipient-scoped; users can only change readAt", async () => {
+  await testEnv.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), "ram_care_notifications", "synthetic-notification"), {
+      recipientUid: RECEPTION_UID,
+      title: "Appointment update",
+      body: "A generic appointment update is available.",
+      type: "booking",
+      createdAt: new Date("2026-12-20T10:00:00.000Z"),
+      readAt: null,
+    });
+  });
+
+  const reception = authenticatedContext(RECEPTION_UID).firestore();
+  const doctor = authenticatedContext(DOCTOR_UID).firestore();
+  const unverifiedReception = authenticatedContext(RECEPTION_UID, { email_verified: false }).firestore();
+  const notificationRef = doc(reception, "ram_care_notifications", "synthetic-notification");
+  await assertSucceeds(getDoc(notificationRef));
+  await assertFails(getDoc(doc(doctor, "ram_care_notifications", "synthetic-notification")));
+  await assertFails(getDoc(doc(unverifiedReception, "ram_care_notifications", "synthetic-notification")));
+  await assertSucceeds(updateDoc(notificationRef, { readAt: new Date("2026-12-20T10:05:00.000Z") }));
+  await assertFails(updateDoc(notificationRef, { title: "Changed by client" }));
+  await assertFails(deleteDoc(notificationRef));
+
+  await assertFails(setDoc(doc(reception, "ram_care_notifications", "client-created-notification"), {
+    recipientUid: RECEPTION_UID,
+    title: "Client-created",
+    body: "Should be denied.",
+    type: "booking",
+    createdAt: new Date(),
+    readAt: null,
+  }));
+});
+
+test("push device credentials are accessible only to their verified owner", async () => {
+  const reception = authenticatedContext(RECEPTION_UID).firestore();
+  const doctor = authenticatedContext(DOCTOR_UID).firestore();
+  const unverifiedReception = authenticatedContext(RECEPTION_UID, { email_verified: false }).firestore();
+  const deviceRef = doc(reception, "ram_care_push_tokens", RECEPTION_UID, "devices", "synthetic-device");
+  const device = {
+    ownerUid: RECEPTION_UID,
+    token: "synthetic-fcm-registration-token",
+    platform: "android",
+    updatedAt: new Date("2026-12-20T10:00:00.000Z"),
+  };
+
+  await assertSucceeds(setDoc(deviceRef, device));
+  await assertSucceeds(getDoc(deviceRef));
+  await assertFails(getDoc(doc(doctor, "ram_care_push_tokens", RECEPTION_UID, "devices", "synthetic-device")));
+  await assertFails(getDoc(doc(unverifiedReception, "ram_care_push_tokens", RECEPTION_UID, "devices", "synthetic-device")));
+  await assertFails(setDoc(doc(doctor, "ram_care_push_tokens", RECEPTION_UID, "devices", "forged-device"), device));
+  await assertFails(setDoc(doc(reception, "ram_care_push_tokens", RECEPTION_UID, "devices", "forged-owner"), {
+    ...device,
+    ownerUid: DOCTOR_UID,
+  }));
+  await assertFails(updateDoc(deviceRef, { ownerUid: DOCTOR_UID }));
+  await assertSucceeds(deleteDoc(deviceRef));
+});
+
+test("notification event markers remain unreadable and unwritable from every client role", async () => {
+  await testEnv.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), "ram_care_notification_events", "synthetic-event"), {
+      recipientUid: RECEPTION_UID,
+      type: "booking",
+    });
+  });
+  for (const db of [
+    authenticatedContext(RECEPTION_UID).firestore(),
+    authenticatedContext(DOCTOR_UID).firestore(),
+    authenticatedContext(ADMIN_UID, { admin: true }).firestore(),
+  ]) {
+    await assertFails(getDoc(doc(db, "ram_care_notification_events", "synthetic-event")));
+    await assertFails(setDoc(doc(db, "ram_care_notification_events", "client-event"), {
+      recipientUid: RECEPTION_UID,
+      type: "booking",
+    }));
+  }
+});
+
 test("booking status must be one of the supported workflow states", async () => {
   const db = authenticatedContext(RECEPTION_UID).firestore();
   const valid = {
