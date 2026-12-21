@@ -1,10 +1,15 @@
 import { handleRamClinicsApiRequest } from "./ram-clinics-api.js";
 
 /**
- * RAM CLINICS — isolated Cloudflare Pages Advanced Mode prototype.
+ * RAM CLINICS — production Cloudflare Pages Advanced Mode Worker.
  *
- * Safe non-production diagnostics only. No Firebase, clinic data, secrets,
- * roles, booking writes, or account-management integration.
+ * The /api/ram-clinics/* routes are delegated to ram-clinics-api.js, which
+ * authenticates Firebase ID tokens and performs guarded Firebase Auth and
+ * Firestore operations using secrets bound only in the Cloudflare runtime.
+ * Never expose those bindings or bypass the project, role, or readiness guards.
+ *
+ * The separate /api/prototype/* routes below remain isolated diagnostics that
+ * use synthetic-only data and are never a production clinic-data interface.
  */
 const PROTOTYPE_PREFIX = "/api/prototype/";
 
