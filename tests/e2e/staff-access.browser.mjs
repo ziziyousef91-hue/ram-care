@@ -209,18 +209,15 @@ async function createAuthUser(userEmail = email, userPassword = password) {
 
   // Role-access E2E fixtures model users who have completed email verification.
   // Separate rules tests explicitly exercise unverified identities and must remain denied.
-  const verificationResponse = await fetch(
-    AUTH_EMULATOR + "/identitytoolkit.googleapis.com/v1/accounts:update?key=demo-key",
-    {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ localId: data.localId, emailVerified: true }),
-    }
-  );
-  const verificationData = await verificationResponse.json().catch(() => ({}));
-  if (!verificationResponse.ok || verificationData.emailVerified !== true) {
-    throw new Error("Auth emulator could not verify the synthetic E2E user: " + JSON.stringify(verificationData));
-  }
+  const helperPath = fileURLToPath(new URL("../../functions/test/verify-emulator-user.mjs", import.meta.url));
+  execFileSync(process.execPath, [helperPath, data.localId], {
+    env: {
+      ...process.env,
+      FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:9099",
+      GCLOUD_PROJECT: PROJECT_ID,
+    },
+    stdio: "inherit",
+  });
   return data.localId;
 }
 
