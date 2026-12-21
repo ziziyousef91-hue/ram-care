@@ -180,37 +180,18 @@ function parseServiceAccount(env) {
   }
   return account;
 }
-function parseFcmServiceAccount(env) {
-  if (env.RAM_CLINICS_WORKER_BACKEND_ENABLED !== "true") {
-    fail("unavailable", "خدمة الخادم الآمن غير مفعّلة بعد. لم يتم إرسال إشعار.", 503);
+async function googleAccessToken(env) {
+  const account = parseServiceAccount(env);
+  const cacheKey = account.project_id + "|" + account.client_email + "|" + (account.private_key_id || "");
+  if (cachedGoogleToken.key === cacheKey && cachedGoogleToken.until > Date.now() + 60000) {
+    return cachedGoogleToken.token;
   }
-  const raw = env.RAM_CLINICS_FCM_SERVICE_ACCOUNT_JSON;
-  if (typeof raw !== "string" || !raw) {
-    fail("unavailable", "إعداد حساب خدمة الإشعارات غير مكتمل. لم يتم إرسال إشعار.", 503);
-  }
-  let account;
-  try {
-    account = JSON.parse(raw);
-  } catch {
-    fail("unavailable", "إعداد حساب خدمة الإشعارات غير صالح. لم يتم إرسال إشعار.", 503);
-  }
-  if (!account || account.type !== "service_account" || account.project_id !== APPROVED_PROJECT_ID
-    || typeof account.client_email !== "string" || typeof account.private_key !== "string"
-    || !account.private_key.includes("PRIVATE KEY")) {
-    fail("failed-precondition", "حساب خدمة الإشعارات لا يطابق مشروع Firebase المعتمد. لم يتم إرسال إشعار.", 503);
-  }
-  return account;
-}
-async function mintGoogleAccessToken(account, scope, cache, purpose) {
-  const cacheKey = account.project_id + "|" + account.client_email + "|" + (account.private_key_id || "") + "|" + scope;
-  if (cache.key === cacheKey && cache.until > Date.now() + 60000) return cache.token;
-
   const now = Math.floor(Date.now() / 1000);
   const header = { alg: "RS256", typ: "JWT" };
   if (account.private_key_id) header.kid = account.private_key_id;
   const claims = {
     iss: account.client_email,
-    scope,
+    scope: "https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/identitytoolkit",
     aud: "https://oauth2.googleapis.com/token",
     iat: now,
     exp: now + 3600,
@@ -260,6 +241,85 @@ async function mintGoogleAccessToken(account, scope, cache, purpose) {
   };
   return body.access_token;
 }
+function parseFcmServiceAccount(env) {
+  if (env.RAM_CLINICS_WORKER_BACKEND_ENABLED !== "true") {
+    fail("unavailable", "خدمة الخادم الآمن غير مفعّلة بعد. لم يتم إرسال إشعار.", 503);
+  }
+  const raw = env.RAM_CLINICS_FCM_SERVICE_ACCOUNT_JSON;
+  if (typeof raw !== "string" || !raw) {
+    fail("unavailable", "إعداد حساب خدمة الإشعارات غير مكتمل. لم يتم إرسال إشعار.", 503);
+  }
+  let account;
+  try {
+    account = JSON.parse(raw);
+  } catch {
+    fail("unavailable", "إعداد حساب خدمة الإشعارات غير صالح. لم يتم إرسال إشعار.", 503);
+  }
+  if (!account || account.type !== "service_account" || account.project_id !== APPROVED_PROJECT_ID
+    || typeof account.client_email !== "string" || typeof account.private_key !== "string"
+    || !account.private_key.includes("PRIVATE KEY")) {
+    fail("failed-precondition", "حساب خدمة الإشعارات لا يطابق مشروع Firebase المعتمد. لم يتم إرسال إشعار.", 503);
+  }
+  return account;
+}
+async function googleFcmAccessToken(env) {
+  const account = parseFcmServiceAccount(env);
+  const scope = "https://www.googleapis.com/auth/firebase.messaging";
+  const cacheKey = account.project_id + "|" + account.client_email + "|" + (account.private_key_id || "") + "|" + scope;
+  if (cachedFcmGoogleToken.key === cacheKey && cachedFcmGoogleToken.until > Date.now() + 60000) {
+    return cachedFcmGoogleToken.token;
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const header = { alg: "RS256", typ: "JWT" };
+  if (account.private_key_id) header.kid = account.private_key_id;
+  const claims = {
+    iss: account.client_email,
+    scope,
+    aud: "https://oauth2.googleapis.com/token",
+    iat: now,
+    exp: now + 3600,
+  };
+  const unsigned = base64UrlEncode(new TextEncoder().encode(JSON.stringify(header))) + "."
+    + base64UrlEncode(new TextEncoder().encode(JSON.stringify(claims)));
+  const pem = account.private_key.replace(/\\n/g, "\n").replace(/-----BEGIN PRIVATE KEY-----/g, "")
+    .replace(/-----END PRIVATE KEY-----/g, "").replace(/\s+/g, "");
+  let privateKeyBytes;
+  try {
+    privateKeyBytes = base64UrlDecode(pem.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, ""));
+  } catch {
+    const binary = atob(pem);
+    privateKeyBytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+  }
+  let key;
+  try {
+    key = await crypto.subtle.importKey("pkcs8", privateKeyBytes, {
+      name: "RSASSA-PKCS1-v1_5", hash: "SHA-256",
+    }, false, ["sign"]);
+  } catch {
+    fail("failed-precondition", "مفتاح خدمة الإشعارات غير صالح. لم يتم إرسال إشعار.", 503);
+  }
+  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned));
+  const assertion = unsigned + "." + base64UrlEncode(new Uint8Array(signature));
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion,
+    }),
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok || typeof body.access_token !== "string") {
+    fail("unavailable", "تعذر اعتماد حساب خدمة الإشعارات لدى Google. لم يتم إرسال إشعار.", 503);
+  }
+  cachedFcmGoogleToken = {
+    key: cacheKey,
+    token: body.access_token,
+    until: Date.now() + Math.max(60, Number(body.expires_in) || 3600) * 1000,
+  };
+  return body.access_token;
+}
+
 function encodeValue(value) {
   if (value === null) return { nullValue: null };
   if (value instanceof Date) return { timestampValue: value.toISOString() };
