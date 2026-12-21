@@ -146,7 +146,10 @@ test("manager registry bootstrap is explicit, one-time, and requires a reviewed 
   assert.ok(html.includes('document.getElementById("managerRegistryConfirmComplete").checked'));
   assert.ok(html.includes('managerUids.join("\\n")'));
   assert.ok(html.includes("هذه عملية لمرة واحدة فقط"));
-  assert.ok(html.includes("أي مدير قائم غير مدرج سيفقد صلاحية المدير بعد التهيئة"));
+  assert.ok(html.includes("أي مدير غير مُدرج سيفقد صلاحية المدير بعد التهيئة"));
+  assert.ok(html.includes("فحص الاتصال الحي بخادم RAM CLINICS وقاعدة Firestore"));
+  assert.ok(html.includes("A successful live connection check to the RAM CLINICS server and Firestore is required before setup"));
+  assert.ok(!html.includes("Cloud Functions واعتماد المشروع صراحةً"));
   assert.match(html, /functions\/already-exists/);
   assert.match(html, /data\.managerCount !== managerUids\.length/);
 });
