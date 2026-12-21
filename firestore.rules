@@ -61,7 +61,8 @@ service cloud.firestore {
 
     function hasActiveRole(allowedRoles) {
       return signedIn()
-        && exists(userProfilePath())
+                && request.auth.token.get("email_verified", false) == true
+&& exists(userProfilePath())
         && safeUserProfile(get(userProfilePath()).data)
         && get(userProfilePath()).data.active == true
         && get(userProfilePath()).data.role in allowedRoles;
@@ -70,7 +71,8 @@ service cloud.firestore {
     // A patient can only resolve documents whose ID exactly matches the patientId on their trusted profile.
     function isLinkedPatient(patientId) {
       return signedIn()
-        && exists(userProfilePath())
+                && request.auth.token.get("email_verified", false) == true
+&& exists(userProfilePath())
         && safePatientProfile(get(userProfilePath()).data)
         && get(userProfilePath()).data.active == true
         && get(userProfilePath()).data.patientId == patientId;
