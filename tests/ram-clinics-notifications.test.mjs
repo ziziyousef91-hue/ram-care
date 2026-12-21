@@ -169,12 +169,14 @@ test("FCM send uses a dedicated credential with only the messaging OAuth scope",
 test("Android setup keeps FCM token API compatible until a coordinated FID migration", async () => {
   const source = await readFile(new URL("../public/ram-clinics-notifications.js", import.meta.url), "utf8");
   const manifestGate = await readFile(new URL("../mobile/scripts/check-android-generated-config.mjs", import.meta.url), "utf8");
+  const manifestValidation = await readFile(new URL("../mobile/scripts/android-fcm-config-validation.mjs", import.meta.url), "utf8");
   const guide = await readFile(new URL("../NOTIFICATIONS-SETUP.md", import.meta.url), "utf8");
   assert.ok(source.includes("messaging.getToken()"));
   assert.ok(source.includes("messaging.deleteToken()"));
   assert.ok(source.includes('messaging.addListener("tokenReceived"'));
-  assert.ok(manifestGate.includes("firebase_messaging_installation_id_enabled"));
+  assert.ok(manifestGate.includes("hasEnabledFirebaseInstallationIds(manifest)"));
   assert.ok(manifestGate.includes("Firebase Installation IDs must stay disabled"));
+  assert.ok(manifestValidation.includes("firebase_messaging_installation_id_enabled"));
   assert.match(guide, /do not enable Firebase Installation IDs/i);
   assert.ok(guide.includes("message.token"));
 });
