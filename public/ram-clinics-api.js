@@ -1144,25 +1144,43 @@ async function initializeManagerRegistry(env, claims, data) {
   await fsCommit(env, writes);
   return { success: true, initialized: true, managerCount: verified.length };
 }
-async function firestoreIsEmpty(env) {
-  const root = "https://firestore.googleapis.com/v1/projects/" + APPROVED_PROJECT_ID + "/databases/(default)/documents";
+const PRE_BOOTSTRAP_OPERATIONAL_COLLECTIONS = new Set([
+  "ram_care_bookings",
+  "ram_care_public_booking_limits",
+  "ram_care_booking_slot_locks",
+]);
+
+export function isSafePreBootstrapCollectionSet(collectionIds) {
+  return Array.isArray(collectionIds)
+    && collectionIds.every((id) => typeof id === "string" && PRE_BOOTSTRAP_OPERATIONAL_COLLECTIONS.has(id));
+}
+
+export async function isPreBootstrapCollectionInventorySafe(listCollectionIdsPage) {
+  if (typeof listCollectionIdsPage !== "function") {
+    throw new TypeError("A Firestore collection-page reader is required.");
+  }
   let pageToken = "";
   for (let pageNumber = 0; pageNumber < 20; pageNumber += 1) {
-    const body = { pageSize: 1000 };
-    if (pageToken) body.pageToken = pageToken;
-    const result = await googleJson(env, root + ":listCollectionIds", {
-      method: "POST", body: JSON.stringify(body),
-    });
-    if (!Array.isArray(result.collectionIds)) {
+    const request = { pageSize: 1000 };
+    if (pageToken) request.pageToken = pageToken;
+    const result = await listCollectionIdsPage(request);
+    if (!Array.isArray(result?.collectionIds)) {
       fail("unavailable", "تعذر التحقق من خلو قاعدة البيانات؛ لم يتم منح الصلاحية.", 503);
     }
-    // A collection ID at the database root means documents exist somewhere under it,
-    // including missing parent documents with nested subcollections. Never bootstrap over it.
-    if (result.collectionIds.length > 0) return false;
+    // Public booking activity may predate first-owner setup. Allow only these
+    // operational collections; any other collection ID blocks bootstrap.
+    if (!isSafePreBootstrapCollectionSet(result.collectionIds)) return false;
     pageToken = result.nextPageToken || "";
     if (!pageToken) return true;
   }
   fail("failed-precondition", "تعذر إكمال فحص خلو قاعدة البيانات ضمن الحد الآمن؛ لم يتم منح الصلاحية.", 409);
+}
+
+async function firestoreIsEmpty(env) {
+  const root = "https://firestore.googleapis.com/v1/projects/" + APPROVED_PROJECT_ID + "/databases/(default)/documents";
+  return isPreBootstrapCollectionInventorySafe((body) => googleJson(env, root + ":listCollectionIds", {
+    method: "POST", body: JSON.stringify(body),
+  }));
 }
 function constantTimeSecretMatch(expected, provided) {
   if (typeof expected !== "string" || typeof provided !== "string") return false;
