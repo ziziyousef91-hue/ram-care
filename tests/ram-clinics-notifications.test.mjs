@@ -163,6 +163,19 @@ test("FCM send uses a dedicated credential with only the messaging OAuth scope",
 });
 
 
+test("Android setup keeps FCM token API compatible until a coordinated FID migration", async () => {
+  const source = await readFile(new URL("../public/ram-clinics-notifications.js", import.meta.url), "utf8");
+  const manifestGate = await readFile(new URL("../mobile/scripts/check-android-generated-config.mjs", import.meta.url), "utf8");
+  const guide = await readFile(new URL("../NOTIFICATIONS-SETUP.md", import.meta.url), "utf8");
+  assert.match(source, /messaging\\.getToken\\(\\)/);
+  assert.match(source, /messaging\\.deleteToken\\(\\)/);
+  assert.match(source, /addListener\\("tokenReceived"/);
+  assert.match(manifestGate, /firebase_messaging_installation_id_enabled/);
+  assert.match(manifestGate, /Firebase Installation IDs must stay disabled/);
+  assert.match(guide, /do not enable Firebase Installation IDs/i);
+  assert.match(guide, /message\\.token/);
+});
+
 test("Capacitor config enables explicit foreground notification presentation", async () => {
   const capacitor = JSON.parse(await readFile(new URL("../mobile/capacitor.config.json", import.meta.url), "utf8"));
   assert.deepEqual(capacitor.plugins?.FirebaseMessaging?.presentationOptions, ["alert", "badge", "sound"]);
