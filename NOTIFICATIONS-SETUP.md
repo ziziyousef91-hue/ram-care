@@ -21,6 +21,12 @@ For the signed store workflow, the owner must also create a GitHub Actions **Var
 
 The signed store-release workflow now fails closed if this secret is absent or invalid; it will not produce a release AAB without the approved native Firebase Messaging configuration. The separate debug preview may still build without FCM and is only a build smoke test.
 
+### Compatibility note: keep the current FCM token mode
+
+The current native client intentionally uses the plugin's legacy FCM registration-token API (`getToken()`, `deleteToken()`, and `tokenReceived`), and the Worker sends to `message.token`. With this implementation, **do not enable Firebase Installation IDs** by adding `firebase_messaging_installation_id_enabled=true` to the Android manifest.
+
+The plugin's v9 documentation states that enabling Firebase Installation IDs makes `getToken()`/`deleteToken()` reject and stops the `tokenReceived` event. A future migration must change both ends together: the client to `register()`/`unregister()` and `registered`/`unregistered`, and the Worker to the documented FID target. That migration needs separate end-to-end validation before changing this setting. See the [plugin's official API documentation](https://github.com/capawesome-team/capacitor-firebase/blob/main/packages/messaging/README.md#enable-firebase-installation-ids).
+
 ## 3. Prepare a separate FCM sender identity
 
 The existing Worker service account supports other backend operations and should not automatically receive additional permissions for push.
