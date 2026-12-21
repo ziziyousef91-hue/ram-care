@@ -69,6 +69,8 @@ assert.ok(generatedAndroidCheck.includes("applicationId"));
 assert.ok(generatedAndroidCheck.includes("com.ramclinics.app"));
 assert.ok(generatedAndroidCheck.includes('android:label="@string/app_name"'));
 assert.ok(generatedAndroidCheck.includes('android:label="@string/title_activity_main"'));
+assert.ok(generatedAndroidCheck.includes("Firebase Installation IDs must stay disabled"));
+assert.ok(workflow.includes("Re-verify Android manifest and FCM token compatibility mode"));
 
 // Require Firebase Messaging configuration from a protected secret, validate it,
 // and never commit the generated google-services.json file.
