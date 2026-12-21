@@ -1246,12 +1246,20 @@ export async function isPreBootstrapCollectionInventorySafe(listCollectionIdsPag
     const request = { pageSize: 1000 };
     if (pageToken) request.pageToken = pageToken;
     const result = await listCollectionIdsPage(request);
-    if (!Array.isArray(result?.collectionIds)) {
+    // Firestore's protobuf-JSON response may omit the default-valued empty
+    // repeated field entirely, so {} is a valid empty collection inventory.
+    const collectionIds = result?.collectionIds == null ? [] : result.collectionIds;
+    const validResponse = result !== null && typeof result === "object" && !Array.isArray(result)
+      && Array.isArray(collectionIds)
+      && collectionIds.every(id => typeof id === "string")
+      && (result.nextPageToken == null || typeof result.nextPageToken === "string")
+      && Object.keys(result).every(key => ["collectionIds", "nextPageToken"].includes(key));
+    if (!validResponse) {
       fail("unavailable", "تعذر التحقق من خلو قاعدة البيانات؛ لم يتم منح الصلاحية.", 503);
     }
     // Public booking activity may predate first-owner setup. Allow only these
     // operational collections; any other collection ID blocks bootstrap.
-    if (!isSafePreBootstrapCollectionSet(result.collectionIds)) return false;
+    if (!isSafePreBootstrapCollectionSet(collectionIds)) return false;
     pageToken = result.nextPageToken || "";
     if (!pageToken) return true;
   }
