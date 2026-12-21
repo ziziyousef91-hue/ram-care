@@ -17,7 +17,7 @@ const LIVE_FIRESTORE_PROBE_SUCCESS_TTL_MS = 60_000;
 const LIVE_FIRESTORE_PROBE_FAILURE_TTL_MS = 5_000;
 const LIVE_FIRESTORE_PROBE_EDGE_SUCCESS_TTL_SECONDS = 15 * 60;
 const LIVE_FIRESTORE_PROBE_EDGE_FAILURE_TTL_SECONDS = 30;
-let cachedFirestoreProbe = { key: "", until: 0, verified: false, pending: null };
+let cachedFirestoreProbe = { key: "", until: 0, verified: false, failureCode: null, pending: null };
 
 class ApiError extends Error {
   constructor(code, message, status = 400) {
@@ -212,7 +212,9 @@ async function googleAccessToken(env) {
       name: "RSASSA-PKCS1-v1_5", hash: "SHA-256",
     }, false, ["sign"]);
   } catch {
-    fail("failed-precondition", "مفتاح خدمة Firebase غير صالح. لم يتم تعديل أي بيانات.", 503);
+    const error = new ApiError("failed-precondition", "مفتاح خدمة Firebase غير صالح. لم يتم تعديل أي بيانات.", 503);
+    error.diagnosticCode = "private_key_import_failed";
+    throw error;
   }
   const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned));
   const assertion = unsigned + "." + base64UrlEncode(new Uint8Array(signature));
@@ -226,7 +228,10 @@ async function googleAccessToken(env) {
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok || typeof body.access_token !== "string") {
-    fail("unavailable", "تعذر الاتصال بخدمات Google الموثوقة. لم يتم تعديل أي بيانات.", 503);
+    const error = new ApiError("unavailable", "تعذر الاتصال بخدمات Google الموثوقة. لم يتم تعديل أي بيانات.", 503);
+    error.diagnosticCode = body.error === "invalid_grant" ? "oauth_invalid_grant"
+      : body.error === "invalid_scope" ? "oauth_invalid_scope" : "oauth_token_rejected";
+    throw error;
   }
   cachedGoogleToken = {
     key: cacheKey,
@@ -293,7 +298,13 @@ async function googleJson(env, url, options = {}) {
     const message = response.status === 404 ? "السجل المطلوب غير موجود."
       : response.status === 409 || response.status === 412 ? "تم تغيير البيانات بالتزامن. أعيدي المحاولة."
       : "تعذر الوصول إلى خدمة البيانات الموثوقة. لم يتم تأكيد أي تغيير.";
-    throw new ApiError(code, message, status);
+    const error = new ApiError(code, message, status);
+    error.diagnosticCode = response.status === 401 ? "firestore_auth_rejected"
+      : response.status === 403 ? "firestore_permission_denied"
+        : response.status === 404 ? "firestore_resource_not_found"
+          : response.status === 409 || response.status === 412 ? "firestore_conflict"
+            : response.status === 429 ? "firestore_rate_limited" : "firestore_http_error";
+    throw error;
   }
   return body;
 }
@@ -1452,6 +1463,8 @@ async function verifyLiveFirestoreAccess(env, cacheOrigin = APPROVED_ORIGIN) {
           cachedFirestoreProbe = {
             key: cacheKey,
             verified: payload.verified,
+            failureCode: payload.verified ? null
+              : (typeof payload.failureCode === "string" ? payload.failureCode : "probe_failed"),
             until: Date.now() + (payload.verified ? LIVE_FIRESTORE_PROBE_SUCCESS_TTL_MS : LIVE_FIRESTORE_PROBE_FAILURE_TTL_MS),
             pending: null,
           };
@@ -1473,7 +1486,13 @@ async function verifyLiveFirestoreAccess(env, cacheOrigin = APPROVED_ORIGIN) {
   let pending;
   pending = (async () => {
     let verified = false;
+    let failureCode = "firestore_network_or_timeout";
+    let stage = "oauth_token_exchange";
     try {
+      // Separate token acquisition from the Firestore call so the public health
+      // response can report a safe stage code without revealing Google error text.
+      await googleAccessToken(env);
+      stage = "firestore_request";
       const result = await googleJson(env, restRoot() + ":listCollectionIds", {
         method: "POST",
         body: JSON.stringify({ pageSize: 1 }),
@@ -1482,14 +1501,18 @@ async function verifyLiveFirestoreAccess(env, cacheOrigin = APPROVED_ORIGIN) {
       verified = Array.isArray(result.collectionIds)
         && result.collectionIds.every(id => typeof id === "string")
         && (result.nextPageToken == null || typeof result.nextPageToken === "string");
-    } catch {
-      // Health is public: expose only a boolean and never upstream details.
+      failureCode = verified ? null : "firestore_unexpected_response";
+    } catch (error) {
+      failureCode = error && typeof error.diagnosticCode === "string"
+        ? error.diagnosticCode
+        : stage === "oauth_token_exchange" ? "oauth_token_exchange_failed" : "firestore_network_or_timeout";
       verified = false;
     }
     if (cachedFirestoreProbe.key === cacheKey && cachedFirestoreProbe.pending === pending) {
       cachedFirestoreProbe = {
         key: cacheKey,
         verified,
+        failureCode,
         until: Date.now() + (verified ? LIVE_FIRESTORE_PROBE_SUCCESS_TTL_MS : LIVE_FIRESTORE_PROBE_FAILURE_TTL_MS),
         pending: null,
       };
@@ -1497,7 +1520,7 @@ async function verifyLiveFirestoreAccess(env, cacheOrigin = APPROVED_ORIGIN) {
     if (edgeCache) {
       const ttl = verified ? LIVE_FIRESTORE_PROBE_EDGE_SUCCESS_TTL_SECONDS : LIVE_FIRESTORE_PROBE_EDGE_FAILURE_TTL_SECONDS;
       try {
-        await edgeCache.cache.put(edgeCache.request, new Response(JSON.stringify({ verified }), {
+        await edgeCache.cache.put(edgeCache.request, new Response(JSON.stringify({ verified, failureCode }), {
           status: 200,
           headers: {
             "content-type": "application/json; charset=utf-8",
@@ -1514,6 +1537,7 @@ async function verifyLiveFirestoreAccess(env, cacheOrigin = APPROVED_ORIGIN) {
   cachedFirestoreProbe = {
     key: cacheKey,
     verified: false,
+    failureCode: "probe_in_progress",
     until: now + LIVE_FIRESTORE_PROBE_FAILURE_TTL_MS,
     pending,
   };
@@ -1555,11 +1579,14 @@ export async function handleRamClinicsApiRequest(request, env, url = new URL(req
       projectId: APPROVED_PROJECT_ID,
       readinessScope: !liveProbeEligible ? "configuration-only" : liveFirestoreVerified ? "live" : "live-probe-failed",
       liveFirestoreVerified,
+      firestoreProbeFailure: liveFirestoreVerified ? null
+        : !liveProbeEligible ? "configuration_not_ready"
+          : (cachedFirestoreProbe.failureCode || "probe_failed"),
       ready: backendEnabled && serviceAccountReady && liveFirestoreVerified,
       bookingReady: backendEnabled && serviceAccountReady && rateLimitReady && liveFirestoreVerified && publicBookingGateOpen,
       ownerBootstrapConfigured: backendEnabled && serviceAccountReady && ownerBootstrapSecretReady,
       // Only a successful, read-only Firestore metadata request can set
-      // liveFirestoreVerified. Collection IDs and upstream error details never leave this route.
+      // liveFirestoreVerified. Diagnostics are fixed allowlisted codes only; no upstream text or secrets leave this route.
     }, 200);
   }
   if (request.method !== "POST") return send({ error: { code: "method-not-allowed", message: "Method not allowed." } }, 405);
