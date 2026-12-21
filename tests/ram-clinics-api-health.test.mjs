@@ -26,6 +26,7 @@ test("health fails closed when runtime secrets are missing", async () => {
   assert.equal(body.ready, false);
   assert.equal(body.bookingReady, false);
   assert.equal(body.ownerBootstrapConfigured, false);
+  assert.equal(body.fcmConfigurationReady, false);
 });
 
 test("first-owner readiness remains false when the bootstrap secret is absent and live Firestore is unverified", async () => {
@@ -57,4 +58,46 @@ test("health reports failed live verification without returning secret material"
   assert.equal(serialized.includes(PRIVATE_KEY), false);
   assert.equal(serialized.includes(RATE_LIMIT_SECRET), false);
   assert.equal(serialized.includes(BOOTSTRAP_SECRET), false);
+});
+
+
+test("health reports FCM configuration shape independently from backend readiness", async () => {
+  const { response, body } = await health({
+    RAM_CLINICS_WORKER_BACKEND_ENABLED: "false",
+    RAM_CLINICS_FCM_SERVICE_ACCOUNT_JSON: SERVICE_ACCOUNT_SECRET,
+  });
+  assert.equal(response.status, 200);
+  assert.equal(body.fcmConfigurationReady, true);
+  assert.equal(body.ready, false);
+  assert.equal(body.bookingReady, false);
+  assert.equal(body.liveFirestoreVerified, false);
+});
+
+test("health reports FCM configuration as false for malformed or wrong-project credentials", async () => {
+  const malformed = await health({
+    RAM_CLINICS_FCM_SERVICE_ACCOUNT_JSON: "{not-json",
+  });
+  assert.equal(malformed.body.fcmConfigurationReady, false);
+
+  const wrongProject = await health({
+    RAM_CLINICS_FCM_SERVICE_ACCOUNT_JSON: JSON.stringify({
+      type: "service_account",
+      project_id: "not-the-approved-project",
+      client_email: "synthetic-worker@example.invalid",
+      private_key: PRIVATE_KEY,
+    }),
+  });
+  assert.equal(wrongProject.body.fcmConfigurationReady, false);
+  
+  for (const invalidAccount of [
+    { type: "authorized_user", project_id: "ram-clinics-f55dd", client_email: "synthetic-worker@example.invalid", private_key: PRIVATE_KEY },
+    { type: "service_account", project_id: "ram-clinics-f55dd", client_email: "   ", private_key: PRIVATE_KEY },
+    { type: "service_account", project_id: "ram-clinics-f55dd", client_email: "synthetic-worker@example.invalid", private_key: "not-a-private-key" },
+    [],
+  ]) {
+    const invalid = await health({
+      RAM_CLINICS_FCM_SERVICE_ACCOUNT_JSON: JSON.stringify(invalidAccount),
+    });
+    assert.equal(invalid.body.fcmConfigurationReady, false);
+  }
 });

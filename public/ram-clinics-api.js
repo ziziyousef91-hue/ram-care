@@ -241,6 +241,20 @@ async function googleAccessToken(env) {
   };
   return body.access_token;
 }
+function hasValidFcmServiceAccountConfiguration(raw) {
+  if (typeof raw !== "string" || !raw) return false;
+  let account;
+  try {
+    account = JSON.parse(raw);
+  } catch {
+    return false;
+  }
+  return Boolean(account && typeof account === "object" && !Array.isArray(account)
+    && account.type === "service_account"
+    && account.project_id === APPROVED_PROJECT_ID
+    && typeof account.client_email === "string" && account.client_email.trim().length > 0
+    && typeof account.private_key === "string" && account.private_key.includes("PRIVATE KEY"));
+}
 function parseFcmServiceAccount(env) {
   if (env.RAM_CLINICS_WORKER_BACKEND_ENABLED !== "true") {
     fail("unavailable", "خدمة الخادم الآمن غير مفعّلة بعد. لم يتم إرسال إشعار.", 503);
@@ -1983,6 +1997,9 @@ export async function handleRamClinicsApiRequest(request, env, url = new URL(req
     if (request.method !== "GET") return send({ error: { code: "method-not-allowed", message: "Method not allowed." } }, 405);
     const backendEnabled = env.RAM_CLINICS_WORKER_BACKEND_ENABLED === "true";
     const serviceAccountReady = hasValidServiceAccountConfiguration(env.RAM_CLINICS_SERVICE_ACCOUNT_JSON);
+    // This reports configuration shape only; it does not prove FCM API enablement,
+    // IAM permissions, or successful delivery to a physical device.
+    const fcmConfigurationReady = hasValidFcmServiceAccountConfiguration(env.RAM_CLINICS_FCM_SERVICE_ACCOUNT_JSON);
     const rateLimitSecret = env.RAM_CLINICS_RATE_LIMIT_HASH_SECRET;
     const rateLimitReady = typeof rateLimitSecret === "string"
       && new TextEncoder().encode(rateLimitSecret).length >= 32;
@@ -2002,6 +2019,7 @@ export async function handleRamClinicsApiRequest(request, env, url = new URL(req
         : !liveProbeEligible ? "configuration_not_ready"
           : safeFirestoreProbeFailureCode(cachedFirestoreProbe.failureCode),
       ready: backendEnabled && serviceAccountReady && liveFirestoreVerified,
+      fcmConfigurationReady,
       bookingReady: backendEnabled && serviceAccountReady && rateLimitReady && liveFirestoreVerified && publicBookingGateOpen,
       ownerBootstrapConfigured: backendEnabled && serviceAccountReady && ownerBootstrapSecretReady,
       // Only a successful, read-only Firestore metadata request can set
