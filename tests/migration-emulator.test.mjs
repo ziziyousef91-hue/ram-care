@@ -26,6 +26,10 @@ const STAFF = {
 
 let testEnv;
 
+function verifiedContext(uid, claims = {}) {
+  return testEnv.authenticatedContext(uid, { email_verified: true, ...claims });
+}
+
 before(async () => {
   testEnv = await initializeTestEnvironment({
     projectId: PROJECT_ID,
@@ -165,11 +169,11 @@ test("synthetic split payloads reconcile in the Firestore emulator and retain ro
     });
   });
 
-  const receptionDb = testEnv.authenticatedContext(STAFF.reception).firestore();
-  const doctorDb = testEnv.authenticatedContext(STAFF.doctor).firestore();
-  const nursingDb = testEnv.authenticatedContext(STAFF.nursing).firestore();
-  const internDb = testEnv.authenticatedContext(STAFF.intern).firestore();
-  const adminDb = testEnv.authenticatedContext(ADMIN_UID, { admin: true, email_verified: true }).firestore();
+  const receptionDb = verifiedContext(STAFF.reception).firestore();
+  const doctorDb = verifiedContext(STAFF.doctor).firestore();
+  const nursingDb = verifiedContext(STAFF.nursing).firestore();
+  const internDb = verifiedContext(STAFF.intern).firestore();
+  const adminDb = verifiedContext(ADMIN_UID, { admin: true, email_verified: true }).firestore();
 
   // Reception can read only the contact and booking payloads.
   await assertSucceeds(getDoc(doc(receptionDb, "ram_care_patient_contacts", "synthetic-patient-a")));
