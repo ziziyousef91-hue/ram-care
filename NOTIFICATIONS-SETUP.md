@@ -1,6 +1,6 @@
 # RAM CLINICS notifications — owner setup checklist
 
-This document is for the clinic owner/operator. It does not enable production. Keep PR #56 in draft until every gate below is reviewed.
+This document is for the clinic owner/operator. It does not enable production. Keep PR #66 in draft until every gate below is reviewed.
 
 ## 1. Confirm the Android package ID first
 
@@ -56,10 +56,10 @@ Do not initialize the manager registry, grant admin claims, or make live Firesto
 5. Tap **إرسال إشعار اختبار**. This route is manager-only, takes a saved device ID (never a client-supplied FCM token), and targets only the authenticated manager's own registered device.
 6. Confirm the generic notification appears while the app is backgrounded/closed, then sign out and verify the device token registration is removed.
 7. Separately test a synthetic booking request and a synthetic session assignment. Do not use patient-identifying details in push notifications.
-8. Only then consider closing PR #56 and merging through the owner's normal release process.
+8. Only then consider closing PR #66 and merging through the owner's normal release process.
 
 ## Current implementation boundaries
 
 - The inbox stores generic summaries; patient names, diagnoses and treatment plans must not be included in the lock-screen payload.
 - Native Android setup is prepared; the current release workflow does not configure iOS. iOS additionally needs the app target, `GoogleService-Info.plist`, and APNs setup.
-- PR #56 has no permission to merge or deploy automatically. The production Worker flag, production Firestore rules, billing plan, secrets, account claims and manager registry remain unchanged.
+- PR #66 has no permission to merge or deploy automatically. The production Worker flag, production Firestore rules, billing plan, secrets, account claims and manager registry remain unchanged.
