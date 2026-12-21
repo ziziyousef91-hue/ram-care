@@ -1438,6 +1438,18 @@ function firestoreProbeEdgeCache(cacheOrigin, cacheKey) {
   }
 }
 
+const SAFE_FIRESTORE_PROBE_FAILURE_CODES = new Set([
+  "private_key_import_failed", "oauth_invalid_grant", "oauth_invalid_scope",
+  "oauth_token_rejected", "oauth_token_exchange_failed", "firestore_auth_rejected",
+  "firestore_permission_denied", "firestore_resource_not_found", "firestore_conflict",
+  "firestore_rate_limited", "firestore_http_error", "firestore_network_or_timeout",
+  "firestore_unexpected_response", "probe_in_progress", "probe_failed",
+]);
+function safeFirestoreProbeFailureCode(value) {
+  return typeof value === "string" && SAFE_FIRESTORE_PROBE_FAILURE_CODES.has(value)
+    ? value : "probe_failed";
+}
+
 async function verifyLiveFirestoreAccess(env, cacheOrigin = APPROVED_ORIGIN) {
   const rawServiceAccount = env.RAM_CLINICS_SERVICE_ACCOUNT_JSON;
   if (env.RAM_CLINICS_WORKER_BACKEND_ENABLED !== "true"
@@ -1463,8 +1475,7 @@ async function verifyLiveFirestoreAccess(env, cacheOrigin = APPROVED_ORIGIN) {
           cachedFirestoreProbe = {
             key: cacheKey,
             verified: payload.verified,
-            failureCode: payload.verified ? null
-              : (typeof payload.failureCode === "string" ? payload.failureCode : "probe_failed"),
+            failureCode: payload.verified ? null : safeFirestoreProbeFailureCode(payload.failureCode),
             until: Date.now() + (payload.verified ? LIVE_FIRESTORE_PROBE_SUCCESS_TTL_MS : LIVE_FIRESTORE_PROBE_FAILURE_TTL_MS),
             pending: null,
           };
@@ -1581,7 +1592,7 @@ export async function handleRamClinicsApiRequest(request, env, url = new URL(req
       liveFirestoreVerified,
       firestoreProbeFailure: liveFirestoreVerified ? null
         : !liveProbeEligible ? "configuration_not_ready"
-          : (cachedFirestoreProbe.failureCode || "probe_failed"),
+          : safeFirestoreProbeFailureCode(cachedFirestoreProbe.failureCode),
       ready: backendEnabled && serviceAccountReady && liveFirestoreVerified,
       bookingReady: backendEnabled && serviceAccountReady && rateLimitReady && liveFirestoreVerified && publicBookingGateOpen,
       ownerBootstrapConfigured: backendEnabled && serviceAccountReady && ownerBootstrapSecretReady,
