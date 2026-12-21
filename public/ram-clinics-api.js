@@ -316,7 +316,7 @@ async function googleJson(env, url, options = {}) {
             : response.status === 429 ? "firestore_rate_limited" : "firestore_http_error";
     throw error;
   }
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
+  if (!body || typeof body !== "object") {
     const error = new ApiError("unavailable", "تعذر الوصول إلى خدمة البيانات الموثوقة. لم يتم تأكيد أي تغيير.", 503);
     error.diagnosticCode = "google_unexpected_response";
     throw error;
@@ -1528,7 +1528,8 @@ async function verifyLiveFirestoreAccess(env, cacheOrigin = APPROVED_ORIGIN) {
       // Protobuf JSON omits default-valued empty repeated fields, so an empty
       // Firestore database may validly return no collectionIds property at all.
       const collectionIds = result.collectionIds == null ? [] : result.collectionIds;
-      verified = Array.isArray(collectionIds)
+      verified = result !== null && typeof result === "object" && !Array.isArray(result)
+        && Array.isArray(collectionIds)
         && collectionIds.every(id => typeof id === "string")
         && (result.nextPageToken == null || typeof result.nextPageToken === "string");
       failureCode = verified ? null : "firestore_unexpected_response";
