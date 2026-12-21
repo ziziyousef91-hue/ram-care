@@ -1,5 +1,20 @@
 # RAM CLINICS — Manager handoff and mobile store release gates
 
+## Current production status — 2026-12-21 (supersedes earlier pre-Worker statements below)
+
+The production branch `ram-care-security-launch-2026-12-09` is currently at commit `0d8394389132b5d193bfd1da4d3bbae51233e1f6`. The live Pages Worker handles `/api/ram-clinics/*` through `public/ram-clinics-api.js`; this is the active production backend path, not the older Firebase Functions deployment described in earlier checklist passages. The Worker uses a service-account binding held only in Cloudflare environment configuration and calls the approved Firebase project `ram-clinics-f55dd`.
+
+A cache-busted, read-only production health request on 2026-12-21 returned HTTP 200 with `mode=worker-backend`, `readinessScope=live`, `liveFirestoreVerified=true`, `ready=true`, `ownerBootstrapConfigured=true`, and `bookingReady=false`. This proves that the Worker backend is enabled, its service-account configuration matches the approved project, and a read-only live Firestore metadata probe succeeds. **It does not prove that Firestore is empty, that the owner's Auth account is verified, that the owner registry is initialized, that staff/session readiness markers are approved, or that a store release is complete.**
+
+The first-owner endpoint is deployed in the Worker. It requires the exact approved project ID, the verified owner email `ramclinics8080@gmail.com`, explicit confirmation, the configured one-time bootstrap secret, no existing manager registry or admin claims, no conflicting profile/marker/candidate records, and a completely empty Firestore database. It fails closed when any check is uncertain and attempts to close access if the Auth claim update fails. The bootstrap secret is a separate Cloudflare secret; it is **not** contained in the Google Service Account JSON. Never put either secret or a private key in chat, source code, tickets, or a repository. Deliver the one-time secret to the verified clinic owner only through a secure out-of-band channel.
+
+**Handoff is not yet complete:** do not infer an owner account exists or is email-verified from the health check. The clinic owner must create and control their own account, verify their email, then personally submit the one-time first-owner form. Do not initialize the manager registry or grant any role from the seller's account. Do not revoke temporary infrastructure or repository access as part of in-app manager setup; cloud-project, Cloudflare, GitHub, domain, signing-key, and store ownership are separate transfers.
+
+**Staff and booking gates:** public booking remains disabled while `bookingReady=false`. Keep the booking gate closed until the clinic explicitly authorizes it and a separately reviewed booking launch is completed. Staff collections and session-doctor access have distinct server-side readiness audits; those audits write access markers and must be run only by the clinic's authorized first manager after the relevant data and role setup has been reviewed. A clean infrastructure health check is not permission to open those gates.
+
+**Mobile-store status:** this backend/CI verification is not evidence of Google Play or Apple App Store publication, signing-key ownership, or a production mobile build. Track those as separate release tasks and ensure the clinic controls the store publisher accounts and signing assets before handoff.
+
+
 This is a release checklist, not evidence that a release has already happened. The role/session changes remain on a review branch until CI, Firebase test-project checks, and deployment reconciliation pass.
 
 ## Product sale: separate clinic administration from developer access
