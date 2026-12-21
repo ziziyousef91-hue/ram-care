@@ -22,3 +22,8 @@ export function validateApprovedAndroidFirebaseConfig(config, {
   );
   return true;
 }
+
+export function hasEnabledFirebaseInstallationIds(manifest) {
+  assert.equal(typeof manifest, "string", "Android manifest content must be text.");
+  return /<meta-data\b(?=[^>]*\bandroid:name\s*=\s*["']firebase_messaging_installation_id_enabled["'])(?=[^>]*\bandroid:value\s*=\s*["']true["'])[^>]*>/su.test(manifest);
+}
