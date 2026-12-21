@@ -162,6 +162,27 @@ test("first-owner bootstrap permits only known operational booking collections",
   assert.equal(isSafePreBootstrapCollectionSet(null), false);
 });
 
+test("first-owner bootstrap accepts Firestore's omitted empty collectionIds field", async () => {
+  assert.equal(await isPreBootstrapCollectionInventorySafe(async () => ({})), true);
+  assert.equal(await isPreBootstrapCollectionInventorySafe(async () => ({ collectionIds: [] })), true);
+  assert.equal(await isPreBootstrapCollectionInventorySafe(async () => ({
+    collectionIds: null,
+    nextPageToken: null,
+  })), true);
+  await assert.rejects(
+    isPreBootstrapCollectionInventorySafe(async () => null),
+    /تعذر التحقق من خلو قاعدة البيانات/u,
+  );
+  await assert.rejects(
+    isPreBootstrapCollectionInventorySafe(async () => ({ collectionIds: [], unexpected: true })),
+    /تعذر التحقق من خلو قاعدة البيانات/u,
+  );
+  await assert.rejects(
+    isPreBootstrapCollectionInventorySafe(async () => ({ collectionIds: [], nextPageToken: 42 })),
+    /تعذر التحقق من خلو قاعدة البيانات/u,
+  );
+});
+
 test("first-owner bootstrap validates every paginated Firestore collection-ID response", async () => {
   const requests = [];
   const allOperational = await isPreBootstrapCollectionInventorySafe(async requestData => {
