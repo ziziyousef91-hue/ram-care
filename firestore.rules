@@ -61,8 +61,8 @@ service cloud.firestore {
 
     function hasActiveRole(allowedRoles) {
       return signedIn()
-                && request.auth.token.get("email_verified", false) == true
-&& exists(userProfilePath())
+        && request.auth.token.get("email_verified", false) == true
+        && exists(userProfilePath())
         && safeUserProfile(get(userProfilePath()).data)
         && get(userProfilePath()).data.active == true
         && get(userProfilePath()).data.role in allowedRoles;
