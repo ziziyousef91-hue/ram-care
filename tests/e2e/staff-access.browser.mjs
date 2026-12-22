@@ -386,6 +386,48 @@ async function run() {
     const adminPage = await adminContext.newPage();
     const adminPageErrors = [];
     adminPage.on("pageerror", error => adminPageErrors.push(error.message));
+    // The local E2E server serves static assets only; production's trusted Worker is
+    // intentionally not bundled into it. Model its read-only status check for this
+    // one seeded synthetic admin, validating the emulator registry and marker first.
+    await adminPage.route("**/api/ram-clinics/callable/getManagerRegistryStatus", async route => {
+      const authorization = route.request().headers()["authorization"] || "";
+      const token = /^Bearer\\s+(.+)$/u.exec(authorization)?.[1];
+      let claims = null;
+      try {
+        const parts = typeof token === "string" ? token.split(".") : [];
+        if (parts.length === 3) claims = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+      } catch {
+        claims = null;
+      }
+      if (!claims || claims.sub !== backupAdminUid || claims.admin !== true || claims.email_verified !== true) {
+        await route.fulfill({
+          status: 403,
+          contentType: "application/json",
+          body: JSON.stringify({ error: { code: "permission-denied", message: "Synthetic manager fixture is not authorized." } }),
+        });
+        return;
+      }
+      const [registry, marker] = await Promise.all([
+        fetchEmulatorDocument("ram_care_security_config", "managerRegistryV1"),
+        fetchEmulatorDocument("ram_care_admin_access", backupAdminUid),
+      ]);
+      const registryReady = registry.status === 200 && registry.data?.initialized === true
+        && Array.isArray(registry.data?.activeUids) && registry.data.activeUids.includes(backupAdminUid);
+      const markerActive = marker.status === 200 && marker.data?.active === true;
+      if (!registryReady || !markerActive) {
+        await route.fulfill({
+          status: 403,
+          contentType: "application/json",
+          body: JSON.stringify({ error: { code: "permission-denied", message: "Synthetic manager registry is not ready." } }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ data: { ready: true, registryExists: true, canInitialize: false } }),
+      });
+    });
     await adminPage.goto("http://127.0.0.1:" + address.port + "/admin-import.html", { waitUntil: "domcontentloaded" });
     await adminPage.locator("#ramLoginEmail").fill(backupAdminEmail);
     await adminPage.locator("#ramLoginPassword").fill(backupAdminPassword);
