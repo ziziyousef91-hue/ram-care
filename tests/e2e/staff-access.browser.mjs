@@ -391,7 +391,7 @@ async function run() {
     // one seeded synthetic admin, validating the emulator registry and marker first.
     await adminPage.route("**/api/ram-clinics/callable/getManagerRegistryStatus", async route => {
       const authorization = route.request().headers()["authorization"] || "";
-      const token = /^Bearer\\s+(.+)$/u.exec(authorization)?.[1];
+      const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : null;
       let claims = null;
       try {
         const parts = typeof token === "string" ? token.split(".") : [];
