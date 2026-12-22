@@ -1790,6 +1790,35 @@ async function submitPublicBooking(env, request, input) {
   }
 }
 
+async function getManagerRegistryStatus(env, tokenClaims) {
+  // This read-only status check exists because Firestore rules intentionally
+  // hide manager registry documents from accounts that have not yet passed
+  // registry validation. Never let the browser self-assert manager status.
+  if (tokenClaims?.admin !== true || typeof tokenClaims.sub !== "string" || !tokenClaims.sub) {
+    fail("permission-denied", "يلزم حساب مدير موثّق للتحقق من سجل المديرين.", 403);
+  }
+  const uid = tokenClaims.sub;
+  const user = await authUserByUid(env, uid);
+  if (!isVerifiedAdminAccount(tokenClaims, user)) {
+    fail("permission-denied", "حساب المدير يجب أن يكون مفعّلًا وبريده موثّقًا وصلاحيته الحالية مؤكدة.", 403);
+  }
+  const marker = await fsGet(env, ADMIN_MARKER_PREFIX + uid);
+  if (marker && marker.data?.active !== true) {
+    fail("permission-denied", "علامة وصول المدير مغلقة؛ تم إيقاف التحقق.", 403);
+  }
+  const registry = await fsGet(env, ADMIN_REGISTRY_PATH);
+  if (!registry) {
+    return { ready: false, registryExists: false, canInitialize: true };
+  }
+  const data = registry.data || {};
+  if (data.initialized !== true || !Array.isArray(data.activeUids)
+    || data.activeUids.some((item) => typeof item !== "string" || !item || item.includes("/"))
+    || new Set(data.activeUids).size !== data.activeUids.length
+    || !data.activeUids.includes(uid) || !marker || marker.data?.active !== true) {
+    fail("permission-denied", "سجل المديرين أو علامة الوصول لا يصرّحان بهذا الحساب.", 403);
+  }
+  return { ready: true, registryExists: true, canInitialize: false };
+}
 async function handleCallable(env, tokenClaims, name, data) {
   if (!plainObject(data)) fail("invalid-argument", "بيانات الطلب غير صالحة.");
   switch (name) {
@@ -2056,7 +2085,9 @@ export async function handleRamClinicsApiRequest(request, env, url = new URL(req
     const data = plainObject(parsed) && Object.hasOwn(parsed, "data") ? parsed.data : parsed;
     const result = isBootstrapPath
       ? await initializeFirstOwner(env, tokenClaims, data)
-      : await handleCallable(env, tokenClaims, match[1], data);
+      : match[1] === "getManagerRegistryStatus"
+        ? await getManagerRegistryStatus(env, tokenClaims)
+        : await handleCallable(env, tokenClaims, match[1], data);
     return send({ data: result }, 200);
   } catch (error) {
     const status = error instanceof ApiError ? error.status : 503;
