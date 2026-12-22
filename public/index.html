@@ -2513,27 +2513,24 @@
       managerRegistryReady = false;
       if (tokenResult?.claims?.admin === true) {
         try {
-          // Once the registry exists, validate registry membership and the server-owned access marker.
-          const registrySnapshot = await getDocFromServer(doc(db, "ram_care_security_config", "managerRegistryV1"));
+          // Ask the trusted Worker to validate manager registry and access-marker
+          // state. Client Firestore rules intentionally do not expose these records
+          // until the account has already passed the same validation.
+          const registryResponse = await callWorkerCallable("getManagerRegistryStatus", {});
           if (generation !== authStateGeneration || !auth.currentUser || auth.currentUser.uid !== user.uid) return;
-          if (registrySnapshot.exists()) {
-            const registry = registrySnapshot.data();
-            if (registry.initialized !== true
-              || !Array.isArray(registry.activeUids)
-              || registry.activeUids.some(uid => typeof uid !== "string" || !uid || uid.includes("/"))
-              || new Set(registry.activeUids).size !== registry.activeUids.length
-              || !registry.activeUids.includes(user.uid)) {
-              throw new Error("The trusted manager registry does not authorize this UID.");
-            }
-            const accessSnapshot = await getDocFromServer(doc(db, "ram_care_admin_access", user.uid));
-            if (generation !== authStateGeneration || !auth.currentUser || auth.currentUser.uid !== user.uid) return;
-            if (!accessSnapshot.exists() || accessSnapshot.data()?.active !== true) {
-              throw new Error("The trusted manager access marker is closed or missing.");
-            }
+          const registryStatus = registryResponse?.data;
+          if (!registryStatus || typeof registryStatus.ready !== "boolean"
+            || typeof registryStatus.registryExists !== "boolean") {
+            throw new Error("Invalid trusted manager registry status response.");
+          }
+          if (registryStatus.ready) {
             managerRegistryReady = true;
-          } else {
-            // Legacy transition: existing access may be used only to initialize the registry.
+          } else if (registryStatus.registryExists === false && registryStatus.canInitialize === true) {
+            // Legacy transition is allowed only when the trusted Worker confirms
+            // the registry does not exist and this verified admin can initialize it.
             managerRegistryReady = false;
+          } else {
+            throw new Error("The trusted manager registry does not authorize this UID.");
           }
         } catch (error) {
           if (generation !== authStateGeneration) return;
