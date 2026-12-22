@@ -27,7 +27,13 @@ test("the deployed Pages entrypoint aligns manager handoff with the hardened bac
   assert.match(html, /ترشيح حساب المدير الموثّق/);
   assert.doesNotMatch(html, /emailVerificationLink|passwordResetLink|managerVerifyLink|managerPasswordLink|managerCandidateLinks/);
   assert.ok(module.includes("getIdTokenResult(user, true)"));
-  assert.ok(module.includes('getDocFromServer(doc(db, "ram_care_security_config", "managerRegistryV1"))'));
+  assert.ok(module.includes('callWorkerCallable("getManagerRegistryStatus", {})'));
+  const api = readFileSync(new URL("../public/ram-clinics-api.js", import.meta.url), "utf8");
+  assert.ok(api.includes("async function getManagerRegistryStatus(env, tokenClaims)"));
+  assert.ok(api.includes('match[1] === "getManagerRegistryStatus"'));
+  assert.ok(api.includes("tokenClaims?.admin !== true"));
+  assert.ok(api.includes("isVerifiedAdminAccount(tokenClaims, user)"));
+  assert.ok(api.includes("!data.activeUids.includes(uid) || !marker || marker.data?.active !== true"));
   assert.ok(module.includes("managerRegistryReady = true"));
   assert.ok(module.includes("data.awaitingManagerApproval !== true"));
   assert.ok(module.includes("Blocked app initialization: test-only Firebase project configured for an approved production host"));
@@ -136,11 +142,11 @@ test("staff role handling validates profiles and uses the separated data model",
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   const module = html.match(/<script type="module">([\s\S]*?)<\/script>/)?.[1] || "";
   assert.ok(module.includes("getIdTokenResult(user, true)"));
-  assert.ok(module.includes('getDocFromServer(doc(db, "ram_care_security_config", "managerRegistryV1"))'));
+  assert.ok(module.includes('callWorkerCallable("getManagerRegistryStatus", {})'));
   assert.match(module, /getDoc\(doc\(db, "ram_care_users", user\.uid\)\)/);
   assert.match(module, /validStaffProfile\(profile\)/);
   assert.ok(module.includes("getIdTokenResult(user, true)"));
-  assert.ok(module.includes('getDocFromServer(doc(db, "ram_care_security_config", "managerRegistryV1"))'));
+  assert.ok(module.includes('callWorkerCallable("getManagerRegistryStatus", {})'));
   assert.match(module, /queueRestoreBlocked/);
   assert.match(module, /serializePendingQueue\(activeUserUid, pendingOperations\)/);
   assert.match(module, /getUserStorageKey\(activeUserUid, type\)/);
