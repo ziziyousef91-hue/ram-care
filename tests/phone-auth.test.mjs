@@ -63,7 +63,7 @@ test("existing email accounts are guided to link phone and patient profiles cann
   assert.ok(patient.includes("لتجنب إنشاء حساب مكرر"));
   assert.ok(staff.includes("لتجنب حساب منفصل"));
   assert.match(api, /async function redeemPatientInviteCode[\s\S]*?fsQueryEqual\(env, "ram_care_users", "patientId", record\.patientId, 1\)/);
-  assert.match(api, /const patientLinkPath = "ram_care_patient_account_links" \+?\s*\/\s*record\.patientId/);
+  assert.match(api, /const patientLinkPath = "ram_care_patient_account_links\/" \+ record\.patientId/);
   assert.match(api, /makeWrite\(patientLinkPath, \{ patientId: record\.patientId, uid: user\.uid, createdAt: nowIso \}, null, \{ createOnly: true \}\)/);
   assert.match(api, /ملف المريض مرتبط بحساب آخر بالفعل/);
 });
