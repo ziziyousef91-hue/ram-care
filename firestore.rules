@@ -389,7 +389,24 @@ service cloud.firestore {
       allow get: if isAdmin()
         || (isLinkedPatient(patientId) && safePatientAdminViewRecord(resource.data));
       allow list: if isAdmin();
-      allow create, update, delete: if isAdmin();
+      allow create, update: if isAdmin() && safePatientAdminViewRecord(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Financial records are strictly admin-only and excluded from the generic fallback.
+    match /ram_care_patient_finance/{patientId} {
+      allow read, write: if isAdmin();
+    }
+
+    // Public booking rate-limit counters are server-only (managed by the Worker).
+    match /ram_care_public_booking_limits/{limitId} {
+      allow read, write: if false;
+    }
+
+    // Single-use hashed invite/link codes for self-service patient & staff onboarding.
+    // Server-only: clients can never read, enumerate, create, or tamper with codes.
+    match /ram_care_onboarding_codes/{codeHash} {
+      allow read, write: if false;
     }
 
     // Diagnosis and history are doctor-only; nursing receives only the separate plan.
@@ -518,9 +535,13 @@ service cloud.firestore {
         && collectionName != "ram_care_bookings"
         && collectionName != "ram_care_booking_slot_locks"
         && collectionName != "ram_care_patient_contacts"
+        && collectionName != "ram_care_patient_admin"
+        && collectionName != "ram_care_patient_finance"
         && collectionName != "ram_care_patient_medical"
         && collectionName != "ram_care_patient_treatment"
         && collectionName != "ram_care_patient_reception_notes"
+        && collectionName != "ram_care_public_booking_limits"
+        && collectionName != "ram_care_onboarding_codes"
         && collectionName != "ram_care_sessions"
         && collectionName != "ram_care_admin_access"
         && collectionName != "ram_care_manager_candidates"

@@ -51,7 +51,7 @@ test("owner signup is self-service, requires email verification, and never grant
   assert.match(owner, /reload\(/);
   assert.match(owner, /id="ownerExistingForm"/);
   assert.match(owner, /id="showExistingAccountButton"/);
-  assert.match(owner, /تم إرسال رسالة تأكيد جديدة إلى بريدك/);
+  assert.match(owner, /تم إرسال رسالة تأكيد جديدة إلى البريد الإلكتروني/);
   assert.match(owner, /ownerEmail/);
   assert.match(owner, /ownerPasswordAgain/);
   assert.ok(owner.includes('firebaseConfig.projectId === "ram-care-security-test"'));

@@ -491,7 +491,7 @@
             <div class="field">
               <label for="paymentPatientId">المريض *</label>
               <select id="paymentPatientId" required>
-                <option value="">اختاري المريض</option>
+                <option value="">اختيار المريض</option>
               </select>
             </div>
             <div class="field">
@@ -845,7 +845,7 @@
       </div>
       <div class="notice" role="status" style="margin-top:16px">
         <strong>تنبيه أمان:</strong>
-        لا يحصل أي حساب موظف على صلاحية قبل تأكيد البريد وموافقة المدير على الدور. النسخ الاحتياطي والاستعادة متاحان للمدير فقط، واحفظي النسخ المشفّرة في مكان آمن. إدارة حسابات الموظفين تتم من نموذج اعتماد الأدوار أدناه فقط، ولا يمكن للموظف اختيار دوره بنفسه.
+        لا يحصل أي حساب موظف على صلاحية قبل تأكيد البريد وموافقة المدير على الدور. النسخ الاحتياطي والاستعادة متاحان للمدير فقط، ويرجى حفظ النسخ المشفّرة في مكان آمن. إدارة حسابات الموظفين تتم من نموذج اعتماد الأدوار أدناه فقط، ولا يمكن للموظف اختيار دوره بنفسه.
       </div>
     </section>
     <section class="panel" id="staffDataAuditPanel" style="margin-top:16px; display:none;">
@@ -869,11 +869,11 @@
       <p id="managerRegistryStateNotice" class="notice warning" role="status" aria-live="polite"></p>
       <hr />
       <h4>تهيئة سجل المديرين الموثوق (مرة واحدة فقط)</h4>
-      <p class="notice warning">تم تحديث إعدادات النسخة إلى مشروع Firebase الجديد <code>ram-clinics-f55dd</code>. قبل أي تهيئة، راجعي الحسابات الحالية التي تحمل مطالبة <code>admin: true</code>؛ أي مدير غير مُدرج سيفقد صلاحية المدير بعد التهيئة. يشترط قبل التهيئة نجاح فحص الاتصال الحي بخادم RAM CLINICS وقاعدة Firestore؛ وإذا تعذر الفحص، تظل الصلاحيات مقفلة.</p>
+      <p class="notice warning">تم تحديث إعدادات النسخة إلى مشروع Firebase الجديد <code>ram-clinics-f55dd</code>. قبل أي تهيئة، يرجى مراجعة الحسابات الحالية التي تحمل مطالبة <code>admin: true</code>؛ أي مدير غير مُدرج سيفقد صلاحية المدير بعد التهيئة. يشترط قبل التهيئة نجاح فحص الاتصال الحي بخادم RAM CLINICS وقاعدة Firestore؛ وإذا تعذر الفحص، تظل الصلاحيات مقفلة.</p>
       <form id="managerRegistryInitForm">
         <div class="form-grid"><div class="field">
-          <label for="managerRegistryOtherUids">UIDs حسابات المديرين الحاليين الأخرى (UID واحد لكل سطر أو افصلي بفاصلة)</label>
-          <textarea id="managerRegistryOtherUids" rows="3" maxlength="4000" autocomplete="off" placeholder="أدخلي فقط UIDs لحسابات مديرين موجودة ومفعّلة بالفعل"></textarea>
+          <label for="managerRegistryOtherUids">UIDs حسابات المديرين الحاليين الأخرى (UID واحد لكل سطر أو مع الفصل بفاصلة)</label>
+          <textarea id="managerRegistryOtherUids" rows="3" maxlength="4000" autocomplete="off" placeholder="إدخال UIDs لحسابات مديرين موجودة ومفعّلة بالفعل فقط"></textarea>
         </div></div>
         <label class="field" style="margin-top:10px;">
           <input id="managerRegistryConfirmComplete" type="checkbox" required />
@@ -892,7 +892,7 @@
       <div id="managerCandidateResult" class="notice" role="status" aria-live="polite" style="margin-top:12px; white-space:pre-line;"></div>
       <div id="managerCandidateDetails" style="display:none; margin-top:12px;">
         <p><strong>UID الحساب المرشّح:</strong> <code id="managerCandidateUid"></code></p>
-        <p class="muted">تم تسجيل الترشيح فقط. لم يتم إنشاء الحساب أو إرسال روابط إعداد أو منح صلاحية المدير. بعد مراجعة هوية المالك، استخدمي UID أدناه للمنح الصريح.</p>
+        <p class="muted">تم تسجيل الترشيح فقط. لم يتم إنشاء الحساب أو إرسال روابط إعداد أو منح صلاحية المدير. بعد مراجعة هوية المالك، يرجى استخدام UID أدناه للمنح الصريح.</p>
       </div>
       <hr />
       <form id="grantManagerForm"><div class="form-grid"><div class="field">
@@ -902,20 +902,20 @@
       <div id="grantManagerResult" class="notice" role="status" aria-live="polite" style="margin-top:12px; white-space:pre-line;"></div>
       <hr />
       <form id="revokeManagerForm"><div class="form-grid"><div class="field">
-        <label for="revokeManagerUid">UID المدير القديم الذي تريدين إلغاءه</label>
+        <label for="revokeManagerUid">UID المدير القديم الذي يلزم إلغاءه</label>
         <input id="revokeManagerUid" type="text" maxlength="128" required autocomplete="off" placeholder="UID المدير المراد إلغاء صلاحياته" />
       </div></div><button type="submit" id="revokeManagerSubmit" class="danger">إلغاء صلاحية المدير المحدد</button></form>
       <div id="revokeManagerResult" class="notice" role="status" aria-live="polite" style="margin-top:12px; white-space:pre-line;"></div>
     </section>
     <section class="panel" id="patientAccountLinkPanel" style="margin-top:16px; display:none;">
       <h3>ربط حساب المريض بملفه</h3>
-      <p class="muted">يُنشئ المريض حسابه من بوابة المريض ويؤكد بريده الإلكتروني أولًا. اختاري ملفه من القائمة وأدخلي البريد الذي أكده؛ لن يتم الربط إلا من حساب المدير الموثّق.</p>
+      <p class="muted">يُنشئ المريض حسابه من بوابة المريض ويؤكد بريده الإلكتروني أولًا. يرجى اختيار الملف من القائمة وإدخال البريد الإلكتروني المؤكد؛ لن يتم الربط إلا من حساب المدير الموثّق.</p>
       <form id="patientAccountLinkForm">
         <div class="form-grid">
           <div class="field">
             <label for="patientPortalPatientId">ملف المريض</label>
             <select id="patientPortalPatientId" required>
-              <option value="">حمّلي ملفات المرضى أولًا</option>
+              <option value="">يرجى تحميل ملفات المرضى أولًا</option>
             </select>
           </div>
           <div class="field">
@@ -939,7 +939,7 @@
           <div class="field">
             <label for="staffPortalRole">الدور المعتمد</label>
             <select id="staffPortalRole" required>
-              <option value="">اختاري الدور</option>
+              <option value="">اختيار الدور</option>
               <option value="reception">الاستقبال</option>
               <option value="doctor">الطبيب</option>
               <option value="nursing">التمريض</option>
@@ -952,6 +952,69 @@
       </form>
       <div id="staffAccountLinkResult" class="notice" role="status" aria-live="polite" style="margin-top:12px;"></div>
     </section>
+    <section class="panel" id="patientInviteCodePanel" style="margin-top:16px; display:none;">
+      <h3>إصدار رمز ربط ذاتي للمريض (أحادي الاستخدام)</h3>
+      <p class="muted">يُصدر الرمز مرة واحدة فقط ويُخزَّن مُشفّرًا (SHA-256) على الخادم. يُسلَّم الرمز للمريض لربط حسابه المؤكَّد بملفه ذاتيًا من بوابة المريض دون الحاجة لموافقة يدوية.</p>
+      <form id="patientInviteCodeForm">
+        <div class="form-grid">
+          <div class="field">
+            <label for="patientInvitePatientId">ملف المريض</label>
+            <select id="patientInvitePatientId" required>
+              <option value="">يرجى تحميل ملفات المرضى أولًا</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="patientInviteEmail">تقييد ببريد إلكتروني محدد (اختياري)</label>
+            <input id="patientInviteEmail" type="email" maxlength="254" autocomplete="off" placeholder="patient@example.com" />
+          </div>
+          <div class="field">
+            <label for="patientInviteExpiryHours">مدة صلاحية الرمز</label>
+            <select id="patientInviteExpiryHours">
+              <option value="24">24 ساعة</option>
+              <option value="72">3 أيام</option>
+              <option value="168" selected>7 أيام</option>
+              <option value="720">30 يومًا</option>
+            </select>
+          </div>
+        </div>
+        <button type="submit" id="patientInviteCodeSubmit">إنشاء رمز ربط للمريض</button>
+      </form>
+      <div id="patientInviteCodeResult" class="notice" role="status" aria-live="polite" style="margin-top:12px; white-space:pre-line;"></div>
+    </section>
+    <section class="panel" id="staffInviteCodePanel" style="margin-top:16px; display:none;">
+      <h3>إصدار رمز دعوة موظف (أحادي الاستخدام)</h3>
+      <p class="muted">يُحدَّد الدور على الخادم داخل رمز الدعوة المُشفّر فقط ولا يمكن للموظف تغييره. يُستخدم الرمز مرة واحدة من صفحة طلب حساب الموظف بعد تأكيد البريد الإلكتروني.</p>
+      <form id="staffInviteCodeForm">
+        <div class="form-grid">
+          <div class="field">
+            <label for="staffInviteRole">الدور المعتمد داخل الدعوة</label>
+            <select id="staffInviteRole" required>
+              <option value="">اختيار الدور</option>
+              <option value="reception">الاستقبال</option>
+              <option value="doctor">الطبيب</option>
+              <option value="nursing">التمريض</option>
+              <option value="session_doctor">دكتور الجلسات — الجلسات المسندة فقط</option>
+              <option value="intern">متدرب — صلاحيات محدودة</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="staffInviteEmail">تقييد ببريد إلكتروني محدد (اختياري)</label>
+            <input id="staffInviteEmail" type="email" maxlength="254" autocomplete="off" placeholder="staff@example.com" />
+          </div>
+          <div class="field">
+            <label for="staffInviteExpiryHours">مدة صلاحية الرمز</label>
+            <select id="staffInviteExpiryHours">
+              <option value="24">24 ساعة</option>
+              <option value="72">3 أيام</option>
+              <option value="168" selected>7 أيام</option>
+              <option value="720">30 يومًا</option>
+            </select>
+          </div>
+        </div>
+        <button type="submit" id="staffInviteCodeSubmit">إنشاء رمز دعوة موظف</button>
+      </form>
+      <div id="staffInviteCodeResult" class="notice" role="status" aria-live="polite" style="margin-top:12px; white-space:pre-line;"></div>
+    </section>
   </div>
 
 
@@ -959,11 +1022,11 @@
   <div id="tabProfile" class="tab-section" aria-labelledby="ramProfileHeading">
     <section class="panel theme-profile-panel">
       <h2 id="ramProfileHeading">الملف الشخصي والمظهر</h2>
-      <p class="muted">اختاري المظهر الذي يناسبك. يتغير شكل التطبيق فقط، ولا تتغير بيانات المرضى أو صلاحيات الحساب.</p>
+      <p class="muted">يمكن اختيار المظهر المناسب. يتغير شكل التطبيق فقط، ولا تتغير بيانات المرضى أو صلاحيات الحساب.</p>
       <div class="theme-profile-hero">
         <div class="theme-icon" aria-hidden="true">◉</div>
         <div>
-          <strong>اختاري ثيم RAM CLINICS</strong>
+          <strong>اختيار ثيم RAM CLINICS</strong>
           <div class="muted">خمسة أنماط واضحة ومناسبة لبيئة عيادة تستقبل الرجال والنساء.</div>
         </div>
       </div>
@@ -1219,7 +1282,7 @@
     async function callWorkerCallable(name, data = {}) {
       const user = auth.currentUser;
       if (!user) {
-        const error = new Error("سجّلي الدخول مرة أخرى قبل تنفيذ العملية.");
+        const error = new Error("يرجى تسجيل الدخول مرة أخرى قبل تنفيذ العملية.");
         error.code = "unauthenticated";
         throw error;
       }
@@ -1249,6 +1312,8 @@
     const callServerReadinessAudit = (data = {}) => callWorkerCallable("auditAndApproveStaffReadiness", data);
     const callServerPatientAccountLink = (data = {}) => callWorkerCallable("linkPatientAccountToRecord", data);
     const callServerStaffAccountLink = (data = {}) => callWorkerCallable("linkStaffAccountToRole", data);
+    const callServerCreatePatientInviteCode = (data = {}) => callWorkerCallable("createPatientInviteCode", data);
+    const callServerCreateStaffInviteCode = (data = {}) => callWorkerCallable("createStaffInviteCode", data);
     const callServerSessionReadinessAudit = (data = {}) => callWorkerCallable("auditAndApproveSessionDoctors", data);
     const callServerInitializeManagerRegistry = (data = {}) => callWorkerCallable("initializeManagerRegistry", data);
     const callServerCreateManagerCandidate = (data = {}) => callWorkerCallable("createManagerCandidate", data);
@@ -1723,7 +1788,7 @@
     }
     function errorMessage(e) {
       const code = e && e.code ? String(e.code) : "unknown";
-      if (code.includes("permission-denied")) return "Firebase رفض الوصول (permission-denied) — راجعي تسجيل الدخول وقواعد Firestore";
+      if (code.includes("permission-denied")) return "Firebase رفض الوصول (permission-denied) — يرجى مراجعة تسجيل الدخول وقواعد Firestore";
       if (code.includes("unauthenticated")) return "Firebase يحتاج تسجيل دخول (unauthenticated)";
       if (!navigator.onLine || code.includes("unavailable") || code.includes("network")) return "لا يوجد اتصال بالخادم؛ البيانات المحفوظة محليًا تنتظر المزامنة";
       return "تعذر الاتصال بـ Firebase (" + code + ")";
@@ -1797,6 +1862,10 @@
       if (patientAccountLinkPanel) patientAccountLinkPanel.style.display = isAdmin && isAdminAuthenticated ? "block" : "none";
       const staffAccountLinkPanel = document.getElementById("staffAccountLinkPanel");
       if (staffAccountLinkPanel) staffAccountLinkPanel.style.display = isAdmin && isAdminAuthenticated ? "block" : "none";
+      const patientInviteCodePanel = document.getElementById("patientInviteCodePanel");
+      if (patientInviteCodePanel) patientInviteCodePanel.style.display = isAdmin && isAdminAuthenticated ? "block" : "none";
+      const staffInviteCodePanel = document.getElementById("staffInviteCodePanel");
+      if (staffInviteCodePanel) staffInviteCodePanel.style.display = isAdmin && isAdminAuthenticated ? "block" : "none";
       document.getElementById("sessionFormPanel").style.display = isAdmin ? "block" : "none";
       document.getElementById("subFormPanel").style.display = isAdmin ? "block" : "none";
       document.getElementById("invFormPanel").style.display = isAdmin ? "block" : "none";
@@ -1968,7 +2037,7 @@
           mergeStaffPatients();
         } else if (type === "patients" && currentRole === "doctor") {
           if (!staffData.contacts.some(contact => contact.id === item.id)) {
-            setStatus("الطبيب يمكنه تعديل السجل الطبي لمريض موجود فقط؛ اختاري المريض من القائمة أولًا.");
+            setStatus("الطبيب يمكنه تعديل السجل الطبي لمريض موجود فقط؛ اختيار المريض من القائمة أولًا.");
             throw new Error("Doctor cannot create or edit contact records.");
           }
           const updatedAt = item.updatedAt || new Date().toISOString();
@@ -2131,7 +2200,7 @@
     async function revokeStaffSession(uid, reason) {
       if (!uid || activeUserUid !== uid || isAdminAuthenticated || !isUserAuthenticated) return;
       stopStaffProfileListener();
-      const notice = reason || "تم تعطيل الحساب أو تغيير صلاحياته أثناء الجلسة. تم إخفاء البيانات وتسجيل الخروج؛ تواصلي مع مسؤول النظام.";
+      const notice = reason || "تم تعطيل الحساب أو تغيير صلاحياته أثناء الجلسة. تم إخفاء البيانات وتسجيل الخروج؛ يرجى التواصل مع مسؤول النظام.";
       pendingAuthNotice = notice;
       try { await window.RAM_CLINICS_PUSH_CLEANUP?.(uid); }
       catch (error) { console.warn("تعذر حذف تسجيل جهاز الإشعارات قبل إيقاف الحساب:", error); }
@@ -2216,7 +2285,7 @@
           if (!marker || marker.sessionsReady !== true || marker.invalidCount !== 0
               || !Number.isInteger(marker.sessionsCount) || marker.sessionsCount < 0) {
             void revokeStaffSession(uid,
-              "تم إيقاف وصول دكتور الجلسات لأن تدقيق السجلات غير مكتمل أو لم يجتز الفحص. راجعي المدير.");
+              "تم إيقاف وصول دكتور الجلسات لأن تدقيق السجلات غير مكتمل أو لم يجتز الفحص. يرجى التواصل مع المدير.");
           }
         },
         error => {
@@ -2401,7 +2470,7 @@
         console.error("Login failed:", e);
         loginMessage.textContent = e.code === "auth/invalid-credential" || e.code === "auth/wrong-password" || e.code === "auth/user-not-found"
           ? "البريد الإلكتروني أو كلمة المرور غير صحيحة."
-          : "تعذر تسجيل الدخول (" + (e.code || "خطأ غير معروف") + "). تأكدي من الاتصال والبيانات.";
+          : "تعذر تسجيل الدخول (" + (e.code || "خطأ غير معروف") + "). يرجى التأكد من الاتصال والبيانات.";
       } finally {
         loginSubmit.disabled = false;
       }
@@ -2434,12 +2503,12 @@
       // Do not discard queued patient changes. Try to sync them before allowing logout.
       if (pendingOperations.length && !preserveQueueOnLogout) {
         if (!navigator.onLine) {
-          window.alert("لا يمكن تسجيل الخروج الآن: توجد تعديلات لم تتم مزامنتها. أعيدي الاتصال بالإنترنت ثم حاولي مرة أخرى.");
+          window.alert("لا يمكن تسجيل الخروج الآن: توجد تعديلات لم تتم مزامنتها. يرجى إعادة الاتصال بالإنترنت ثم المحاولة مرة أخرى.");
           return;
         }
         await flushPendingOperations();
         if (pendingOperations.length) {
-          window.alert("لم يتم تسجيل الخروج لأن بعض التعديلات لم تتم مزامنتها. راجعي رسالة حالة Firebase وحاولي مرة أخرى بعد حل المشكلة.");
+          window.alert("لم يتم تسجيل الخروج لأن بعض التعديلات لم تتم مزامنتها. يرجى مراجعة حالة Firebase والمحاولة مرة أخرى بعد حل المشكلة.");
           return;
         }
       }
@@ -2464,12 +2533,12 @@
         }
         await signOut(auth);
         clearSensitiveLocalData(uidToClear, !preserveQueueOnLogout);
-        loginMessage.textContent = "تم تسجيل الخروج. سجّلي الدخول للمتابعة.";
+        loginMessage.textContent = "تم تسجيل الخروج. يرجى تسجيل الدخول للمتابعة.";
         setStatus("تم تسجيل الخروج — تم مسح البيانات الحساسة المحلية");
       } catch (e) {
         console.error("Logout failed:", e);
         if (auth.currentUser && isUserAuthenticated && activeUserUid === auth.currentUser.uid) startFirestoreListeners();
-        window.alert("تعذر تسجيل الخروج. حاولي مرة أخرى.");
+        window.alert("تعذر تسجيل الخروج. يمكن المحاولة مرة أخرى.");
       }
     });
     onAuthStateChanged(auth, async user => {
@@ -2487,7 +2556,7 @@
         setDashboardLocked(true);
         loginGate.style.display = "flex";
         logoutBtn.hidden = true;
-        loginMessage.textContent = authNotice || "سجّلي الدخول للمتابعة.";
+        loginMessage.textContent = authNotice || "يرجى تسجيل الدخول للمتابعة.";
         setStatus(authNotice || "يلزم تسجيل الدخول");
         return;
       }
@@ -2500,7 +2569,7 @@
       } catch (error) {
         if (generation !== authStateGeneration) return;
         console.error("Failed to verify Firebase Auth claims:", error);
-        pendingAuthNotice = "تعذر التحقق من صلاحيات الحساب. اتصلي بالإنترنت وأعيدي تسجيل الدخول.";
+        pendingAuthNotice = "تعذر التحقق من صلاحيات الحساب. يرجى الاتصال بالإنترنت وإعادة تسجيل الدخول.";
         try {
           await signOut(auth);
         } catch (signOutError) {
@@ -2617,7 +2686,7 @@
       } catch (error) {
         if (generation !== authStateGeneration) return;
         console.error("Staff profile validation failed:", error);
-        loginMessage.textContent = "الحساب غير مفعّل أو لم يمكن التحقق من صلاحياته. تواصلي مع مسؤول النظام.";
+        loginMessage.textContent = "الحساب غير مفعّل أو لم يمكن التحقق من صلاحياته. يرجى التواصل مع مسؤول النظام.";
         try { await signOut(auth); } catch (signOutError) { console.error("Sign-out after invalid profile failed:", signOutError); }
       }
     });
@@ -2675,17 +2744,17 @@
           return;
         }
         if (!patientId || !state.patients.some(patient => patient.id === patientId)) {
-          result.textContent = "اختاري ملف مريض موجودًا من القائمة.";
+          result.textContent = "يرجى اختيار ملف مريض موجود من القائمة.";
           return;
         }
-        if (!window.confirm("هل تأكدتِ أن البريد الإلكتروني تابع للمريض المحدد، وأنه أكد بريده؟ سيُمنح الحساب وصولًا إلى هذا الملف وحده.")) return;
+        if (!window.confirm("هل تم التأكد أن البريد الإلكتروني تابع للمريض المحدد ومؤكَّد؟ سيُمنح الحساب وصولًا إلى هذا الملف وحده.")) return;
 
         submit.disabled = true;
         result.textContent = "جارٍ التحقق من البريد والملف...";
         try {
           const response = await callServerPatientAccountLink({ email, patientId });
           if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin") {
-            result.textContent = "انتهت جلسة المدير. أعيدي تسجيل الدخول قبل متابعة ربط الحسابات.";
+            result.textContent = "انتهت جلسة المدير. يرجى إعادة تسجيل الدخول قبل متابعة ربط الحسابات.";
             return;
           }
           result.textContent = response.data?.alreadyLinked
@@ -2698,12 +2767,12 @@
           const messages = {
             "functions/permission-denied": "العملية متاحة للمدير الموثق فقط.",
             "functions/not-found": "لا يوجد حساب بهذا البريد أو لا يوجد ملف مريض صالح.",
-            "functions/failed-precondition": "لم يتم الربط: تأكدي من تأكيد البريد وأن الحساب غير معطل وغير مربوط بملف آخر.",
+            "functions/failed-precondition": "لم يتم الربط: يرجى التأكد من تأكيد البريد وأن الحساب غير معطل وغير مربوط بملف آخر.",
             "functions/already-exists": "هذا الحساب مرتبط بدور موظف أو بملف مريض آخر؛ لم تتغير صلاحياته.",
-            "functions/invalid-argument": "راجعي البريد الإلكتروني واختيار ملف المريض.",
+            "functions/invalid-argument": "يرجى مراجعة البريد الإلكتروني واختيار ملف المريض.",
             "functions/unavailable": "تعذر التحقق من الحساب أو الملف الآن. لم يتم تأكيد الربط."
           };
-          result.textContent = messages[code] || "تعذر ربط الحساب. لم يتم تأكيد أي تغيير؛ راجعي الاتصال أو سجل الدالة.";
+          result.textContent = messages[code] || "تعذر ربط الحساب. لم يتم تأكيد أي تغيير؛ يرجى مراجعة الاتصال أو سجل الدالة.";
           result.className = "notice error";
         } finally {
           submit.disabled = false;
@@ -2730,7 +2799,7 @@
           return;
         }
         if (!email || !["reception", "doctor", "nursing", "session_doctor", "intern"].includes(role)) {
-          result.textContent = "أدخلي بريدًا صحيحًا واختاري دورًا من القائمة.";
+          result.textContent = "يرجى إدخال بريد صحيح واختيار دور من القائمة.";
           result.className = "notice error";
           return;
         }
@@ -2749,7 +2818,7 @@
         try {
           const response = await callServerStaffAccountLink({ email, role });
           if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin") {
-            result.textContent = "انتهت جلسة المدير. أعيدي تسجيل الدخول قبل متابعة إدارة الحسابات.";
+            result.textContent = "انتهت جلسة المدير. يرجى إعادة تسجيل الدخول قبل متابعة إدارة الحسابات.";
             result.className = "notice error";
             return;
           }
@@ -2766,12 +2835,12 @@
           const messages = {
             "functions/permission-denied": "اعتماد الأدوار متاح للمدير الموثق فقط.",
             "functions/not-found": "لا يوجد حساب بهذا البريد. على الموظف إنشاء حساب وتأكيد بريده أولًا.",
-            "functions/failed-precondition": "لم يتم اعتماد الحساب: تأكدي من تأكيد البريد وأن الحساب ليس معطلًا أو ذا دور آخر غير صالح.",
+            "functions/failed-precondition": "لم يتم اعتماد الحساب: يرجى التأكد من تأكيد البريد وأن الحساب ليس معطلًا أو ذا دور آخر غير صالح.",
             "functions/already-exists": "هذا الحساب لديه دور مختلف بالفعل؛ لم يتم تغيير أي صلاحية تلقائيًا.",
-            "functions/invalid-argument": "راجعي البريد والدور المختار.",
+            "functions/invalid-argument": "يرجى مراجعة البريد والدور المختار.",
             "functions/unavailable": "تعذر التحقق من الحساب أو حفظ الدور. لم يتم تأكيد أي تغيير."
           };
-          result.textContent = messages[code] || "تعذر اعتماد الحساب. لم يتم تأكيد أي تغيير؛ راجعي الاتصال أو سجل الدالة.";
+          result.textContent = messages[code] || "تعذر اعتماد الحساب. لم يتم تأكيد أي تغيير؛ يرجى مراجعة الاتصال أو سجل الدالة.";
           result.className = "notice error";
         } finally {
           submit.disabled = false;
@@ -2785,7 +2854,7 @@
       e.preventDefault();
       const editingId = document.getElementById("patId").value;
       if (currentRole === "doctor" && !editingId) {
-        alert("الطبيب لا ينشئ ملف مريض جديدًا من هذه الشاشة. اختاري ملف مريض موجودًا لتحديث التشخيص والعلاج.");
+        alert("الطبيب لا ينشئ ملف مريض جديدًا من هذه الشاشة. يرجى اختيار ملف مريض موجود لتحديث التشخيص والعلاج.");
         return;
       }
       const id = editingId || ("pat_" + Date.now());
@@ -2820,7 +2889,7 @@
         await saveRecord("patients", item);
       } catch (error) {
         console.error("Patient save rejected:", error);
-        alert("لم يتم حفظ الملف. راجعي رسالة حالة المزامنة أو صلاحيات الحساب ثم حاولي مرة أخرى.");
+        alert("لم يتم حفظ الملف. يرجى مراجعة حالة المزامنة أو صلاحيات الحساب ثم المحاولة مرة أخرى.");
         return;
       }
       patientForm.reset();
@@ -2857,11 +2926,11 @@
       const reference = document.getElementById("paymentReference").value.trim();
       const note = document.getElementById("paymentNote").value.trim();
       if (!patientId || !state.patients.some(patient => patient.id === patientId)) {
-        alert("اختاري مريضًا موجودًا من القائمة.");
+        alert("يرجى اختيار مريض موجود من القائمة.");
         return;
       }
       if (!Number.isFinite(amount) || amount <= 0 || !date || !method) {
-        alert("راجعي قيمة الدفعة والتاريخ وطريقة الدفع.");
+        alert("يرجى مراجعة قيمة الدفعة والتاريخ وطريقة الدفع.");
         return;
       }
 
@@ -2904,7 +2973,7 @@
         // Keep the same attempt ID if the user retries the unchanged form after an ambiguous failure.
         console.error("Patient payment save rejected:", error);
         setStatus("لم تُحفظ الدفعة: " + (error?.message || "خطأ غير معروف"));
-        alert("لم يتم حفظ الدفعة. راجعي حالة الاتصال وصلاحيات الحساب ثم حاولي مرة أخرى.");
+        alert("لم يتم حفظ الدفعة. يرجى مراجعة حالة الاتصال وصلاحيات الحساب ثم المحاولة مرة أخرى.");
       } finally {
         paymentControls.forEach((control, index) => { control.disabled = previousDisabledStates[index]; });
         paymentSubmissionInProgress = false;
@@ -2930,7 +2999,7 @@
           return;
         }
         if (!document.getElementById("managerRegistryConfirmComplete").checked) {
-          result.textContent = "أكدي أولًا أنكِ راجعتِ جميع حسابات المديرين الحالية في المشروع الصحيح.";
+          result.textContent = "يرجى التأكيد أولًا بأنه تمت مراجعة جميع حسابات المديرين الحالية في المشروع الصحيح.";
           result.className = "notice error";
           return;
         }
@@ -2941,12 +3010,12 @@
           return;
         }
         if (otherUids.includes(activeUserUid)) {
-          result.textContent = "UID الجلسة الحالية يُضاف تلقائيًا؛ احذفيه من القائمة الأخرى.";
+          result.textContent = "UID الجلسة الحالية يُضاف تلقائيًا؛ يرجى حذفه من القائمة الأخرى.";
           result.className = "notice error";
           return;
         }
         if (new Set(otherUids).size !== otherUids.length) {
-          result.textContent = "القائمة تحتوي UID مكررًا. راجعي القائمة ثم حاولي مرة أخرى.";
+          result.textContent = "القائمة تحتوي UID مكررًا. يرجى مراجعة القائمة ثم يمكن المحاولة مرة أخرى.";
           result.className = "notice error";
           return;
         }
@@ -2963,7 +3032,7 @@
           + " مديرًا (بما فيهم حسابك الحالي)."
           + "\n\nقائمة UIDs التي ستُحفظ:\n" + managerUids.join("\n")
           + "\n\nأي مدير قائم غير مدرج سيفقد الصلاحية. معرّف مشروع Firebase في هذه النسخة: " + firebaseConfig.projectId
-          + ". تأكدي أن المشروع مقصود للاختبار فقط ولا تهيّئي به إنتاج عيادة مشتري."
+          + ". يرجى التأكد أن المشروع مخصص للاختبار فقط وعدم تهيئة إنتاج عيادة المشتري به."
         );
         if (!confirmed) return;
         submit.disabled = true;
@@ -2990,12 +3059,12 @@
           const messages = {
             "functions/permission-denied": "الحساب الحالي أو أحد الحسابات المدخلة لا يملك صلاحية المدير الموثّقة.",
             "functions/already-exists": "سجل المديرين مهيأ بالفعل؛ لم يتم إجراء تهيئة ثانية.",
-            "functions/invalid-argument": "راجعي قائمة UIDs. يجب أن تتضمن القائمة حسابك الحالي دون تكرار.",
+            "functions/invalid-argument": "يرجى مراجعة قائمة UIDs. يجب أن تتضمن القائمة حسابك الحالي دون تكرار.",
             "functions/failed-precondition": "تعذر التحقق من أحد الحسابات أو أن علامة وصوله مغلقة؛ لم تتم التهيئة.",
             "functions/unavailable": "تعذر إكمال التهيئة بأمان؛ لم يتم تأكيد أي تغيير."
           };
           result.textContent = messages[error?.code || ""]
-            || "لم يتم تأكيد تهيئة سجل المديرين. راجعي صلاحيات الحساب ورسالة الخادم.";
+            || "لم يتم تأكيد تهيئة سجل المديرين. يرجى مراجعة صلاحيات الحساب ورسالة الخادم.";
           result.className = "notice error";
         } finally {
           if (!submit.disabled || !result.className.includes("success")) submit.disabled = false;
@@ -3022,11 +3091,11 @@
           return;
         }
         if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email)) {
-          result.textContent = "أدخلي بريدًا صحيحًا يتحكم فيه مالك العيادة.";
+          result.textContent = "يرجى إدخال بريد صحيح يخص مالك العيادة.";
           result.className = "notice error";
           return;
         }
-        if (!window.confirm("سيتم التحقق من حساب موجود ومؤكّد البريد ثم تسجيل ترشيحه فقط. يجب أن يكون مالك العيادة قد أنشأ الحساب بنفسه وأكد بريده. لن ننشئ حسابًا أو نرسل روابط إعداد أو نمنح صلاحية بعد. هل تريدين المتابعة؟")) return;
+        if (!window.confirm("سيتم التحقق من حساب موجود ومؤكّد البريد ثم تسجيل ترشيحه فقط. يجب أن يكون مالك العيادة قد أنشأ الحساب بنفسه وأكد بريده. لن ننشئ حسابًا أو نرسل روابط إعداد أو نمنح صلاحية بعد. هل المطلوب المتابعة؟")) return;
         submit.disabled = true;
         clearManagerCandidateDetails();
         result.textContent = "جارٍ التحقق من حساب المالك وتسجيل الترشيح...";
@@ -3050,12 +3119,12 @@
           console.error("Manager nomination failed:", error);
           const messages = {
             "functions/permission-denied": "صلاحية المدير الحالي غير مؤكدة أو تم إلغاؤها.",
-            "functions/already-exists": "يوجد ترشيح سابق لهذا الحساب؛ راجعي حالته ولا تحاولي إنشاء ترشيح مكرر.",
-            "functions/invalid-argument": "راجعي البريد المدخل.",
+            "functions/already-exists": "يوجد ترشيح سابق لهذا الحساب؛ يرجى مراجعة الحالة وعدم إنشاء ترشيح مكرر.",
+            "functions/invalid-argument": "يرجى مراجعة البريد المدخل.",
             "functions/failed-precondition": "على مالك العيادة إنشاء الحساب بنفسه وتأكيد البريد أولًا. قد يكون الحساب غير مفعّل أو مرتبطًا بالفعل بدور موظف/مريض أو مدير.",
             "functions/unavailable": "تعذر التحقق من الحساب أو حفظ الترشيح؛ لم يتم تأكيد أي تغيير."
           };
-          result.textContent = messages[error?.code || ""] || "لم يتم تأكيد الترشيح. راجعي الاتصال وصلاحيات الحساب.";
+          result.textContent = messages[error?.code || ""] || "لم يتم تأكيد الترشيح. يرجى مراجعة الاتصال وصلاحيات الحساب.";
           result.className = "notice error";
         } finally {
           submit.disabled = false;
@@ -3081,22 +3150,22 @@
           return;
         }
         if (!uid || uid.length > 128 || uid === activeUserUid || uid.includes("/")) {
-          result.textContent = "أدخلي UID صحيحًا ومختلفًا عن الحساب الحالي.";
+          result.textContent = "يرجى إدخال UID صحيح ومختلف عن الحساب الحالي.";
           result.className = "notice error";
           return;
         }
-        if (!window.confirm("سيُمنح هذا الحساب صلاحية مدير كاملة، بما فيها بيانات المرضى والمالية. تأكدي من ملكية الحساب وتأكيد البريد. هل تريدين المتابعة؟")) return;
+        if (!window.confirm("سيُمنح هذا الحساب صلاحية مدير كاملة، بما فيها بيانات المرضى والمالية. يرجى التأكد من ملكية الحساب وتأكيد البريد. هل المطلوب المتابعة؟")) return;
         submit.disabled = true;
         result.textContent = "جارٍ التحقق من البريد والحساب ومنح الصلاحية...";
         result.className = "notice";
         try {
           const response = await callServerGrantManagerRole({ uid });
           if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin") {
-            result.textContent = "انتهت جلسة المدير؛ أعيدي تسجيل الدخول قبل متابعة النقل.";
+            result.textContent = "انتهت جلسة المدير؛ يرجى إعادة تسجيل الدخول قبل متابعة النقل.";
             result.className = "notice error";
             return;
           }
-          result.textContent = "تم منح صلاحية المدير للحساب " + response.data.uid + ". سجّلي دخولًا بهذا الحساب الجديد وتحققي من فتح لوحة المدير قبل إلغاء صلاحية الحساب القديم.";
+          result.textContent = "تم منح صلاحية المدير للحساب " + response.data.uid + ". يرجى تسجيل الدخول بهذا الحساب الجديد والتحقق من فتح لوحة المدير قبل إلغاء صلاحية الحساب القديم.";
           result.className = "notice success";
         } catch (error) {
           console.error("Manager grant failed:", error);
@@ -3105,7 +3174,7 @@
             "functions/not-found": "لم يتم العثور على UID لهذا الحساب.",
             "functions/failed-precondition": "الحساب يحتاج إلى تأكيد البريد، أو لديه دور موظف/مريض، أو أنه معطّل.",
             "functions/already-exists": "الحساب لديه صلاحية مدير بالفعل.",
-            "functions/invalid-argument": "راجعي UID المدخل.",
+            "functions/invalid-argument": "يرجى مراجعة UID المدخل.",
             "functions/unavailable": "تعذر التحقق من الحساب؛ لم يتم تأكيد تغيير الصلاحيات."
           };
           result.textContent = messages[error?.code || ""] || "تعذر منح الصلاحية؛ لم يتم تأكيد أي تغيير.";
@@ -3134,11 +3203,11 @@
           return;
         }
         if (!uid || uid.length > 128 || uid === activeUserUid || uid.includes("/")) {
-          result.textContent = "أدخلي UID مدير آخر؛ لا يمكن إلغاء صلاحية حسابك من نفس الجلسة.";
+          result.textContent = "يرجى إدخال UID مدير آخر؛ لا يمكن إلغاء صلاحية حسابك من نفس الجلسة.";
           result.className = "notice error";
           return;
         }
-        if (!window.confirm("سيُغلق وصول Firestore للمدير المحدد قبل إزالة صلاحية Auth. لا تتابعي قبل التأكد أن المدير الجديد دخل بنجاح. هل تريدين المتابعة؟")) return;
+        if (!window.confirm("سيُغلق وصول Firestore للمدير المحدد قبل إزالة صلاحية Auth. يجب عدم المتابعة قبل التأكد من دخول المدير الجديد بنجاح. هل المطلوب المتابعة؟")) return;
         submit.disabled = true;
         result.textContent = "جارٍ إلغاء صلاحية المدير المحدد...";
         result.className = "notice";
@@ -3152,11 +3221,11 @@
             "functions/permission-denied": "صلاحية المدير الحالي غير مؤكدة.",
             "functions/not-found": "لم يتم العثور على حساب المدير المحدد.",
             "functions/failed-precondition": "لا يمكن إلغاء حسابك الحالي، أو أن الحساب المحدد ليس مديرًا، أو لن يبقى أي مدير فعّال.",
-            "functions/invalid-argument": "راجعي UID المدخل.",
+            "functions/invalid-argument": "يرجى مراجعة UID المدخل.",
             "functions/unavailable": "تعذر التحقق من المديرين النشطين؛ لم تتغير الصلاحيات.",
-            "functions/internal": "تم إغلاق وصول Firestore، لكن إزالة claim تعثرت. راجعي سجل الدالة وأعيدي المحاولة."
+            "functions/internal": "تم إغلاق وصول Firestore، لكن إزالة claim تعثرت. يرجى مراجعة سجل الدالة وإعادة المحاولة."
           };
-          result.textContent = messages[error?.code || ""] || "تعذر إلغاء الصلاحية؛ راجعي سجل الدالة.";
+          result.textContent = messages[error?.code || ""] || "تعذر إلغاء الصلاحية؛ يرجى مراجعة سجل الدالة.";
           result.className = "notice error";
         } finally {
           submit.disabled = false;
@@ -3257,7 +3326,7 @@
           if (approveStaffReadinessBtn) approveStaffReadinessBtn.disabled = true;
           const audit = await auditStaffReadinessFromServer();
           if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin") {
-            staffReadinessAuditResult.textContent = "انتهت جلسة المدير قبل اكتمال الفحص. أعيدي تسجيل الدخول إذا كنتِ ترغبين في إعادة الفحص.";
+            staffReadinessAuditResult.textContent = "انتهت جلسة المدير قبل اكتمال الفحص. يرجى إعادة تسجيل الدخول لإعادة الفحص.";
             return;
           }
           lastStaffReadinessAuditPassed = audit.ready === true && audit.auditComplete === true;
@@ -3268,7 +3337,7 @@
               : audit.ready
                 ? "النتيجة: اجتاز فحص بنية السجلات الحالية."
                 : audit.noPatientRecords && !audit.auditComplete
-                  ? "النتيجة: نتائج بعض المجموعات لم تكتمل؛ أعيدي الفحص من حساب المدير المتصل."
+                  ? "النتيجة: نتائج بعض المجموعات لم تكتمل؛ يرجى إعادة الفحص من حساب المدير المتصل."
                   : audit.noPatientRecords
                     ? "النتيجة: لا توجد ملفات مرضى، لكن توجد سجلات أخرى أو نتائج تحتاج مراجعة قبل التفعيل."
                     : "النتيجة: توجد نقاط تحتاج مراجعة قبل اعتماد جاهزية البيانات.",
@@ -3310,7 +3379,7 @@
           return;
         }
         if (!lastStaffReadinessAuditPassed) {
-          setStatus("ابدئي بفحص الجاهزية الكامل واجعليه ينجح قبل الاعتماد.");
+          setStatus("يرجى البدء بفحص الجاهزية الكامل واجتيازه قبل الاعتماد.");
           approveStaffReadinessBtn.disabled = true;
           return;
         }
@@ -3325,7 +3394,7 @@
           }
           if (freshAudit.ready !== true || freshAudit.auditComplete !== true) {
             lastStaffReadinessAuditPassed = false;
-            staffReadinessAuditResult.textContent = "تغيّرت نتيجة الفحص؛ لم يتم اعتماد الأقسام. أعيدي فحص الجاهزية.";
+            staffReadinessAuditResult.textContent = "تغيّرت نتيجة الفحص؛ لم يتم اعتماد الأقسام. يرجى إعادة فحص الجاهزية.";
             setStatus("فشل الفحص المتجدد؛ لم يتم تعديل علامة الجاهزية.");
             return;
           }
@@ -3335,7 +3404,7 @@
           const serverAudit = serverResult?.data;
           if (serverAudit?.approved !== true) {
             lastStaffReadinessAuditPassed = false;
-            staffReadinessAuditResult.textContent += "\nرفض الخادم اعتماد الجاهزية؛ راجعي نتيجة التدقيق الخادمي قبل المحاولة مرة أخرى.";
+            staffReadinessAuditResult.textContent += "\nرفض الخادم اعتماد الجاهزية؛ يرجى مراجعة نتيجة التدقيق الخادمي قبل المحاولة مرة أخرى.";
             setStatus("لم يعتمد الخادم جاهزية الأقسام؛ لم يتم فتح صلاحيات الموظفين.");
             return;
           }
@@ -3346,7 +3415,7 @@
           lastStaffReadinessAuditPassed = false;
           console.error("Staff readiness approval failed:", error);
           staffReadinessAuditResult.textContent += "\nتعذر اعتماد الجاهزية. لم يتم تغيير قواعد Firebase.";
-          setStatus("تعذر حفظ علامة الجاهزية؛ راجعي اتصال المدير وصلاحياته.");
+          setStatus("تعذر حفظ علامة الجاهزية؛ يرجى مراجعة اتصال المدير وصلاحياته.");
         } finally {
           approveStaffReadinessBtn.disabled = !lastStaffReadinessAuditPassed;
         }
@@ -3364,8 +3433,14 @@
       const accountSelect = document.getElementById("patientPortalPatientId");
       if (accountSelect) {
         const previous = accountSelect.value;
-        accountSelect.innerHTML = '<option value="">اختاري ملف المريض</option>' + options;
+        accountSelect.innerHTML = '<option value="">اختيار ملف المريض</option>' + options;
         if (patientRecords.some(patient => patient && patient.id === previous)) accountSelect.value = previous;
+      }
+      const inviteSelect = document.getElementById("patientInvitePatientId");
+      if (inviteSelect) {
+        const previous = inviteSelect.value;
+        inviteSelect.innerHTML = '<option value="">اختيار ملف المريض</option>' + options;
+        if (patientRecords.some(patient => patient && patient.id === previous)) inviteSelect.value = previous;
       }
       const bookingSelect = document.getElementById("bkPatientId");
       if (bookingSelect) {
@@ -3373,6 +3448,115 @@
         bookingSelect.innerHTML = '<option value="">موعد غير مربوط بملف بعد</option>' + options;
         if (patientRecords.some(patient => patient && patient.id === previous)) bookingSelect.value = previous;
       }
+    }
+
+    function showInviteCodeResult(container, label, code, expiresAt) {
+      container.textContent = "";
+      container.className = "notice success";
+      const msg = document.createElement("div");
+      msg.textContent = label + " (يُعرض مرة واحدة فقط): " + code;
+      const exp = document.createElement("div");
+      exp.style.marginTop = "4px";
+      exp.textContent = "تاريخ الانتهاء: " + (expiresAt ? new Date(expiresAt).toLocaleString("ar-EG") : "غير محدد");
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.style.marginTop = "8px";
+      copyBtn.textContent = "نسخ الرمز";
+      copyBtn.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(code);
+          copyBtn.textContent = "تم نسخ الرمز بنجاح";
+        } catch {
+          copyBtn.textContent = "يرجى نسخ الرمز يدويًا";
+        }
+      });
+      container.append(msg, exp, copyBtn);
+    }
+
+    const patientInviteCodeForm = document.getElementById("patientInviteCodeForm");
+    if (patientInviteCodeForm) {
+      patientInviteCodeForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        const patientId = (document.getElementById("patientInvitePatientId")?.value || "").trim();
+        const email = (document.getElementById("patientInviteEmail")?.value || "").trim().toLowerCase();
+        const expiresInHours = Number(document.getElementById("patientInviteExpiryHours")?.value || 168);
+        const submit = document.getElementById("patientInviteCodeSubmit");
+        const result = document.getElementById("patientInviteCodeResult");
+        if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin") {
+          result.textContent = "إصدار رموز الربط متاح للمدير الموثّق فقط.";
+          result.className = "notice error";
+          return;
+        }
+        if (!patientId || !state.patients.some(patient => patient.id === patientId)) {
+          result.textContent = "يرجى اختيار ملف مريض موجود من القائمة.";
+          result.className = "notice error";
+          return;
+        }
+        submit.disabled = true;
+        result.className = "notice";
+        result.textContent = "جارٍ إنشاء رمز الربط...";
+        try {
+          const payload = { patientId, expiresInHours };
+          if (email) payload.email = email;
+          const response = await callServerCreatePatientInviteCode(payload);
+          const data = response?.data || {};
+          if (!data.code) {
+            result.textContent = "تعذر إصدار رمز الربط. يرجى المحاولة مرة أخرى.";
+            result.className = "notice error";
+            return;
+          }
+          showInviteCodeResult(result, "تم إنشاء رمز ربط المريض بنجاح", data.code, data.expiresAt);
+          document.getElementById("patientInviteEmail").value = "";
+        } catch (error) {
+          result.textContent = error?.message || "تعذر إنشاء رمز الربط. يرجى مراجعة الاتصال وصلاحيات الحساب.";
+          result.className = "notice error";
+        } finally {
+          submit.disabled = false;
+        }
+      });
+    }
+
+    const staffInviteCodeForm = document.getElementById("staffInviteCodeForm");
+    if (staffInviteCodeForm) {
+      staffInviteCodeForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        const role = (document.getElementById("staffInviteRole")?.value || "").trim();
+        const email = (document.getElementById("staffInviteEmail")?.value || "").trim().toLowerCase();
+        const expiresInHours = Number(document.getElementById("staffInviteExpiryHours")?.value || 168);
+        const submit = document.getElementById("staffInviteCodeSubmit");
+        const result = document.getElementById("staffInviteCodeResult");
+        if (!isUserAuthenticated || !isAdminAuthenticated || currentRole !== "admin") {
+          result.textContent = "إصدار رموز دعوة الموظفين متاح للمدير الموثّق فقط.";
+          result.className = "notice error";
+          return;
+        }
+        if (!role) {
+          result.textContent = "يرجى اختيار دور موظف مدعوم.";
+          result.className = "notice error";
+          return;
+        }
+        submit.disabled = true;
+        result.className = "notice";
+        result.textContent = "جارٍ إنشاء رمز دعوة الموظف...";
+        try {
+          const payload = { role, expiresInHours };
+          if (email) payload.email = email;
+          const response = await callServerCreateStaffInviteCode(payload);
+          const data = response?.data || {};
+          if (!data.code) {
+            result.textContent = "تعذر إصدار رمز الدعوة. يرجى المحاولة مرة أخرى.";
+            result.className = "notice error";
+            return;
+          }
+          showInviteCodeResult(result, "تم إنشاء رمز دعوة الموظف بنجاح", data.code, data.expiresAt);
+          document.getElementById("staffInviteEmail").value = "";
+        } catch (error) {
+          result.textContent = error?.message || "تعذر إنشاء رمز الدعوة. يرجى مراجعة الاتصال وصلاحيات الحساب.";
+          result.className = "notice error";
+        } finally {
+          submit.disabled = false;
+        }
+      });
     }
 
     function renderPatients() {
@@ -3391,7 +3575,7 @@
       const paymentPatientSelect = document.getElementById("paymentPatientId");
       if (paymentPatientSelect) {
         const selectedPatientId = paymentPatientSelect.value;
-        paymentPatientSelect.innerHTML = '<option value="">اختاري المريض</option>' + state.patients
+        paymentPatientSelect.innerHTML = '<option value="">اختيار المريض</option>' + state.patients
           .map(p => '<option value="' + esc(p.id) + '">' + esc(p.name || "مريض بدون اسم") + ' — ' + esc(p.phone || "") + '</option>')
           .join("");
         if (state.patients.some(p => p.id === selectedPatientId)) paymentPatientSelect.value = selectedPatientId;
@@ -3510,7 +3694,7 @@
         await saveRecord("bookings", item);
       } catch (error) {
         console.error("Booking save rejected:", error);
-        alert("لم يتم حفظ الحجز. راجعي رسالة حالة المزامنة أو صلاحيات الحساب ثم حاولي مرة أخرى.");
+        alert("لم يتم حفظ الحجز. يرجى مراجعة حالة المزامنة أو صلاحيات الحساب ثم المحاولة مرة أخرى.");
         return;
       }
       if (["admin", "reception"].includes(currentRole) && navigator.onLine) {
@@ -3526,8 +3710,8 @@
           renderBookings();
           setStatus("تم تأكيد الموعد وحجز وقته بشكل ذري.");
         } catch (error) {
-          setStatus("تم تسجيل الطلب لكنه ما زال غير مؤكد؛ راجعي تعارض الموعد ثم أعيدي التأكيد. " + (error?.message || ""));
-          alert("تم حفظ الطلب في قائمة المواعيد، لكن لم يتم تأكيده. قد يكون الوقت تأكد لحجز آخر؛ راجعي الرسالة وحالة الموعد.");
+          setStatus("تم تسجيل الطلب لكنه ما زال غير مؤكد؛ يرجى مراجعة تعارض الموعد ثم إعادة التأكيد. " + (error?.message || ""));
+          alert("تم حفظ الطلب في قائمة المواعيد، لكن لم يتم تأكيده. قد يكون الوقت تأكد لحجز آخر؛ يرجى مراجعة الرسالة وحالة الموعد.");
         }
       }
       e.target.reset();
@@ -3578,7 +3762,7 @@
           const patientId = select?.value || "";
           const patient = state.patients.find(item => item && item.id === patientId);
           if (!patient) {
-            alert("اختاري ملف مريض من القائمة أولًا. لإزالة الربط، استخدمي إلغاء الربط بعد مراجعة الصلاحيات.");
+            alert("يرجى اختيار ملف مريض من القائمة أولًا. لإزالة الربط، يتم استخدام إلغاء الربط بعد مراجعة الصلاحيات.");
             return;
           }
           const phoneDigits = value => String(value || "").replace(/\\D/g, "");
@@ -3596,7 +3780,7 @@
             if (previousPatientId) booking.patientId = previousPatientId;
             else delete booking.patientId;
             console.error("Booking patient linking failed:", error);
-            alert("لم يتم حفظ ربط الموعد. راجعي حالة المزامنة وصلاحيات الاستقبال.");
+            alert("لم يتم حفظ ربط الموعد. يرجى مراجعة حالة المزامنة وصلاحيات الاستقبال.");
           } finally {
             btn.disabled = false;
           }
@@ -3973,7 +4157,7 @@
         alert("يلزم تسجيل دخول المدير قبل تصدير البيانات.");
         return;
       }
-      if (!window.confirm("التقرير يحتوي على أسماء وأرقام هاتف وبيانات مالية/تشغيلية. احفظيه فقط في مكان موثوق. متابعة التصدير؟")) return;
+      if (!window.confirm("التقرير يحتوي على أسماء وأرقام هاتف وبيانات مالية/تشغيلية. يرجى حفظ التقرير في مكان موثوق فقط. متابعة التصدير؟")) return;
       const rows = [
         ["النوع", "الاسم", "الهاتف/التفاصيل", "القيمة/الحالة", "التاريخ"],
         ...state.patients.map(p => ["مريض", p.name, p.phone, p.stage, p.updatedAt || ""]),
@@ -4046,7 +4230,7 @@
             return;
           }
           if (minimumLength && passwordInput.value.length < minimumLength) {
-            error.textContent = "استخدمي كلمة مرور من 12 حرفًا على الأقل.";
+            error.textContent = "يرجى استخدام كلمة مرور من 12 حرفًا على الأقل.";
             passwordInput.focus();
             return;
           }
@@ -4087,7 +4271,7 @@
         URL.revokeObjectURL(url);
       } catch (err) {
         console.error("Encrypted backup export failed:", err);
-        alert("تعذّر إنشاء النسخة المشفّرة. تأكدي من استخدام اتصال آمن ومتصفح يدعم التشفير ثم حاولي مجددًا.");
+        alert("تعذّر إنشاء النسخة المشفّرة. يرجى التأكد من استخدام اتصال آمن ومتصفح يدعم التشفير ثم المحاولة مجددًا.");
       }
     };
 
@@ -4177,7 +4361,7 @@
         alert("تم التحقق من النسخة. ملفات المرضى حُفظت في المجموعات الجديدة، وبقية السجلات وُضعت في قائمة المزامنة.");
       } catch (err) {
         console.error("Backup import rejected:", err);
-        alert("لم يتم اعتماد النسخة الاحتياطية. راجعي سلامة الملف وقائمة المزامنة ثم حاولي مرة أخرى.");
+        alert("لم يتم اعتماد النسخة الاحتياطية. يرجى مراجعة سلامة الملف وقائمة المزامنة ثم يمكن المحاولة مرة أخرى.");
       }
       e.target.value = "";
     });
@@ -4259,7 +4443,7 @@
       ["ملاحظات الريسبشن / التمريض (متاحة للريسبشن بدون تعديل العلاج)","Reception / nursing notes (reception cannot edit treatment)"],
       ["Submit — حفظ وتوجيه الملف","Save and route file"],["إلغاء التعديل","Cancel edit"],["سجل المدفوعات","Payment ledger"],
       ["تسجيل دفعة جديدة لمريض موجود. تُحفظ الدفعة بمعرّف ثابت لمنع تكرارها عند إعادة المحاولة.","Record a payment for an existing patient. A stable ID prevents duplicate payments when retrying."],
-      ["المريض *","Patient *"],["اختاري المريض","Select patient"],["قيمة الدفعة (ج.م) *","Payment amount (EGP) *"],
+      ["المريض *","Patient *"],["اختيار المريض","Select patient"],["قيمة الدفعة (ج.م) *","Payment amount (EGP) *"],
       ["تاريخ الدفعة *","Payment date *"],["طريقة الدفع *","Payment method *"],["نقدي","Cash"],["بطاقة","Card"],
       ["تحويل بنكي","Bank transfer"],["محفظة إلكترونية","E-wallet"],["رقم مرجعي (اختياري)","Reference number (optional)"],
       ["ملاحظة (اختياري)","Note (optional)"],["حفظ الدفعة","Save payment"],["كروت وسجلات المرضى","Patient cards and records"],
@@ -4306,18 +4490,18 @@
       ["حساب المدير وتسليم الصلاحيات","Manager account and handoff"],["UID الجلسة الحالية:","Current session UID:"],
       ["تهيئة سجل المديرين الموثوق (مرة واحدة فقط)","Initialize trusted manager registry (one time only)"],
       ["تم تحديث إعدادات النسخة إلى مشروع Firebase الجديد","The build's Firebase project configuration was updated"],
-      ["قبل أي تهيئة، راجعي الحسابات الحالية التي تحمل مطالبة","Before initialization, review all existing accounts with the claim"],
+      ["قبل أي تهيئة، يرجى مراجعة الحسابات الحالية التي تحمل مطالبة","Before initialization, review all existing accounts with the claim"],
       ["؛ أي مدير غير مُدرج سيفقد صلاحية المدير بعد التهيئة. يشترط قبل التهيئة نجاح فحص الاتصال الحي بخادم RAM CLINICS وقاعدة Firestore؛ وإذا تعذر الفحص، تظل الصلاحيات مقفلة.","; any manager not listed will lose manager access after initialization. A successful live connection check to the RAM CLINICS server and Firestore is required before setup; if the check cannot complete, permissions stay locked."],
-      ["UIDs حسابات المديرين الحاليين الأخرى (UID واحد لكل سطر أو افصلي بفاصلة)","Other current manager UIDs (one per line or comma-separated)"],
+      ["UIDs حسابات المديرين الحاليين الأخرى (UID واحد لكل سطر أو مع الفصل بفاصلة)","Other current manager UIDs (one per line or comma-separated)"],
       ["تهيئة سجل المديرين — مرة واحدة","Initialize manager registry — one time only"],
       ["بريد حساب مالك العيادة الذي أنشأه وأكّد بريده بنفسه","Email of the clinic owner's self-created, verified account"],
       ["ترشيح حساب المدير الموثّق","Nominate verified manager account"],["UID الحساب المرشّح:","Nominated account UID:"],
       ["منح صلاحية المدير","Grant manager access"],["UID حساب المدير الجديد بعد تأكيد البريد","New manager account UID after email verification"],
-      ["UID المدير القديم الذي تريدين إلغاءه","UID of the previous manager to revoke"],["إلغاء صلاحية المدير المحدد","Revoke selected manager access"],
+      ["UID المدير القديم الذي يلزم إلغاءه","UID of the previous manager to revoke"],["إلغاء صلاحية المدير المحدد","Revoke selected manager access"],
       ["ربط حساب المريض بملفه","Link patient account to file"],["ملف المريض","Patient file"],
-      ["حمّلي ملفات المرضى أولًا","Load patient files first"],["البريد الإلكتروني المؤكَّد","Verified email"],
+      ["يرجى تحميل ملفات المرضى أولًا","Load patient files first"],["البريد الإلكتروني المؤكَّد","Verified email"],
       ["ربط الحساب بالملف المحدد","Link account to selected file"],["اعتماد حسابات الموظفين وتعيين الدور","Approve staff accounts and assign roles"],
-      ["الدور المعتمد","Approved role"],["اختاري الدور","Select role"],["الاستقبال","Reception"],["الطبيب","Doctor"],
+      ["الدور المعتمد","Approved role"],["اختيار الدور","Select role"],["الاستقبال","Reception"],["الطبيب","Doctor"],
       ["التمريض","Nursing"],["دكتور الجلسات — الجلسات المسندة فقط","Session doctor — assigned sessions only"],
       ["متدرب — صلاحيات محدودة","Intern — limited permissions"],["اعتماد البريد وتعيين الدور","Approve email and assign role"],
       ["الاسم ثلاثي","Full name"],["المدينة / المنطقة","City / area"],["المهنة","Occupation"],
@@ -4327,11 +4511,11 @@
       ["لا توجد اشتراكات مسجلة بعد.","No subscriptions have been recorded yet."],
       ["لا توجد أصناف أو أجهزة مسجلة بعد.","No items or equipment have been recorded yet."],
       ["لا توجد بيانات جلسات للأطباء ضمن التصفية الحالية.","No doctor session data matches the current filters."],
-      ["تعذر التحقق من صلاحيات الحساب. اتصلي بالإنترنت وأعيدي تسجيل الدخول.","Could not verify account permissions. Connect to the internet and sign in again."],
+      ["تعذر التحقق من صلاحيات الحساب. يرجى الاتصال بالإنترنت وإعادة تسجيل الدخول.","Could not verify account permissions. Connect to the internet and sign in again."],
       ["تعذر التحقق من سجل المديرين وعلامة الوصول من الخادم. تم إيقاف الدخول الإداري لحماية بيانات العيادة.","Could not verify the manager registry and server access marker. Admin sign-in was blocked to protect clinic data."],
       ["تم تسجيل الدخول بنجاح.","Signed in successfully."],["جاري التحقق من صلاحيات الموظف...","Verifying staff permissions..."],
       ["تم التحقق من صلاحيات الموظف بنجاح.","Staff permissions verified successfully."],["تم التحقق من ملف الموظف في قاعدة البيانات","Verifying staff profile in the database"],
-      ["يلزم تسجيل الدخول","Sign-in required"],["سجّلي الدخول للمتابعة.","Sign in to continue."],
+      ["يلزم تسجيل الدخول","Sign-in required"],["يرجى تسجيل الدخول للمتابعة.","Sign in to continue."],
       ["تم تحديث حالة الجلسة فقط.","Only the session status was updated."],
       ["تعذر تحديث حالة الجلسة؛ لم يتم تغيير السعر أو أي بيانات أخرى.","Could not update session status; the price and other data were not changed."],
       ["لم يُحفظ التغيير: لم يتم تأكيد هوية الحساب.","Change not saved: account identity has not been verified."],
@@ -4362,7 +4546,7 @@
       ["لم يتم حفظ التعديل لأن جلسة الحساب أو قائمة الأوفلاين تحتاج مراجعة.","The change was not saved because the account session or offline queue needs review."],
       ["حفظ ملف المريض الجديد يحتاج اتصالًا بالخادم حتى يكتمل حفظ المجموعات الست بأمان.","Saving a new patient file requires a server connection to securely save all six collections."],
       ["تم حفظ ملف المريض في النموذج الجديد","Patient file saved in the new model"],
-      ["الطبيب يمكنه تعديل السجل الطبي لمريض موجود فقط؛ اختاري المريض من القائمة أولًا.","Doctors can edit existing patient medical records only. Select the patient from the list first."],
+      ["الطبيب يمكنه تعديل السجل الطبي لمريض موجود فقط؛ اختيار المريض من القائمة أولًا.","Doctors can edit existing patient medical records only. Select the patient from the list first."],
       ["يمكن لدكتور الجلسات تحديث حالة جلسة مسندة لحسابه فقط.","A session doctor can update only sessions assigned to their account."],
       ["الدور الحالي لا يملك صلاحية حفظ هذا النوع من السجلات.","Your current role cannot save this type of record."],
       ["محفوظ محليًا — ينتظر المزامنة","Saved locally — waiting to sync"],
@@ -4390,64 +4574,64 @@
       ["تم التحقق من بيانات الدخول؛ جاري التحقق من الدور وصلاحيات قاعدة البيانات.","Sign-in verified; checking role and database permissions."],
       ["قائمة تعديلات الأوفلاين غير سليمة أو غير مؤكدة الهوية؛ لن تتم مزامنتها، وستظل محفوظة للمراجعة بعد تسجيل الخروج.","The offline change queue is invalid or its identity is unverified. It will not sync and will be kept for review after sign-out."],
       ["تسجيل الخروج من RAM CLINICS؟ سيتم مسح الكاش المرتبط بهذا الحساب، مع الاحتفاظ بأي قائمة أوفلاين غير معتمدة.","Sign out of RAM CLINICS? The cache linked to this account will be cleared; any unapproved offline queue will be retained."],
-      ["لا يمكن تسجيل الخروج الآن: توجد تعديلات لم تتم مزامنتها. أعيدي الاتصال بالإنترنت ثم حاولي مرة أخرى.","Cannot sign out yet: some changes have not synced. Reconnect to the internet and try again."],
-      ["لم يتم تسجيل الخروج لأن بعض التعديلات لم تتم مزامنتها. راجعي رسالة حالة Firebase وحاولي مرة أخرى بعد حل المشكلة.","Sign-out was cancelled because some changes have not synced. Check the Firebase status message and try again after resolving the issue."],
+      ["لا يمكن تسجيل الخروج الآن: توجد تعديلات لم تتم مزامنتها. يرجى إعادة الاتصال بالإنترنت ثم المحاولة مرة أخرى.","Cannot sign out yet: some changes have not synced. Reconnect to the internet and try again."],
+      ["لم يتم تسجيل الخروج لأن بعض التعديلات لم تتم مزامنتها. يرجى مراجعة حالة Firebase والمحاولة مرة أخرى بعد حل المشكلة.","Sign-out was cancelled because some changes have not synced. Check the Firebase status message and try again after resolving the issue."],
       ["تم تسجيل الخروج — تم مسح البيانات الحساسة المحلية","Signed out — sensitive local data cleared"],
-      ["تعذر تسجيل الخروج. حاولي مرة أخرى.","Could not sign out. Please try again."],
+      ["تعذر تسجيل الخروج. يمكن المحاولة مرة أخرى.","Could not sign out. Please try again."],
       ["تم تسجيل الدخول بنجاح.","Signed in successfully."],
-      ["الحساب غير مفعّل أو لم يمكن التحقق من صلاحياته. تواصلي مع مسؤول النظام.","The account is inactive or its permissions could not be verified. Contact the system administrator."],
+      ["الحساب غير مفعّل أو لم يمكن التحقق من صلاحياته. يرجى التواصل مع مسؤول النظام.","The account is inactive or its permissions could not be verified. Contact the system administrator."],
       ["عاد الاتصال — جاري استئناف المزامنة","Connection restored — resuming sync"],
       ["متصل — تم تحميل بيانات Firestore","Online — Firestore data loaded"],
       ["أوفلاين — التعديلات الجديدة ستُحفظ محليًا","Offline — new changes will be saved locally"],
       ["ربط الحسابات متاح للمدير الموثق فقط.","Account linking is available only to a verified manager."],
       ["يحتاج ربط الحساب اتصالًا بالخادم. لم يتم تغيير أي صلاحية.","Linking an account requires a server connection. No permissions were changed."],
-      ["اختاري ملف مريض موجودًا من القائمة.","Select an existing patient file from the list."],
-      ["هل تأكدتِ أن البريد الإلكتروني تابع للمريض المحدد، وأنه أكد بريده؟ سيُمنح الحساب وصولًا إلى هذا الملف وحده.","Have you confirmed that this email belongs to the selected patient and that the email is verified? The account will access only this file."],
+      ["يرجى اختيار ملف مريض موجود من القائمة.","Select an existing patient file from the list."],
+      ["هل تم التأكد أن البريد الإلكتروني تابع للمريض المحدد ومؤكَّد؟ سيُمنح الحساب وصولًا إلى هذا الملف وحده.","Have you confirmed that this email belongs to the selected patient and that the email is verified? The account will access only this file."],
       ["جارٍ التحقق من البريد والملف...","Verifying email and patient file..."],
-      ["انتهت جلسة المدير. أعيدي تسجيل الدخول قبل متابعة ربط الحسابات.","The manager session ended. Sign in again before continuing account linking."],
-      ["تعذر ربط الحساب. لم يتم تأكيد أي تغيير؛ راجعي الاتصال أو سجل الدالة.","Could not link account. No change was confirmed; check the connection or function log."],
+      ["انتهت جلسة المدير. يرجى إعادة تسجيل الدخول قبل متابعة ربط الحسابات.","The manager session ended. Sign in again before continuing account linking."],
+      ["تعذر ربط الحساب. لم يتم تأكيد أي تغيير؛ يرجى مراجعة الاتصال أو سجل الدالة.","Could not link account. No change was confirmed; check the connection or function log."],
       ["اعتماد أدوار الموظفين متاح للمدير الموثق فقط.","Approving staff roles is available only to a verified manager."],
       ["تعيين الدور يحتاج اتصالًا بالخادم. لم يتم تغيير أي صلاحية.","Assigning a role requires a server connection. No permissions were changed."],
-      ["أدخلي بريدًا صحيحًا واختاري دورًا من القائمة.","Enter a valid email address and choose a role from the list."],
+      ["يرجى إدخال بريد صحيح واختيار دور من القائمة.","Enter a valid email address and choose a role from the list."],
       ["هل تحققتِ من هوية الموظف وملكية البريد الإلكتروني؟ سيُمنح هذا البريد دور: ","Have you verified the staff member's identity and email ownership? This email will receive the role: "],
       ["جارٍ التحقق من الحساب وتعيين الدور...","Verifying account and assigning role..."],
-      ["انتهت جلسة المدير. أعيدي تسجيل الدخول قبل متابعة إدارة الحسابات.","The manager session ended. Sign in again before managing accounts."],
-      ["تعذر اعتماد الحساب. لم يتم تأكيد أي تغيير؛ راجعي الاتصال أو سجل الدالة.","Could not approve account. No change was confirmed; check the connection or function log."],
-      ["الطبيب لا ينشئ ملف مريض جديدًا من هذه الشاشة. اختاري ملف مريض موجودًا لتحديث التشخيص والعلاج.","Doctors cannot create new patient files from this screen. Select an existing file to update diagnosis and treatment."],
-      ["لم يتم حفظ الملف. راجعي رسالة حالة المزامنة أو صلاحيات الحساب ثم حاولي مرة أخرى.","File was not saved. Check sync status or account permissions, then try again."],
+      ["انتهت جلسة المدير. يرجى إعادة تسجيل الدخول قبل متابعة إدارة الحسابات.","The manager session ended. Sign in again before managing accounts."],
+      ["تعذر اعتماد الحساب. لم يتم تأكيد أي تغيير؛ يرجى مراجعة الاتصال أو سجل الدالة.","Could not approve account. No change was confirmed; check the connection or function log."],
+      ["الطبيب لا ينشئ ملف مريض جديدًا من هذه الشاشة. يرجى اختيار ملف مريض موجود لتحديث التشخيص والعلاج.","Doctors cannot create new patient files from this screen. Select an existing file to update diagnosis and treatment."],
+      ["لم يتم حفظ الملف. يرجى مراجعة حالة المزامنة أو صلاحيات الحساب ثم المحاولة مرة أخرى.","File was not saved. Check sync status or account permissions, then try again."],
       ["تسجيل الدفعات متاح لحساب المدير الموثق فقط.","Payment entry is available only to a verified manager."],
       ["تسجيل الدفعات يحتاج اتصالًا بالخادم؛ لم تُحفظ أي دفعة.","Recording payments requires a server connection; no payment was saved."],
-      ["اختاري مريضًا موجودًا من القائمة.","Select an existing patient from the list."],
-      ["راجعي قيمة الدفعة والتاريخ وطريقة الدفع.","Check the payment amount, date and payment method."],
+      ["يرجى اختيار مريض موجود من القائمة.","Select an existing patient from the list."],
+      ["يرجى مراجعة قيمة الدفعة والتاريخ وطريقة الدفع.","Check the payment amount, date and payment method."],
       ["خطأ غير معروف","Unknown error"],
-      ["لم يتم حفظ الدفعة. راجعي حالة الاتصال وصلاحيات الحساب ثم حاولي مرة أخرى.","Payment was not saved. Check the connection and account permissions, then try again."],
+      ["لم يتم حفظ الدفعة. يرجى مراجعة حالة الاتصال وصلاحيات الحساب ثم المحاولة مرة أخرى.","Payment was not saved. Check the connection and account permissions, then try again."],
       ["تهيئة سجل المديرين متاحة لحساب المدير الموثّق فقط.","Manager registry initialization is available only to a verified manager."],
       ["يلزم اتصال بالخادم. لم يتم تهيئة السجل.","A server connection is required. The registry was not initialized."],
-      ["أكدي أولًا أنكِ راجعتِ جميع حسابات المديرين الحالية في المشروع الصحيح.","First confirm that you reviewed all existing manager accounts in the correct project."],
+      ["يرجى التأكيد أولًا بأنه تمت مراجعة جميع حسابات المديرين الحالية في المشروع الصحيح.","First confirm that you reviewed all existing manager accounts in the correct project."],
       ["يمكن تهيئة سجل لا يزيد عن 20 مديرًا، بما فيهم حسابك الحالي.","The registry can include at most 20 managers, including your current account."],
-      ["UID الجلسة الحالية يُضاف تلقائيًا؛ احذفيه من القائمة الأخرى.","The current session UID is added automatically; remove it from the other list."],
-      ["القائمة تحتوي UID مكررًا. راجعي القائمة ثم حاولي مرة أخرى.","The list contains a duplicate UID. Review the list and try again."],
+      ["UID الجلسة الحالية يُضاف تلقائيًا؛ يرجى حذفه من القائمة الأخرى.","The current session UID is added automatically; remove it from the other list."],
+      ["القائمة تحتوي UID مكررًا. يرجى مراجعة القائمة ثم يمكن المحاولة مرة أخرى.","The list contains a duplicate UID. Review the list and try again."],
       ["تحتوي القائمة UID غير صالح. لم يتم تهيئة السجل.","The list contains an invalid UID. The registry was not initialized."],
       ["جارٍ التحقق من الحسابات وتهيئة سجل المديرين مرة واحدة...","Verifying accounts and initializing the manager registry once..."],
       ["ترشيح حساب المدير متاح فقط بعد التحقق من سجل المديرين الموثوق.","Manager nomination is available only after verifying the trusted manager registry."],
       ["يلزم اتصال بالخادم. لم يتم تسجيل أي ترشيح.","A server connection is required. No nomination was recorded."],
-      ["أدخلي بريدًا صحيحًا يتحكم فيه مالك العيادة.","Enter a valid email address controlled by the clinic owner."],
+      ["يرجى إدخال بريد صحيح يخص مالك العيادة.","Enter a valid email address controlled by the clinic owner."],
       ["جارٍ التحقق من حساب المالك وتسجيل الترشيح...","Verifying the owner's account and recording the nomination..."],
       ["تم تسجيل ترشيح حساب المالك فقط. لم يتم إنشاء حساب أو إرسال روابط أو منح صلاحية المدير.","Only the owner's account nomination was recorded. No account was created, links sent, or manager permissions granted."],
-      ["لم يتم تأكيد الترشيح. راجعي الاتصال وصلاحيات الحساب.","Nomination was not confirmed. Check the connection and account permissions."],
+      ["لم يتم تأكيد الترشيح. يرجى مراجعة الاتصال وصلاحيات الحساب.","Nomination was not confirmed. Check the connection and account permissions."],
       ["منح صلاحية المدير متاح للمدير الموثّق فقط.","Granting manager permissions is available only to a verified manager."],
       ["يلزم اتصال بالخادم. لم تتغير الصلاحيات.","A server connection is required. Permissions were not changed."],
-      ["أدخلي UID صحيحًا ومختلفًا عن الحساب الحالي.","Enter a valid UID different from the current account."],
-      ["أدخلي UID صحيحًا ومختلفًا عن الحساب الحالي.","Enter a valid UID different from the current account."],
+      ["يرجى إدخال UID صحيح ومختلف عن الحساب الحالي.","Enter a valid UID different from the current account."],
+      ["يرجى إدخال UID صحيح ومختلف عن الحساب الحالي.","Enter a valid UID different from the current account."],
 
       ["8. الملف الشخصي والمظهر","8. Profile & Appearance"],
       ["اختيار المظهر","Choose appearance"],
       ["اختيار المظهر من الملف الشخصي","Choose appearance in Profile"],
       ["اختيار الثيم من الملف الشخصي","Choose a theme in Profile"],
       ["الملف الشخصي والمظهر","Profile & Appearance"],
-      ["اختاري المظهر الذي يناسبك. يتغير شكل التطبيق فقط، ولا تتغير بيانات المرضى أو صلاحيات الحساب.","Choose the appearance you prefer. Only the app design changes; patient data and account permissions stay unchanged."],
+      ["يمكن اختيار المظهر المناسب. يتغير شكل التطبيق فقط، ولا تتغير بيانات المرضى أو صلاحيات الحساب.","Choose the appearance you prefer. Only the app design changes; patient data and account permissions stay unchanged."],
       ["اختيار المظهر اختياري، ولا تظهر هذه الشاشة تلقائيًا بعد تسجيل الدخول.","Appearance is optional; this screen does not open automatically after sign-in."],
-      ["اختاري ثيم RAM CLINICS","Choose a RAM CLINICS theme"],
+      ["اختيار ثيم RAM CLINICS","Choose a RAM CLINICS theme"],
       ["خمسة أنماط واضحة ومناسبة لبيئة عيادة تستقبل الرجال والنساء.","Five clear styles for a clinic serving men and women."],
       ["الطبي الكلاسيكي","Classic Medical"],
       ["أبيض وأزرق طبي ولمسات بتروليّة.","White, medical blue, and teal accents."],
@@ -4462,32 +4646,32 @@
       ["اختيارك محفوظ لهذا الحساب على هذا الجهاز. يمكنك تغييره في أي وقت.","Your choice is saved for this account on this device. You can change it any time."],
       ["تم حفظ الثيم لهذا الحساب على هذا الجهاز.","Theme saved for this account on this device."],
       ["تم تطبيق الثيم لهذه الجلسة، لكن تعذر حفظه على هذا الجهاز.","Theme applied for this session, but it could not be saved on this device."],
-      ["سجّلي الدخول أولًا لحفظ اختيار مستقل لهذا الحساب.","Sign in first to save a separate choice for this account."],
-      ["افتحي الملف الشخصي من القائمة لتغيير المظهر.","Open Profile from the menu to change appearance."],
+      ["يرجى تسجيل الدخول أولًا لحفظ اختيار مستقل لهذا الحساب.","Sign in first to save a separate choice for this account."],
+      ["يرجى فتح الملف الشخصي من القائمة لتغيير المظهر.","Open Profile from the menu to change appearance."],
       ["يُحفظ اختيارك محليًا لهذا الحساب على هذا الجهاز. لا يتم تغيير أي إعداد في Firebase عند تغيير الثيم.","Your choice is stored locally for this account on this device. Changing the theme does not change Firebase settings."],
       ["الإشعارات / Notifications","Notifications"],
       ["مركز الإشعارات","Notification center"],
-      ["سجّلي الدخول لعرض إشعارات حسابك.","Sign in to view your account notifications."],
+      ["يرجى تسجيل الدخول لعرض إشعارات الحساب.","Sign in to view your account notifications."],
       ["إشعارات شاشة القفل اختيارية وتعمل بعد تفعيلها على التطبيق المثبت.","Lock-screen notifications are optional and work after enabling them in the installed app."],
       ["تفعيل إشعارات شاشة الموبايل","Enable phone notifications"],
       ["جارٍ تفعيل الإشعارات…","Enabling notifications…"],
       ["إرسال إشعار اختبار","Send test notification"],
-      ["تعذر تحميل الإشعارات. تأكدي من اعتماد قواعد الإشعارات ثم أعيدي المحاولة.","Could not load notifications. Confirm the notification rules are approved, then try again."],
+      ["تعذر تحميل الإشعارات. يرجى التأكد من اعتماد قواعد الإشعارات ثم إعادة المحاولة.","Could not load notifications. Confirm the notification rules are approved, then try again."],
       ["لا توجد إشعارات جديدة حاليًا.","There are no new notifications right now."],
       ["تحديث جديد","New update"],
       ["لديك تحديث جديد.","You have a new update."],
       ["تحديد كمقروء","Mark as read"],
       ["مقروء","Read"],
-      ["فعّلي إشعارات الهاتف لهذا الحساب أولًا.","Enable phone notifications for this account first."],
+      ["يرجى تفعيل إشعارات الهاتف لهذا الحساب أولًا.","Enable phone notifications for this account first."],
       ["جارٍ إرسال إشعار اختبار إلى جهازك…","Sending a test notification to your device…"],
-      ["تم إرسال إشعار الاختبار. تحققي من شاشة الهاتف؛ وقد يتأخر وصوله قليلًا.","Test notification sent. Check your phone; delivery may take a moment."],
-      ["تعذر تأكيد إرسال إشعار الاختبار. تأكدي من تفعيل خدمة الخادم وصلاحية إرسال FCM.","Could not confirm the test notification. Check that the server service and FCM sending permission are enabled."],
+      ["تم إرسال إشعار الاختبار. يرجى التحقق من شاشة الهاتف؛ وقد يتأخر وصوله قليلًا.","Test notification sent. Check your phone; delivery may take a moment."],
+      ["تعذر تأكيد إرسال إشعار الاختبار. يرجى التأكد من تفعيل خدمة الخادم وصلاحية إرسال FCM.","Could not confirm the test notification. Check that the server service and FCM sending permission are enabled."],
       ["إشعارات شاشة القفل تحتاج تطبيق RAM CLINICS المثبت؛ نسخة المتصفح تحتاج إعداد Web Push منفصلًا.","Lock-screen notifications require the installed RAM CLINICS app; the browser version needs separate Web Push setup."],
       ["جارٍ التحقق من دعم الجهاز والإذن…","Checking device support and permission…"],
       ["لم يتم منح إذن الإشعارات. يمكنك تفعيله لاحقًا من إعدادات الموبايل.","Notification permission was not granted. You can enable it later in your phone settings."],
       ["تم حفظ الجهاز لهذا الحساب. ستصل فقط الإشعارات العامة المسموح بها.","This device is registered for this account. Only permitted general notifications will be delivered."],
       ["تعذر تفعيل إشعارات الهاتف. يلزم إعداد Firebase لتطبيق Android/ iOS ثم إعادة بناء التطبيق.","Could not enable phone notifications. Firebase must be configured for Android/iOS, then the app rebuilt."],
-      ["تعذر تحديث تسجيل جهاز الإشعارات. افتحي مركز الإشعارات وأعيدي المحاولة.","Could not refresh this device's notification registration. Open the notification center and try again."],
+      ["تعذر تحديث تسجيل جهاز الإشعارات. يرجى فتح مركز الإشعارات وإعادة المحاولة.","Could not refresh this device's notification registration. Open the notification center and try again."],
       ["09:00 م","09:00 PM"]
     ];
     const ramArabicToEnglish = new Map(ramLanguagePairs);

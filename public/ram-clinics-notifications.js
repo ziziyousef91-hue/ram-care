@@ -47,7 +47,7 @@ if (button && getApps().length) {
     unreadBadge.textContent = String(records.filter(item => !item.readAt).length);
     const target = ensurePanel();
     if (!activeUid) {
-      target.innerHTML = "<p>سجّلي الدخول لعرض إشعارات حسابك.</p>";
+      target.innerHTML = "<p>يرجى تسجيل الدخول لعرض إشعارات الحساب.</p>";
       return;
     }
 
@@ -63,7 +63,7 @@ if (button && getApps().length) {
 
     let listMarkup = "";
     if (lastError) {
-      listMarkup = "<p>تعذر تحميل الإشعارات. تأكدي من اعتماد قواعد الإشعارات ثم أعيدي المحاولة.</p>";
+      listMarkup = "<p>تعذر تحميل الإشعارات. يرجى التأكد من اعتماد قواعد الإشعارات ثم إعادة المحاولة.</p>";
     } else if (!records.length) {
       listMarkup = "<p>لا توجد إشعارات جديدة حاليًا.</p>";
     } else {
@@ -99,7 +99,7 @@ if (button && getApps().length) {
     const user = auth.currentUser;
     const device = registeredDevice;
     if (!user || !activeUid || user.uid !== activeUid || !device || device.uid !== user.uid || pushSetupBusy) {
-      pushSetupMessage = "فعّلي إشعارات الهاتف لهذا الحساب أولًا.";
+      pushSetupMessage = "يرجى تفعيل إشعارات الهاتف لهذا الحساب أولًا.";
       render();
       return;
     }
@@ -126,12 +126,12 @@ if (button && getApps().length) {
       if (!response.ok || payload?.data?.success !== true) {
         throw new Error(payload?.error?.message || "push_test_failed");
       }
-      pushSetupMessage = "تم إرسال إشعار الاختبار. تحققي من شاشة الهاتف؛ وقد يتأخر وصوله قليلًا.";
+      pushSetupMessage = "تم إرسال إشعار الاختبار. يرجى التحقق من شاشة الهاتف؛ وقد يتأخر وصوله قليلًا.";
     } catch (error) {
       console.warn("RAM CLINICS push test failed:", error);
       pushSetupMessage = error?.message && !["push_test_failed", "admin_verification_required"].includes(error.message)
         ? String(error.message).slice(0, 220)
-        : "تعذر تأكيد إرسال إشعار الاختبار. تأكدي من تفعيل خدمة الخادم وصلاحية إرسال FCM.";
+        : "تعذر تأكيد إرسال إشعار الاختبار. يرجى التأكد من تفعيل خدمة الخادم وصلاحية إرسال FCM.";
     } finally {
       if (generation === authGeneration && auth.currentUser?.uid === user.uid) {
         pushSetupBusy = false;
@@ -157,7 +157,7 @@ if (button && getApps().length) {
         if (event?.token && activeUid && pushOptInUid === activeUid) {
           void saveNativeToken(activeUid, event.token).catch(error => {
             console.warn("RAM CLINICS push token refresh failed:", error);
-            pushSetupMessage = "تعذر تحديث تسجيل جهاز الإشعارات. افتحي مركز الإشعارات وأعيدي المحاولة.";
+            pushSetupMessage = "تعذر تحديث تسجيل جهاز الإشعارات. يرجى فتح مركز الإشعارات وإعادة المحاولة.";
             render();
           });
         }

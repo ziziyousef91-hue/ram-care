@@ -286,7 +286,7 @@ test("notification inbox and push setup copy is covered by the app-level bilingu
     "Notification center"
   ],
   [
-    "سجّلي الدخول لعرض إشعارات حسابك.",
+    "يرجى تسجيل الدخول لعرض إشعارات الحساب.",
     "Sign in to view your account notifications."
   ],
   [
@@ -306,7 +306,7 @@ test("notification inbox and push setup copy is covered by the app-level bilingu
     "Send test notification"
   ],
   [
-    "تعذر تحميل الإشعارات. تأكدي من اعتماد قواعد الإشعارات ثم أعيدي المحاولة.",
+    "تعذر تحميل الإشعارات. يرجى التأكد من اعتماد قواعد الإشعارات ثم إعادة المحاولة.",
     "Could not load notifications. Confirm the notification rules are approved, then try again."
   ],
   [
@@ -330,7 +330,7 @@ test("notification inbox and push setup copy is covered by the app-level bilingu
     "Read"
   ],
   [
-    "فعّلي إشعارات الهاتف لهذا الحساب أولًا.",
+    "يرجى تفعيل إشعارات الهاتف لهذا الحساب أولًا.",
     "Enable phone notifications for this account first."
   ],
   [
@@ -338,11 +338,11 @@ test("notification inbox and push setup copy is covered by the app-level bilingu
     "Sending a test notification to your device…"
   ],
   [
-    "تم إرسال إشعار الاختبار. تحققي من شاشة الهاتف؛ وقد يتأخر وصوله قليلًا.",
+    "تم إرسال إشعار الاختبار. يرجى التحقق من شاشة الهاتف؛ وقد يتأخر وصوله قليلًا.",
     "Test notification sent. Check your phone; delivery may take a moment."
   ],
   [
-    "تعذر تأكيد إرسال إشعار الاختبار. تأكدي من تفعيل خدمة الخادم وصلاحية إرسال FCM.",
+    "تعذر تأكيد إرسال إشعار الاختبار. يرجى التأكد من تفعيل خدمة الخادم وصلاحية إرسال FCM.",
     "Could not confirm the test notification. Check that the server service and FCM sending permission are enabled."
   ],
   [
@@ -366,7 +366,7 @@ test("notification inbox and push setup copy is covered by the app-level bilingu
     "Could not enable phone notifications. Firebase must be configured for Android/iOS, then the app rebuilt."
   ],
   [
-    "تعذر تحديث تسجيل جهاز الإشعارات. افتحي مركز الإشعارات وأعيدي المحاولة.",
+    "تعذر تحديث تسجيل جهاز الإشعارات. يرجى فتح مركز الإشعارات وإعادة المحاولة.",
     "Could not refresh this device's notification registration. Open the notification center and try again."
   ]
 ];

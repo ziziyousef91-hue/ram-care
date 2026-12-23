@@ -81,17 +81,17 @@ async function getFirebaseSigningKeys() {
   const response = await fetch("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com", {
     headers: { accept: "application/json" },
   });
-  if (!response.ok) fail("unavailable", "تعذر التحقق الآمن من جلسة Firebase. حاولي مرة أخرى.", 503);
+  if (!response.ok) fail("unavailable", "تعذر التحقق الآمن من جلسة Firebase. يمكن المحاولة مرة أخرى.", 503);
   const result = await response.json();
   if (!Array.isArray(result.keys) || !result.keys.length) {
-    fail("unavailable", "مفاتيح التحقق من Firebase غير متاحة. حاولي مرة أخرى.", 503);
+    fail("unavailable", "مفاتيح التحقق من Firebase غير متاحة. يمكن المحاولة مرة أخرى.", 503);
   }
   cachedFirebaseKeys = { keys: result.keys, until: Date.now() + 30 * 60 * 1000 };
   return cachedFirebaseKeys.keys;
 }
 async function verifyFirebaseIdToken(token) {
   const parts = typeof token === "string" ? token.split(".") : [];
-  if (parts.length !== 3) fail("unauthenticated", "سجّلي الدخول مرة أخرى.", 401);
+  if (parts.length !== 3) fail("unauthenticated", "يرجى تسجيل الدخول مرة أخرى.", 401);
   let header;
   let payload;
   try {
@@ -386,7 +386,7 @@ async function googleJson(env, url, options = {}) {
       : response.status === 404 ? 404 : response.status === 409 || response.status === 412 ? 409 : 503;
     const code = response.status === 404 ? "not-found" : response.status === 409 || response.status === 412 ? "aborted" : "unavailable";
     const message = response.status === 404 ? "السجل المطلوب غير موجود."
-      : response.status === 409 || response.status === 412 ? "تم تغيير البيانات بالتزامن. أعيدي المحاولة."
+      : response.status === 409 || response.status === 412 ? "تم تغيير البيانات بالتزامن. يرجى إعادة المحاولة."
       : "تعذر الوصول إلى خدمة البيانات الموثوقة. لم يتم تأكيد أي تغيير.";
     const error = new ApiError(code, message, status);
     error.diagnosticCode = response.status === 401 ? "firestore_auth_rejected"
@@ -640,7 +640,7 @@ async function requireBookingManagementAccess(env, tokenClaims) {
     return;
   }
   if (tokenClaims.email_verified !== true) {
-    fail("failed-precondition", "أكدي البريد الإلكتروني قبل إدارة المواعيد.", 409);
+    fail("failed-precondition", "يرجى تأكيد البريد الإلكتروني قبل إدارة المواعيد.", 409);
   }
   const user = await authUserByUid(env, tokenClaims.sub);
   if (user.disabled || !user.emailVerified || user.customClaims.admin === true) {
@@ -763,7 +763,7 @@ async function updateBookingStatus(env, tokenClaims, data) {
       fail("failed-precondition", "تعذر إعادة قراءة الموعد بأمان؛ لم يتغير.", 409);
     }
     const booking = bookingSnapshot.data;
-    if (booking.status === "ملغي") fail("failed-precondition", "هذا الموعد ملغي؛ أنشئي طلبًا جديدًا بدل إعادة تفعيله.", 409);
+    if (booking.status === "ملغي") fail("failed-precondition", "هذا الموعد ملغي؛ يرجى إنشاء طلبًا جديدًا بدل إعادة تفعيله.", 409);
 
     const attemptLockPath = bookingSlotLockPath(booking);
     const lockSnapshot = await fsGet(env, attemptLockPath);
@@ -779,7 +779,7 @@ async function updateBookingStatus(env, tokenClaims, data) {
       id !== bookingId && row.branch === booking.branch && row.time === booking.time
       && isActiveConfirmedBooking(row)
     );
-    if (conflictingBooking) fail("already-exists", "هذا الوقت مؤكد بالفعل في الفرع المختار. اختاري وقتًا آخر.", 409);
+    if (conflictingBooking) fail("already-exists", "هذا الوقت مؤكد بالفعل في الفرع المختار. يرجى اختيار وقت آخر.", 409);
 
     const nextStatus = action === "arrive" ? "تم الدخول للطبيب" : "مؤكد";
     if (lockSnapshot && isActiveConfirmedBooking(booking)
@@ -803,7 +803,7 @@ async function updateBookingStatus(env, tokenClaims, data) {
       if (!(error instanceof ApiError) || error.code !== "aborted" || attempt === 1) throw error;
     }
   }
-  fail("aborted", "تغيّرت حالة الموعد بالتزامن. حدّثي القائمة ثم أعيدي المحاولة.", 409);
+  fail("aborted", "تغيّرت حالة الموعد بالتزامن. يرجى تحديث القائمة ثم إعادة المحاولة.", 409);
 }
 
 function validMedical(data) {
@@ -972,7 +972,7 @@ async function linkPatientAccountToRecord(env, claims, data) {
   await requireCurrentAdmin(env, claims);
   const email = normalizeEmail(data.email);
   const patientId = data.patientId;
-  if (!emailPattern.test(email) || email.length > 254) fail("invalid-argument", "أدخلي بريد مريض صالحًا.");
+  if (!emailPattern.test(email) || email.length > 254) fail("invalid-argument", "يرجى إدخال بريد مريض صالح.");
   if (!validDocumentId(patientId)) fail("invalid-argument", "معرّف ملف المريض غير صالح.");
   const contact = await fsGet(env, "ram_care_patient_contacts/" + patientId);
   if (!contact) fail("not-found", "ملف المريض المحدد غير موجود.", 404);
@@ -1001,8 +1001,8 @@ async function linkStaffAccountToRole(env, claims, data) {
   await requireCurrentAdmin(env, claims);
   const email = normalizeEmail(data.email);
   const role = data.role;
-  if (!emailPattern.test(email) || email.length > 254) fail("invalid-argument", "أدخلي بريد موظف صالحًا.");
-  if (typeof role !== "string" || !STAFF_ROLES.has(role)) fail("invalid-argument", "اختاري دور موظف مدعومًا.");
+  if (!emailPattern.test(email) || email.length > 254) fail("invalid-argument", "يرجى إدخال بريد موظف صالح.");
+  if (typeof role !== "string" || !STAFF_ROLES.has(role)) fail("invalid-argument", "يرجى اختيار دور موظف مدعوم.");
   if (role === "session_doctor") {
     const marker = await fsGet(env, SESSION_MARKER_PATH);
     if (!marker || marker.data.sessionsReady !== true || marker.data.invalidCount !== 0
@@ -1021,15 +1021,252 @@ async function linkStaffAccountToRole(env, claims, data) {
     if (sortedKeys(profile) !== "active,role" || !STAFF_ROLES.has(profile.role) || typeof profile.active !== "boolean") {
       fail("failed-precondition", "ملف الحساب غير متوافق أو غير سليم؛ لم يتغير الدور.");
     }
-    if (profile.role !== role) fail("already-exists", "الحساب له دور آخر بالفعل؛ راجعيه صراحة قبل تغييره.", 409);
+    if (profile.role !== role) fail("already-exists", "الحساب له دور آخر بالفعل؛ يرجى مراجعة الدور صراحة قبل تغييره.", 409);
     if (profile.active !== true) fail("failed-precondition", "حساب الموظف معطّل ويحتاج مراجعة قبل إعادة التفعيل.");
     return { assigned: true, alreadyAssigned: true, role, uid: user.uid };
   }
   await fsSet(env, path, { role, active: true }, { createOnly: true });
   return { assigned: true, alreadyAssigned: false, role, uid: user.uid };
 }
+const ONBOARDING_CODES_PREFIX = "ram_care_onboarding_codes/";
+const ONBOARDING_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const DEFAULT_INVITE_EXPIRY_HOURS = 168; // 7 days
+const MAX_INVITE_EXPIRY_HOURS = 720; // 30 days
+
+function normalizeOnboardingCode(raw) {
+  if (typeof raw !== "string") return "";
+  return raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+function validateOnboardingCodeFormat(raw) {
+  const normalized = normalizeOnboardingCode(raw);
+  // Accepts RAM + 12 unambiguous chars (e.g. RAM-XXXX-XXXX-XXXX)
+  if (!/^RAM[A-HJ-NP-Z2-9]{12}$/.test(normalized)) return null;
+  return normalized;
+}
+
+function generateOnboardingCode() {
+  const bytes = new Uint8Array(12);
+  crypto.getRandomValues(bytes);
+  let body = "";
+  for (let i = 0; i < 12; i += 1) {
+    body += ONBOARDING_ALPHABET[bytes[i] % ONBOARDING_ALPHABET.length];
+  }
+  return "RAM-" + body.slice(0, 4) + "-" + body.slice(4, 8) + "-" + body.slice(8, 12);
+}
+
+async function hashOnboardingCode(raw) {
+  const normalized = validateOnboardingCodeFormat(raw);
+  if (!normalized) fail("invalid-argument", "صيغة رمز الدعوة غير صالحة. يجب أن يبدأ الرمز بـ RAM- ويتبع بـ 12 خانة.");
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("ram-clinics-onboarding-v1:" + normalized));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function safeExpiryIso(rawHours) {
+  const hours = rawHours == null ? DEFAULT_INVITE_EXPIRY_HOURS : Number(rawHours);
+  if (!Number.isFinite(hours) || hours < 1 || hours > MAX_INVITE_EXPIRY_HOURS) {
+    fail("invalid-argument", "مدة صلاحية رمز الدعوة يجب أن تكون بين ساعة واحدة و 30 يومًا.");
+  }
+  return new Date(Date.now() + Math.floor(hours) * 60 * 60 * 1000).toISOString();
+}
+
+async function createPatientInviteCode(env, claims, data) {
+  await requireCurrentAdmin(env, claims);
+  const patientId = data.patientId;
+  if (!validDocumentId(patientId)) fail("invalid-argument", "معرّف ملف المريض غير صالح.");
+  const contact = await fsGet(env, "ram_care_patient_contacts/" + patientId);
+  if (!contact) fail("not-found", "ملف المريض المحدد غير موجود.", 404);
+  if (typeof contact.data.name !== "string" || !contact.data.name.trim()
+    || typeof contact.data.phone !== "string" || !contact.data.phone.trim()) {
+    fail("failed-precondition", "بيانات اتصال المريض غير مكتملة.");
+  }
+  let boundEmail = "";
+  if (data.email != null && String(data.email).trim() !== "") {
+    boundEmail = normalizeEmail(data.email);
+    if (!emailPattern.test(boundEmail) || boundEmail.length > 254) {
+      fail("invalid-argument", "صيغة البريد الإلكتروني المربوط بالرمز غير صالحة.");
+    }
+  }
+  const expiresAt = safeExpiryIso(data.expiresInHours);
+  const code = generateOnboardingCode();
+  const codeHash = await hashOnboardingCode(code);
+  const nowIso = new Date().toISOString();
+  await fsSet(env, ONBOARDING_CODES_PREFIX + codeHash, {
+    type: "patient",
+    patientId,
+    boundEmail,
+    used: false,
+    usedByUid: "",
+    usedAt: "",
+    createdByUid: claims.sub,
+    createdAt: nowIso,
+    expiresAt,
+  }, { createOnly: true });
+  return {
+    created: true,
+    type: "patient",
+    patientId,
+    code,
+    expiresAt,
+    boundEmail: boundEmail || null,
+    message: "تم إنشاء رمز ربط المريض بنجاح. يُستخدم الرمز مرة واحدة فقط.",
+  };
+}
+
+async function redeemPatientInviteCode(env, claims, data) {
+  if (claims.email_verified !== true) {
+    fail("failed-precondition", "يرجى تأكيد البريد الإلكتروني أولًا قبل تفعيل رمز الربط.", 409);
+  }
+  const codeHash = await hashOnboardingCode(data.code);
+  const user = await authUserByUid(env, claims.sub);
+  if (user.disabled || !user.emailVerified || user.customClaims.admin === true) {
+    fail("permission-denied", "هذا الحساب غير مؤهل للربط بملف مريض.", 403);
+  }
+  const codePath = ONBOARDING_CODES_PREFIX + codeHash;
+  const codeDoc = await fsGet(env, codePath);
+  if (!codeDoc) fail("not-found", "رمز الربط غير صحيح أو غير موجود.", 404);
+  const record = codeDoc.data || {};
+  if (record.type !== "patient" || !validDocumentId(record.patientId)) {
+    fail("failed-precondition", "رمز الدعوة هذا ليس مخصصًا لربط ملف مريض.", 409);
+  }
+  if (record.used === true) {
+    fail("already-exists", "تم استخدام رمز الربط هذا مسبقًا. يرجى طلب رمز جديد من الاستقبال.", 409);
+  }
+  const expiresMs = Date.parse(record.expiresAt || "");
+  if (!Number.isFinite(expiresMs) || expiresMs <= Date.now()) {
+    fail("failed-precondition", "انتهت صلاحية رمز الربط. يرجى طلب رمز جديد من الاستقبال.", 409);
+  }
+  const userEmail = normalizeEmail(user.email);
+  if (record.boundEmail && normalizeEmail(record.boundEmail) !== userEmail) {
+    fail("permission-denied", "رمز الربط مخصص لبريد إلكتروني آخر.", 403);
+  }
+  const contact = await fsGet(env, "ram_care_patient_contacts/" + record.patientId);
+  if (!contact) fail("not-found", "ملف المريض المرتبط بالرمز غير موجود حاليًا.", 404);
+  const profilePath = USER_PROFILE_PREFIX + user.uid;
+  const existingProfile = await fsGet(env, profilePath);
+  if (existingProfile) {
+    const profile = existingProfile.data || {};
+    if (profile.role !== "patient") {
+      fail("already-exists", "الحساب مرتبط بدور موظف ولا يمكن تحويله إلى حساب مريض.", 409);
+    }
+    if (profile.patientId !== record.patientId) {
+      fail("already-exists", "الحساب مرتبط بالفعل بملف مريض آخر.", 409);
+    }
+    fail("already-exists", "الحساب مرتبط بهذا الملف مسبقًا.", 409);
+  }
+  const nowIso = new Date().toISOString();
+  await fsCommit(env, [
+    makeWrite(codePath, { ...record, used: true, usedByUid: user.uid, usedAt: nowIso }, codeDoc, { mustExist: true }),
+    makeWrite(profilePath, { role: "patient", active: true, patientId: record.patientId }, null, { createOnly: true }),
+  ]);
+  return {
+    linked: true,
+    patientId: record.patientId,
+    message: "تم ربط الحساب بملف المريض بنجاح.",
+  };
+}
+
+async function createStaffInviteCode(env, claims, data) {
+  await requireCurrentAdmin(env, claims);
+  const role = data.role;
+  if (typeof role !== "string" || !STAFF_ROLES.has(role)) {
+    fail("invalid-argument", "يرجى اختيار دور موظف مدعوم.");
+  }
+  if (role === "session_doctor") {
+    const marker = await fsGet(env, SESSION_MARKER_PATH);
+    if (!marker || marker.data.sessionsReady !== true || marker.data.invalidCount !== 0
+      || !Number.isInteger(marker.data.sessionsCount) || marker.data.sessionsCount < 0) {
+      fail("failed-precondition", "يجب اجتياز فحص سجلات الجلسات قبل إنشاء دعوة طبيب جلسات.", 409);
+    }
+  }
+  let boundEmail = "";
+  if (data.email != null && String(data.email).trim() !== "") {
+    boundEmail = normalizeEmail(data.email);
+    if (!emailPattern.test(boundEmail) || boundEmail.length > 254) {
+      fail("invalid-argument", "صيغة البريد الإلكتروني المربوط بالدعوة غير صالحة.");
+    }
+  }
+  const expiresAt = safeExpiryIso(data.expiresInHours);
+  const code = generateOnboardingCode();
+  const codeHash = await hashOnboardingCode(code);
+  const nowIso = new Date().toISOString();
+  await fsSet(env, ONBOARDING_CODES_PREFIX + codeHash, {
+    type: "staff",
+    role,
+    boundEmail,
+    used: false,
+    usedByUid: "",
+    usedAt: "",
+    createdByUid: claims.sub,
+    createdAt: nowIso,
+    expiresAt,
+  }, { createOnly: true });
+  return {
+    created: true,
+    type: "staff",
+    role,
+    code,
+    expiresAt,
+    boundEmail: boundEmail || null,
+    message: "تم إنشاء رمز دعوة الموظف بنجاح. يُستخدم الرمز مرة واحدة فقط.",
+  };
+}
+
+async function redeemStaffInviteCode(env, claims, data) {
+  if (claims.email_verified !== true) {
+    fail("failed-precondition", "يرجى تأكيد البريد الإلكتروني أولًا قبل تفعيل رمز الدعوة.", 409);
+  }
+  const codeHash = await hashOnboardingCode(data.code);
+  const user = await authUserByUid(env, claims.sub);
+  if (user.disabled || !user.emailVerified || user.customClaims.admin === true) {
+    fail("permission-denied", "هذا الحساب غير مؤهل لتفعيل صلاحية موظف.", 403);
+  }
+  const codePath = ONBOARDING_CODES_PREFIX + codeHash;
+  const codeDoc = await fsGet(env, codePath);
+  if (!codeDoc) fail("not-found", "رمز الدعوة غير صحيح أو غير موجود.", 404);
+  const record = codeDoc.data || {};
+  if (record.type !== "staff" || typeof record.role !== "string" || !STAFF_ROLES.has(record.role)) {
+    fail("failed-precondition", "رمز الدعوة هذا ليس مخصصًا لتفعيل حساب موظف.", 409);
+  }
+  if (record.used === true) {
+    fail("already-exists", "تم استخدام رمز الدعوة هذا مسبقًا. يرجى طلب رمز جديد من المدير.", 409);
+  }
+  const expiresMs = Date.parse(record.expiresAt || "");
+  if (!Number.isFinite(expiresMs) || expiresMs <= Date.now()) {
+    fail("failed-precondition", "انتهت صلاحية رمز الدعوة. يرجى طلب رمز جديد من المدير.", 409);
+  }
+  const userEmail = normalizeEmail(user.email);
+  if (record.boundEmail && normalizeEmail(record.boundEmail) !== userEmail) {
+    fail("permission-denied", "رمز الدعوة مخصص لبريد إلكتروني آخر.", 403);
+  }
+  if (record.role === "session_doctor") {
+    const marker = await fsGet(env, SESSION_MARKER_PATH);
+    if (!marker || marker.data.sessionsReady !== true || marker.data.invalidCount !== 0
+      || !Number.isInteger(marker.data.sessionsCount) || marker.data.sessionsCount < 0) {
+      fail("failed-precondition", "يجب اجتياز فحص سجلات الجلسات قبل تفعيل دور طبيب الجلسات.", 409);
+    }
+  }
+  const profilePath = USER_PROFILE_PREFIX + user.uid;
+  const existingProfile = await fsGet(env, profilePath);
+  if (existingProfile) {
+    fail("already-exists", "الحساب مرتبط بدور سابق بالفعل؛ يلزم مراجعة المدير قبل أي تغيير.", 409);
+  }
+  const nowIso = new Date().toISOString();
+  // Role comes strictly from the server-stored invite record, never from client input.
+  await fsCommit(env, [
+    makeWrite(codePath, { ...record, used: true, usedByUid: user.uid, usedAt: nowIso }, codeDoc, { mustExist: true }),
+    makeWrite(profilePath, { role: record.role, active: true }, null, { createOnly: true }),
+  ]);
+  return {
+    assigned: true,
+    role: record.role,
+    uid: user.uid,
+    message: "تم تفعيل صلاحية الموظف بنجاح.",
+  };
+}
+
 async function listMyPatientBookings(env, claims) {
-  if (claims.email_verified !== true) fail("failed-precondition", "أكدي البريد قبل عرض المواعيد.", 409);
+  if (claims.email_verified !== true) fail("failed-precondition", "يرجى تأكيد البريد الإلكتروني قبل عرض المواعيد.", 409);
   const profileDoc = await fsGet(env, USER_PROFILE_PREFIX + claims.sub);
   if (!profileDoc) fail("permission-denied", "هذا الحساب غير مرتبط بملف مريض.", 403);
   const profile = profileDoc.data;
@@ -1088,7 +1325,7 @@ async function updateMyAssignedSessionStatus(env, claims, data) {
   const existing = await fsGet(env, path);
   if (!existing) fail("not-found", "الجلسة غير موجودة.", 404);
   if (existing.data.doctorUid !== uid) fail("permission-denied", "الجلسة غير مرتبطة بحسابك.", 403);
-  if (!validSessionRecord(data.sessionId, existing.data)) fail("failed-precondition", "سجل الجلسة غير سليم؛ راجعي المدير.");
+  if (!validSessionRecord(data.sessionId, existing.data)) fail("failed-precondition", "سجل الجلسة غير سليم؛ يرجى مراجعة المدير.");
   await fsCommit(env, [firestoreDocumentFromSnapshot(path, {
     status: data.status,
     updatedAt: new Date().toISOString(),
@@ -1102,12 +1339,12 @@ async function createManagerCandidate(env, claims, data) {
   const actor = await requireCurrentAdmin(env, claims);
   const registry = await requireInitializedManagerRegistry(env, actor.uid);
   const email = normalizeEmail(data.email);
-  if (!emailPattern.test(email) || email.length > 254) fail("invalid-argument", "أدخلي بريدًا إلكترونيًا صالحًا.");
+  if (!emailPattern.test(email) || email.length > 254) fail("invalid-argument", "يرجى إدخال بريدًا إلكترونيًا صالحًا.");
   const user = await authUserByEmail(env, email);
   if (user.disabled || !user.emailVerified || !user.email || normalizeEmail(user.email) !== email || user.customClaims.admin === true) {
     fail("failed-precondition", "يجب أن يكون حساب المالك موجودًا ومفعّلًا ومؤكد البريد وألا يكون مديرًا قائمًا.");
   }
-  if (await fsGet(env, USER_PROFILE_PREFIX + user.uid)) fail("failed-precondition", "للحساب دور موظف أو مريض؛ استخدمي حساب مدير منفصل.");
+  if (await fsGet(env, USER_PROFILE_PREFIX + user.uid)) fail("failed-precondition", "للحساب دور موظف أو مريض؛ يرجى استخدام حساب مدير منفصل.");
   if (await fsGet(env, CANDIDATE_PREFIX + user.uid)) fail("already-exists", "يوجد ترشيح سابق لهذا الحساب.", 409);
   await fsSet(env, CANDIDATE_PREFIX + user.uid, { email, createdBy: actor.uid, status: "pending" }, { createOnly: true });
   return { uid: user.uid, email, activated: false, awaitingManagerApproval: true };
@@ -1116,7 +1353,7 @@ async function grantManagerRole(env, claims, data) {
   const actor = await requireCurrentAdmin(env, claims);
   let registry = await requireInitializedManagerRegistry(env, actor.uid);
   const uid = data.uid;
-  if (!validUid(uid) || uid === actor.uid) fail("invalid-argument", "اختاري حساب مرشح مختلفًا وصالحًا.");
+  if (!validUid(uid) || uid === actor.uid) fail("invalid-argument", "يرجى اختيار حساب مرشح مختلفًا وصالحًا.");
   const target = await authUserByUid(env, uid);
   if (!target.email || target.disabled || !target.emailVerified) fail("failed-precondition", "يجب تأكيد بريد المرشح وأن يكون حسابه مفعّلًا.");
   if (target.customClaims.admin === true) fail("already-exists", "هذا الحساب لديه صلاحية مدير بالفعل.", 409);
@@ -1125,7 +1362,7 @@ async function grantManagerRole(env, claims, data) {
   const candidate = candidateDoc?.data;
   if (!candidate || candidate.status !== "pending" || typeof candidate.createdBy !== "string"
     || candidate.email !== normalizeEmail(target.email)) fail("failed-precondition", "لا يمكن منح الصلاحية إلا لمرشح مُسجّل ومؤكد من مسار التسليم الآمن.");
-  if (await fsGet(env, USER_PROFILE_PREFIX + uid)) fail("failed-precondition", "للحساب ملف موظف أو مريض؛ استخدمي حساب مدير منفصل.");
+  if (await fsGet(env, USER_PROFILE_PREFIX + uid)) fail("failed-precondition", "للحساب ملف موظف أو مريض؛ يرجى استخدام حساب مدير منفصل.");
   if (!Array.isArray(registry.data.activeUids) || registry.data.activeUids.includes(uid)) {
     fail("already-exists", "الحساب موجود بالفعل في سجل المديرين.", 409);
   }
@@ -1155,7 +1392,7 @@ async function grantManagerRole(env, claims, data) {
         ]);
       }
     } catch {}
-    fail("unavailable", "تعذر إكمال منح صلاحية المدير. أُغلقت علامة الوصول احتياطيًا إن أمكن؛ أعيدي الفحص قبل المحاولة.", 503);
+    fail("unavailable", "تعذر إكمال منح صلاحية المدير. أُغلقت علامة الوصول احتياطيًا إن أمكن؛ يرجى إعادة الفحص قبل المحاولة.", 503);
   }
   return { success: true, uid, email: target.email, role: "admin" };
 }
@@ -1197,7 +1434,7 @@ async function revokeManagerRole(env, claims, data) {
     await authSetClaims(env, uid, remainingClaims);
     await authRevokeRefreshTokens(env, uid);
   } catch {
-    fail("unavailable", "تم إغلاق وصول Firestore، لكن تنظيف مطالبة Auth لم يكتمل؛ أعيدي محاولة السحب.", 503);
+    fail("unavailable", "تم إغلاق وصول Firestore، لكن تنظيف مطالبة Auth لم يكتمل؛ يرجى إعادة محاولة السحب.", 503);
   }
   return { success: true, uid, email: target.email || "", role: "unassigned" };
 }
@@ -1292,14 +1529,14 @@ async function initializeFirstOwner(env, tokenClaims, data) {
   const uid = tokenClaims.sub;
   const email = normalizeEmail(tokenClaims.email);
   if (tokenClaims.email_verified !== true || !emailPattern.test(email)) {
-    fail("failed-precondition", "أكدي بريد حساب المالك قبل تفعيل الإدارة.", 409);
+    fail("failed-precondition", "يرجى تأكيد بريد حساب المالك قبل تفعيل الإدارة.", 409);
   }
   if (!isApprovedFirstOwnerEmail(email)) {
     fail("permission-denied", "تهيئة أول مالك مقصورة على بريد مالك العيادة المعتمد. / First-owner setup is restricted to the approved clinic owner email.", 403);
   }
   if (data.confirmProjectId !== APPROVED_PROJECT_ID || normalizeEmail(data.confirmOwnerEmail) !== email
     || data.confirmed !== true) {
-    fail("failed-precondition", "اكتبي معرّف مشروع Firebase والبريد نفسه وأكدي الطلب صراحة قبل تهيئة أول مالك.", 409);
+    fail("failed-precondition", "يرجى إدخال معرّف مشروع Firebase والبريد نفسه وتأكيد الطلب صراحة قبل تهيئة أول مالك.", 409);
   }
   const owner = await authUserByUid(env, uid);
   if (owner.disabled || !owner.emailVerified || normalizeEmail(owner.email) !== email || owner.customClaims.admin === true) {
@@ -1311,7 +1548,7 @@ async function initializeFirstOwner(env, tokenClaims, data) {
     let parsed = {};
     try { parsed = item.customAttributes ? JSON.parse(item.customAttributes) : {}; } catch { return true; }
     return parsed && parsed.admin === true;
-  })) fail("failed-precondition", "يوجد حساب لديه مطالبة مدير بالفعل؛ استخدمي مسار نقل إدارة مُراجع.", 409);
+  })) fail("failed-precondition", "يوجد حساب لديه مطالبة مدير بالفعل؛ يرجى استخدام مسار نقل إدارة مُراجع.", 409);
   const [profile, marker, candidate] = await Promise.all([
     fsGet(env, USER_PROFILE_PREFIX + uid),
     fsGet(env, ADMIN_MARKER_PREFIX + uid),
@@ -1406,16 +1643,16 @@ function publicBookingValidationMessage(reason) {
     invalid_payload: "البيانات المرسلة غير مكتملة أو غير صحيحة.",
     unknown_field: "تعذر قبول الطلب بسبب وجود بيانات غير مسموح بها.",
     consent_required: "يرجى الموافقة على استخدام بيانات التواصل لإرسال طلب الحجز.",
-    invalid_name: "اكتبي الاسم بشكل صحيح.",
-    invalid_phone: "راجعي رقم الهاتف أو واتساب.",
-    invalid_branch: "اختاري فرعًا من القائمة.",
-    invalid_visit_type: "اختاري نوع الزيارة من القائمة.",
-    invalid_date: "اختاري تاريخًا صحيحًا.",
-    date_out_of_range: "اختاري تاريخًا من اليوم وحتى 90 يومًا قادمًا.",
-    invalid_time: "اختاري وقتًا من القائمة.",
-    time_in_past: "اختاري وقتًا لاحقًا؛ الموعد المحدد مرّ بالفعل.",
+    invalid_name: "يرجى إدخال الاسم بشكل صحيح.",
+    invalid_phone: "يرجى مراجعة رقم الهاتف أو واتساب.",
+    invalid_branch: "يرجى اختيار فرعًا من القائمة.",
+    invalid_visit_type: "يرجى اختيار نوع الزيارة من القائمة.",
+    invalid_date: "يرجى اختيار تاريخًا صحيحًا.",
+    date_out_of_range: "يرجى اختيار تاريخًا من اليوم وحتى 90 يومًا قادمًا.",
+    invalid_time: "يرجى اختيار وقتًا من القائمة.",
+    time_in_past: "يرجى اختيار وقتًا لاحقًا؛ الموعد المحدد مرّ بالفعل.",
   };
-  return messages[reason] || "راجعي البيانات ثم حاولي مرة أخرى.";
+  return messages[reason] || "يرجى مراجعة البيانات ثم يمكن المحاولة مرة أخرى.";
 }
 async function rateLimitHmacHex(env, ip) {
   const secret = env.RAM_CLINICS_RATE_LIMIT_HASH_SECRET;
@@ -1483,7 +1720,7 @@ const PUSH_NOTIFICATION_COPY = Object.freeze({
   }),
   bookingUpdated: Object.freeze({
     title: "تحديث الموعد / Appointment update",
-    body: "تم تحديث حالة موعدك. افتحي التطبيق للتفاصيل / Your appointment was updated. Open the app for details.",
+    body: "تم تحديث حالة موعدك. يرجى فتح التطبيق للتفاصيل / Your appointment was updated. Open the app for details.",
     type: "booking",
   }),
   sessionAssigned: Object.freeze({
@@ -1583,7 +1820,7 @@ async function sendTestPushToMyDevice(env, claims, data) {
   if (!device || device.data.ownerUid !== actor.uid
     || !["android", "ios"].includes(device.data.platform)
     || typeof device.data.token !== "string" || !device.data.token.length) {
-    fail("failed-precondition", "فعّلي إشعارات الهاتف على هذا الجهاز أولًا.");
+    fail("failed-precondition", "يرجى تفعيل إشعارات الهاتف على هذا الجهاز أولًا.");
   }
 
   const notificationId = crypto.randomUUID().replace(/-/g, "");
@@ -1598,7 +1835,7 @@ async function sendTestPushToMyDevice(env, claims, data) {
 
   const delivered = await sendFcmNotification(env, device.data.token, PUSH_NOTIFICATION_COPY.testPush);
   if (!delivered) {
-    fail("unavailable", "تم حفظ إشعار الاختبار داخل التطبيق، لكن تعذر تأكيد إرساله للهاتف. راجعي إعداد FCM وصلاحيات حساب الخدمة.", 503);
+    fail("unavailable", "تم حفظ إشعار الاختبار داخل التطبيق، لكن تعذر تأكيد إرساله للهاتف. يرجى مراجعة إعداد FCM وصلاحيات حساب الخدمة.", 503);
   }
   return { success: true, notificationId, platform: device.data.platform };
 }
@@ -1753,7 +1990,7 @@ async function submitPublicBooking(env, request, input) {
     // The public route must not reserve a slot over a confirmed, active appointment.
     const sameDate = await fsQueryEqual(env, "ram_care_bookings", "date", validation.data.date, 501);
     if (sameDate.length >= 501) {
-      return { status: 503, body: { success: false, message: "تعذر التحقق من المواعيد المؤكدة بأمان. لم يتم إرسال الطلب؛ حاولي لاحقًا." } };
+      return { status: 503, body: { success: false, message: "تعذر التحقق من المواعيد المؤكدة بأمان. لم يتم إرسال الطلب؛ يمكن المحاولة لاحقًا." } };
     }
     const slotAlreadyConfirmed = sameDate.some(({ data }) =>
       data.branch === validation.data.branch
@@ -1761,7 +1998,7 @@ async function submitPublicBooking(env, request, input) {
       && isActiveConfirmedBooking(data)
     );
     if (slotAlreadyConfirmed) {
-      return { status: 409, body: { success: false, message: "هذا الوقت مؤكد بالفعل في الفرع المختار. اختاري وقتًا آخر." } };
+      return { status: 409, body: { success: false, message: "هذا الوقت مؤكد بالفعل في الفرع المختار. يرجى اختيار وقت آخر." } };
     }
     const bookingId = crypto.randomUUID().replace(/-/g, "");
     await fsSet(env, "ram_care_bookings/" + bookingId, {
@@ -1783,8 +2020,8 @@ async function submitPublicBooking(env, request, input) {
       body: {
         success: false,
         message: error instanceof ApiError && error.status === 409
-          ? "تغيّرت حالة المواعيد أثناء التحقق. لم يتم تأكيد الحجز؛ حاولي مرة أخرى."
-          : "تعذر إرسال الطلب حاليًا. جرّبي مرة أخرى بعد قليل.",
+          ? "تغيّرت حالة المواعيد أثناء التحقق. لم يتم تأكيد الحجز؛ يمكن المحاولة مرة أخرى."
+          : "تعذر إرسال الطلب حاليًا. يمكن المحاولة مرة أخرى بعد قليل.",
       },
     };
   }
@@ -1825,6 +2062,10 @@ async function handleCallable(env, tokenClaims, name, data) {
     case "auditAndApproveStaffReadiness": return auditAndApproveStaffReadiness(env, tokenClaims);
     case "linkPatientAccountToRecord": return linkPatientAccountToRecord(env, tokenClaims, data);
     case "linkStaffAccountToRole": return linkStaffAccountToRole(env, tokenClaims, data);
+    case "createPatientInviteCode": return createPatientInviteCode(env, tokenClaims, data);
+    case "redeemPatientInviteCode": return redeemPatientInviteCode(env, tokenClaims, data);
+    case "createStaffInviteCode": return createStaffInviteCode(env, tokenClaims, data);
+    case "redeemStaffInviteCode": return redeemStaffInviteCode(env, tokenClaims, data);
     case "auditAndApproveSessionDoctors": return auditAndApproveSessionDoctors(env, tokenClaims);
     case "initializeManagerRegistry": return initializeManagerRegistry(env, tokenClaims, data);
     case "createManagerCandidate": return createManagerCandidate(env, tokenClaims, data);
@@ -1843,7 +2084,7 @@ async function handleCallable(env, tokenClaims, name, data) {
 async function readJsonBody(request, maximumBytes = MAX_BODY_BYTES) {
   const contentType = (request.headers.get("content-type") || "").toLowerCase();
   if (!contentType.split(";")[0].trim().startsWith("application/json")) {
-    fail("invalid-argument", "نوع الطلب غير مدعوم؛ استخدمي JSON.", 415);
+    fail("invalid-argument", "نوع الطلب غير مدعوم؛ يرجى استخدام JSON.", 415);
   }
   const declaredLength = Number(request.headers.get("content-length") || 0);
   if (declaredLength > maximumBytes) fail("invalid-argument", "حجم الطلب أكبر من المسموح.", 413);
@@ -2052,7 +2293,7 @@ export async function handleRamClinicsApiRequest(request, env, url = new URL(req
       // Validate request format before reporting the feature gate; this does not access Firebase.
       const contentType = (request.headers.get("content-type") || "").toLowerCase();
       if (!contentType.split(";")[0].trim().startsWith("application/json")) {
-        return send({ success: false, message: "نوع الطلب غير مدعوم؛ استخدمي JSON." }, 415);
+        return send({ success: false, message: "نوع الطلب غير مدعوم؛ يرجى استخدام JSON." }, 415);
       }
       // Fail closed: public booking stays disabled unless the clinic explicitly opens the gate.
       if (env.RAM_CLINICS_PUBLIC_BOOKING_ENABLED !== "true") {
@@ -2070,13 +2311,13 @@ export async function handleRamClinicsApiRequest(request, env, url = new URL(req
     } catch (error) {
       return send({
         success: false,
-        message: error instanceof ApiError ? error.message : "تعذر إرسال الطلب حاليًا. جرّبي مرة أخرى بعد قليل.",
+        message: error instanceof ApiError ? error.message : "تعذر إرسال الطلب حاليًا. يمكن المحاولة مرة أخرى بعد قليل.",
       }, error instanceof ApiError ? error.status : 503);
     }
   }
   const authHeader = request.headers.get("authorization") || "";
   const tokenMatch = /^Bearer\s+(.+)$/iu.exec(authHeader);
-  if (!tokenMatch) return send({ error: { code: "unauthenticated", message: "سجّلي الدخول مرة أخرى." } }, 401);
+  if (!tokenMatch) return send({ error: { code: "unauthenticated", message: "يرجى تسجيل الدخول مرة أخرى." } }, 401);
   try {
     const tokenClaims = await verifyFirebaseIdToken(tokenMatch[1]);
     const user = await authUserByUid(env, tokenClaims.sub);
