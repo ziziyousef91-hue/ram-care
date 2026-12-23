@@ -170,6 +170,10 @@ function startTestServer(html, adminImportHtml = html) {
       type: "text/javascript; charset=utf-8",
       body: readFileSync(new URL("../../public/patient-readiness-audit.js", import.meta.url), "utf8"),
     },
+    "/ram-clinics-phone-utils.mjs": {
+      type: "text/javascript; charset=utf-8",
+      body: readFileSync(new URL("../../public/ram-clinics-phone-utils.mjs", import.meta.url), "utf8"),
+    },
     "/manifest.json": {
       type: "application/manifest+json; charset=utf-8",
       body: readFileSync(new URL("../../public/manifest.json", import.meta.url), "utf8"),
