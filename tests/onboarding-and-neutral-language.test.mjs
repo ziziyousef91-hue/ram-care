@@ -59,6 +59,19 @@ test("firestore.rules and firestore.roles-proposed.rules stay identical and lock
   }
 });
 
+test("Verified phone and email can access only role-authorized data; admin still requires verified email", () => {
+  const rules = read("firestore.rules");
+  const api = read("public/ram-clinics-api.js");
+  assert.match(rules, /function hasVerifiedContactMethod\(\)[\s\S]*?email_verified[\s\S]*?phone_number/);
+  assert.match(rules, /function hasActiveRole\(allowedRoles\)[\s\S]*?hasVerifiedContactMethod\(\)/);
+  assert.match(rules, /function isLinkedPatient\(patientId\)[\s\S]*?hasVerifiedContactMethod\(\)/);
+  assert.match(rules, /function isAdmin\(\)[\s\S]*?email_verified/);
+  assert.match(api, /function hasVerifiedAuthContact\(user\)[\s\S]*?user\.phoneNumber/);
+  assert.match(api, /async function requireBookingManagementAccess[\s\S]*?isVerifiedOnboardingIdentity\(tokenClaims, user\)/);
+  assert.match(api, /async function listMyPatientBookings[\s\S]*?isVerifiedOnboardingIdentity\(claims, user\)/);
+  assert.match(api, /async function requireSessionDoctor[\s\S]*?isVerifiedOnboardingIdentity\(claims, user\)/);
+});
+
 test("Worker API implements hashed single-use patient and staff invite-code onboarding", () => {
   const api = read("public/ram-clinics-api.js");
   for (const fn of [

@@ -44,6 +44,9 @@ test("phone-only identity can redeem unbound invite codes but cannot bypass emai
   const api = read("public/ram-clinics-api.js");
   assert.match(api, /function isVerifiedPhoneIdentity\(claims, user\)[\s\S]*?user\.phoneNumber === claims\.phone_number/);
   assert.match(api, /function isVerifiedOnboardingIdentity\(claims, user\)[\s\S]*?isVerifiedPhoneIdentity\(claims, user\)/);
+  assert.match(api, /phoneNumber: user\.phoneNumber \|\| ""/);
+  assert.match(api, /phoneNumber: target\.phoneNumber \|\| ""/);
+  assert.match(api, /function hasVerifiedAuthContact\(user\)[\s\S]*?user\.phoneNumber/);
   assert.match(api, /record\.boundEmail && \(!emailVerified \|\| normalizeEmail\(record\.boundEmail\) !== userEmail\)/);
   assert.match(api, /async function redeemPatientInviteCode[\s\S]*?user\.customClaims\.admin === true/);
   assert.match(api, /async function redeemStaffInviteCode[\s\S]*?user\.customClaims\.admin === true/);

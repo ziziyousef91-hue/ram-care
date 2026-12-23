@@ -547,6 +547,7 @@ async function authUserByUid(env, uid) {
     uid: user.localId || uid,
     email: user.email || "",
     emailVerified: user.emailVerified === true,
+    phoneNumber: user.phoneNumber || "",
     disabled: user.disabled === true,
     customClaims,
   };
@@ -566,9 +567,14 @@ async function authUserByEmail(env, email) {
     uid: target.localId || target.userId,
     email: target.email || "",
     emailVerified: target.emailVerified === true,
+    phoneNumber: target.phoneNumber || "",
     disabled: target.disabled === true,
     customClaims: customClaims && typeof customClaims === "object" && !Array.isArray(customClaims) ? customClaims : {},
   };
+}
+function hasVerifiedAuthContact(user) {
+  return Boolean(user && (user.emailVerified === true
+    || (typeof user.phoneNumber === "string" && /^\+[1-9]\d{7,14}$/.test(user.phoneNumber))));
 }
 async function authListUsers(env) {
   const all = [];
@@ -639,12 +645,9 @@ async function requireBookingManagementAccess(env, tokenClaims) {
     await requireCurrentAdmin(env, tokenClaims);
     return;
   }
-  if (tokenClaims.email_verified !== true) {
-    fail("failed-precondition", "يرجى تأكيد البريد الإلكتروني قبل إدارة المواعيد.", 409);
-  }
   const user = await authUserByUid(env, tokenClaims.sub);
-  if (user.disabled || !user.emailVerified || user.customClaims.admin === true) {
-    fail("permission-denied", "الحساب غير مؤهل لإدارة المواعيد.", 403);
+  if (user.disabled || user.customClaims.admin === true || !isVerifiedOnboardingIdentity(tokenClaims, user)) {
+    fail("permission-denied", "الحساب يحتاج بريدًا مؤكدًا أو رقم موبايل موثّقًا لإدارة المواعيد.", 403);
   }
   const profileDoc = await fsGet(env, USER_PROFILE_PREFIX + tokenClaims.sub);
   const profile = profileDoc?.data || {};
@@ -958,7 +961,7 @@ async function auditAndApproveSessionDoctors(env, claims) {
       try {
         const account = await userPromise;
         if (sortedKeys(account.profile) !== "active,role" || account.profile.role !== "session_doctor" || account.profile.active !== true
-          || account.user.disabled || !account.user.emailVerified || account.user.customClaims.admin === true) invalidCount += 1;
+          || account.user.disabled || !hasVerifiedAuthContact(account.user) || account.user.customClaims.admin === true) invalidCount += 1;
       } catch { invalidCount += 1; }
     }
   }
@@ -1277,7 +1280,10 @@ async function redeemStaffInviteCode(env, claims, data) {
 }
 
 async function listMyPatientBookings(env, claims) {
-  if (claims.email_verified !== true) fail("failed-precondition", "يرجى تأكيد البريد الإلكتروني قبل عرض المواعيد.", 409);
+  const user = await authUserByUid(env, claims.sub);
+  if (user.disabled || user.customClaims.admin === true || !isVerifiedOnboardingIdentity(claims, user)) {
+    fail("failed-precondition", "يرجى تأكيد البريد الإلكتروني أو التحقق من رقم الموبايل قبل عرض المواعيد.", 409);
+  }
   const profileDoc = await fsGet(env, USER_PROFILE_PREFIX + claims.sub);
   if (!profileDoc) fail("permission-denied", "هذا الحساب غير مرتبط بملف مريض.", 403);
   const profile = profileDoc.data;
@@ -1296,7 +1302,7 @@ async function listMyPatientBookings(env, claims) {
 async function requireSessionDoctor(env, claims) {
   if (claims.admin === true) fail("permission-denied", "يلزم حساب طبيب جلسات نشط.", 403);
   const user = await authUserByUid(env, claims.sub);
-  if (user.disabled || !user.emailVerified || user.customClaims.admin === true) {
+  if (user.disabled || !isVerifiedOnboardingIdentity(claims, user) || user.customClaims.admin === true) {
     fail("permission-denied", "الحساب غير مؤهل للوصول إلى جلسات الطبيب.", 403);
   }
   const profileDoc = await fsGet(env, USER_PROFILE_PREFIX + claims.sub);
@@ -1859,7 +1865,7 @@ async function safelyNotifyStaffOfNewBooking(env, bookingId) {
       if (sortedKeys(row.data) !== "active,role" || row.data.active !== true) continue;
       try {
         const user = await authUserByUid(env, row.id);
-        if (!user.disabled && user.emailVerified) recipients.add(row.id);
+        if (!user.disabled && hasVerifiedAuthContact(user)) recipients.add(row.id);
       } catch {}
     }
 
@@ -1910,7 +1916,7 @@ async function notifySessionAssigned(env, claims, data) {
     fail("failed-precondition", "حساب دكتور الجلسات غير معتمد؛ لم يتم إرسال إشعار.", 409);
   }
   const user = await authUserByUid(env, recipientUid);
-  if (user.disabled || !user.emailVerified || user.customClaims.admin === true) {
+  if (user.disabled || !hasVerifiedAuthContact(user) || user.customClaims.admin === true) {
     fail("failed-precondition", "حساب دكتور الجلسات غير مفعّل أو غير موثّق؛ لم يتم إرسال إشعار.", 409);
   }
 
@@ -1974,7 +1980,7 @@ async function safelyNotifyLinkedPatientOfBookingStatus(env, booking, bookingId)
     await Promise.all(recipients.map(async row => {
       try {
         const user = await authUserByUid(env, row.id);
-        if (user.disabled || !user.emailVerified) return;
+        if (user.disabled || !hasVerifiedAuthContact(user)) return;
         const notificationId = await buildNotificationEventId("booking-status", bookingId + "|" + String(booking.updatedAt || booking.status), row.id);
         await createAndDeliverUserNotification(env, row.id, PUSH_NOTIFICATION_COPY.bookingUpdated, notificationId);
       } catch (error) {
