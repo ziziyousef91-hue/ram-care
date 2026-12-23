@@ -1167,6 +1167,10 @@ async function redeemPatientInviteCode(env, claims, data) {
     }
     fail("already-exists", "الحساب مرتبط بهذا الملف مسبقًا.", 409);
   }
+  const profilesForPatient = await fsQueryEqual(env, "ram_care_users", "patientId", record.patientId, 1);
+  if (profilesForPatient.length) {
+    fail("already-exists", "ملف المريض مرتبط بحساب آخر بالفعل. سجّل الدخول بالحساب القديم واربط الموبايل من الملف الشخصي بدل إنشاء حساب جديد.", 409);
+  }
   const nowIso = new Date().toISOString();
   await fsCommit(env, [
     makeWrite(codePath, { ...record, used: true, usedByUid: user.uid, usedAt: nowIso }, codeDoc, { mustExist: true }),

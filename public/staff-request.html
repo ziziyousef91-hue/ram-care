@@ -53,6 +53,7 @@
       </form>
       <button class="secondary" id="toggleStaffPhoneAuth" type="button">دخول أو إنشاء حساب بالموبايل</button>
       <form id="staffPhoneAuthForm" hidden style="margin-top:12px;padding-top:12px;border-top:1px solid rgba(148,163,184,0.35);">
+        <p class="muted">لو عندك حساب موظف بالإيميل، ادخل به من لوحة RAM CLINICS واربط الموبايل من الملف الشخصي قبل استخدام هذه الطريقة لتجنب حساب منفصل.</p>
         <label for="staffPhoneNumber">رقم الموبايل المصري</label>
         <input id="staffPhoneNumber" type="tel" autocomplete="tel" inputmode="tel" maxlength="24" placeholder="01012345678" />
         <div id="staffPhoneRecaptcha"></div>
@@ -127,7 +128,10 @@
     } else {
       const app = initializeApp(firebaseConfig, "ramClinicsStaffRequestPortal");
       const auth = getAuth(app);
-      onAuthStateChanged(auth, user => window.RAM_CLINICS_LANGUAGE_SET_USER?.(user?.uid || null));
+      onAuthStateChanged(auth, user => {
+        window.RAM_CLINICS_LANGUAGE_SET_USER?.(user?.uid || null);
+        signOutButton.hidden = !user;
+      });
       await setPersistence(auth, browserLocalPersistence);
       submit.disabled = false;
 

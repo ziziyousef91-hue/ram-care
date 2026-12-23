@@ -54,6 +54,18 @@ test("phone-only identity can redeem unbound invite codes but cannot bypass emai
   assert.match(api, /async function grantManagerRole[\s\S]*?!target\.emailVerified/);
 });
 
+test("existing email accounts are guided to link phone and patient profiles cannot be duplicated", () => {
+  const index = read("public/index.html");
+  const patient = read("public/patient.html");
+  const staff = read("public/staff-request.html");
+  const api = read("public/ram-clinics-api.js");
+  assert.ok(index.includes("ادخل بالإيميل أولًا ثم اربط الرقم من الملف الشخصي"));
+  assert.ok(patient.includes("لتجنب إنشاء حساب مكرر"));
+  assert.ok(staff.includes("لتجنب حساب منفصل"));
+  assert.match(api, /async function redeemPatientInviteCode[\s\S]*?fsQueryEqual\(env, "ram_care_users", "patientId", record\.patientId, 1\)/);
+  assert.match(api, /ملف المريض مرتبط بحساب آخر بالفعل/);
+});
+
 test("existing email login remains available and roles stay independent from sign-in method", () => {
   const index = read("public/index.html");
   const patient = read("public/patient.html");
