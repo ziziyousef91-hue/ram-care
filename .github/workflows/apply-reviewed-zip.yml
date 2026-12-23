@@ -1,0 +1,75 @@
+name: Apply validated RAM CLINICS review archive
+
+on:
+  push:
+    branches:
+      - ram-care-security-launch-2026-12-09
+    paths:
+      - .github/workflows/apply-reviewed-zip.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  validate-and-apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out production branch
+        uses: actions/checkout@v4
+        with:
+          ref: ram-care-security-launch-2026-12-09
+          fetch-depth: 0
+
+      - name: Download and verify the exact reviewed archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 2 --retry-delay 2 \
+            'https://drive.google.com/uc?export=download&id=1SaXXaAZBLI1OMkFNnVLOVgISPX0A79Gl' \
+            --output /tmp/ram-care-review.zip
+          echo '6a5d18ddd059390380844e4adb88ecd6a95e184e7e1876785448dd13b5dd78ab  /tmp/ram-care-review.zip' | sha256sum --check
+          mkdir -p /tmp/ram-care-review
+          unzip -q /tmp/ram-care-review.zip -d /tmp/ram-care-review
+          test -f /tmp/ram-care-review/repo/public/ram-clinics-api.js
+          test -f /tmp/ram-care-review/repo/tests/onboarding-and-neutral-language.test.mjs
+
+      - name: Apply only the reviewed application and test files
+        shell: bash
+        run: |
+          set -euo pipefail
+          src=/tmp/ram-care-review/repo
+          cp "$src/docs/SPARK-ONBOARDING-DESIGN.md" docs/SPARK-ONBOARDING-DESIGN.md
+          cp "$src/firestore.roles-proposed.rules" firestore.roles-proposed.rules
+          cp "$src/firestore.rules" firestore.rules
+          cp "$src/public/booking.html" public/booking.html
+          cp "$src/public/index.html" public/index.html
+          cp "$src/public/manager-signup.html" public/manager-signup.html
+          cp "$src/public/patient.html" public/patient.html
+          cp "$src/public/ram-clinics-api.js" public/ram-clinics-api.js
+          cp "$src/public/ram-clinics-notifications.js" public/ram-clinics-notifications.js
+          cp "$src/public/staff-request.html" public/staff-request.html
+          cp "$src/tests/client-security-integration.test.mjs" tests/client-security-integration.test.mjs
+          cp "$src/tests/onboarding-and-neutral-language.test.mjs" tests/onboarding-and-neutral-language.test.mjs
+          cp "$src/tests/ram-clinics-notifications.test.mjs" tests/ram-clinics-notifications.test.mjs
+          git diff --check
+          node --test tests/client-security-integration.test.mjs tests/onboarding-and-neutral-language.test.mjs tests/ram-clinics-notifications.test.mjs
+
+      - name: Commit the tested changes on the original production branch
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git rm .github/workflows/apply-reviewed-zip.yml
+          git add docs/SPARK-ONBOARDING-DESIGN.md firestore.roles-proposed.rules firestore.rules \
+            public/booking.html public/index.html public/manager-signup.html public/patient.html \
+            public/ram-clinics-api.js public/ram-clinics-notifications.js public/staff-request.html \
+            tests/client-security-integration.test.mjs tests/onboarding-and-neutral-language.test.mjs \
+            tests/ram-clinics-notifications.test.mjs
+          git commit -m "Apply validated Spark onboarding and security UX review"
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
+            push origin HEAD:ram-care-security-launch-2026-12-09
