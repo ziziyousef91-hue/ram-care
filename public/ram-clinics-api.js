@@ -1171,10 +1171,17 @@ async function redeemPatientInviteCode(env, claims, data) {
   if (profilesForPatient.length) {
     fail("already-exists", "ملف المريض مرتبط بحساب آخر بالفعل. سجّل الدخول بالحساب القديم واربط الموبايل من الملف الشخصي بدل إنشاء حساب جديد.", 409);
   }
+  // A create-only link marker makes duplicate account linking race-safe: only one UID can claim a patientId.
+  const patientLinkPath = "ram_care_patient_account_links/" + record.patientId;
+  const existingPatientLink = await fsGet(env, patientLinkPath);
+  if (existingPatientLink) {
+    fail("already-exists", "ملف المريض مرتبط بحساب آخر بالفعل. سجّل الدخول بالحساب القديم واربط الموبايل من الملف الشخصي بدل إنشاء حساب جديد.", 409);
+  }
   const nowIso = new Date().toISOString();
   await fsCommit(env, [
     makeWrite(codePath, { ...record, used: true, usedByUid: user.uid, usedAt: nowIso }, codeDoc, { mustExist: true }),
     makeWrite(profilePath, { role: "patient", active: true, patientId: record.patientId }, null, { createOnly: true }),
+    makeWrite(patientLinkPath, { patientId: record.patientId, uid: user.uid, createdAt: nowIso }, null, { createOnly: true }),
   ]);
   return {
     linked: true,
