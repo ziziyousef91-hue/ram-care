@@ -1113,13 +1113,23 @@ async function createPatientInviteCode(env, claims, data) {
   };
 }
 
+function isVerifiedPhoneIdentity(claims, user) {
+  return Boolean(claims && typeof claims.phone_number === "string"
+    && /^\+[1-9]\d{7,14}$/.test(claims.phone_number)
+    && user && user.phoneNumber === claims.phone_number);
+}
+function isVerifiedOnboardingIdentity(claims, user) {
+  return Boolean((claims?.email_verified === true && user?.emailVerified === true)
+    || isVerifiedPhoneIdentity(claims, user));
+}
 async function redeemPatientInviteCode(env, claims, data) {
-  if (claims.email_verified !== true) {
-    fail("failed-precondition", "يرجى تأكيد البريد الإلكتروني أولًا قبل تفعيل رمز الربط.", 409);
-  }
   const codeHash = await hashOnboardingCode(data.code);
   const user = await authUserByUid(env, claims.sub);
-  if (user.disabled || !user.emailVerified || user.customClaims.admin === true) {
+  const emailVerified = claims.email_verified === true && user.emailVerified === true;
+  if (!isVerifiedOnboardingIdentity(claims, user)) {
+    fail("failed-precondition", "يرجى تأكيد البريد الإلكتروني أو التحقق من رقم الموبايل أولًا قبل تفعيل رمز الربط.", 409);
+  }
+  if (user.disabled || user.customClaims.admin === true) {
     fail("permission-denied", "هذا الحساب غير مؤهل للربط بملف مريض.", 403);
   }
   const codePath = ONBOARDING_CODES_PREFIX + codeHash;
@@ -1137,8 +1147,8 @@ async function redeemPatientInviteCode(env, claims, data) {
     fail("failed-precondition", "انتهت صلاحية رمز الربط. يرجى طلب رمز جديد من الاستقبال.", 409);
   }
   const userEmail = normalizeEmail(user.email);
-  if (record.boundEmail && normalizeEmail(record.boundEmail) !== userEmail) {
-    fail("permission-denied", "رمز الربط مخصص لبريد إلكتروني آخر.", 403);
+  if (record.boundEmail && (!emailVerified || normalizeEmail(record.boundEmail) !== userEmail)) {
+    fail("permission-denied", "رمز الربط مخصص لبريد إلكتروني مؤكد. يجب استخدام الحساب المرتبط بذلك البريد.", 403);
   }
   const contact = await fsGet(env, "ram_care_patient_contacts/" + record.patientId);
   if (!contact) fail("not-found", "ملف المريض المرتبط بالرمز غير موجود حاليًا.", 404);
@@ -1213,12 +1223,13 @@ async function createStaffInviteCode(env, claims, data) {
 }
 
 async function redeemStaffInviteCode(env, claims, data) {
-  if (claims.email_verified !== true) {
-    fail("failed-precondition", "يرجى تأكيد البريد الإلكتروني أولًا قبل تفعيل رمز الدعوة.", 409);
-  }
   const codeHash = await hashOnboardingCode(data.code);
   const user = await authUserByUid(env, claims.sub);
-  if (user.disabled || !user.emailVerified || user.customClaims.admin === true) {
+  const emailVerified = claims.email_verified === true && user.emailVerified === true;
+  if (!isVerifiedOnboardingIdentity(claims, user)) {
+    fail("failed-precondition", "يرجى تأكيد البريد الإلكتروني أو التحقق من رقم الموبايل أولًا قبل تفعيل رمز الدعوة.", 409);
+  }
+  if (user.disabled || user.customClaims.admin === true) {
     fail("permission-denied", "هذا الحساب غير مؤهل لتفعيل صلاحية موظف.", 403);
   }
   const codePath = ONBOARDING_CODES_PREFIX + codeHash;
@@ -1236,8 +1247,8 @@ async function redeemStaffInviteCode(env, claims, data) {
     fail("failed-precondition", "انتهت صلاحية رمز الدعوة. يرجى طلب رمز جديد من المدير.", 409);
   }
   const userEmail = normalizeEmail(user.email);
-  if (record.boundEmail && normalizeEmail(record.boundEmail) !== userEmail) {
-    fail("permission-denied", "رمز الدعوة مخصص لبريد إلكتروني آخر.", 403);
+  if (record.boundEmail && (!emailVerified || normalizeEmail(record.boundEmail) !== userEmail)) {
+    fail("permission-denied", "رمز الدعوة مخصص لبريد إلكتروني مؤكد. يجب استخدام الحساب المرتبط بذلك البريد.", 403);
   }
   if (record.role === "session_doctor") {
     const marker = await fsGet(env, SESSION_MARKER_PATH);

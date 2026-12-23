@@ -301,6 +301,19 @@
         <input id="ramLoginPassword" type="password" autocomplete="current-password" required />
         <button id="ramLoginSubmit" type="submit" disabled>تسجيل الدخول</button>
       </form>
+      <button type="button" class="secondary" id="ramShowPhoneLogin">تسجيل الدخول برقم الموبايل</button>
+      <form id="ramPhoneLoginForm" autocomplete="on" hidden>
+        <label for="ramLoginPhone">رقم الموبايل المصري</label>
+        <input id="ramLoginPhone" type="tel" autocomplete="tel" inputmode="tel" maxlength="24" placeholder="01012345678" />
+        <div id="ramPhoneRecaptcha"></div>
+        <div id="ramPhoneLoginCodeGroup" hidden>
+          <label for="ramLoginPhoneCode">كود التحقق المرسل برسالة SMS</label>
+          <input id="ramLoginPhoneCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" />
+        </div>
+        <button type="button" id="ramPhoneSendCode">إرسال كود SMS</button>
+        <button type="button" id="ramPhoneConfirmCode" hidden>تأكيد الكود والدخول</button>
+        <button type="button" class="secondary" id="ramPhoneBackToEmail">العودة للدخول بالإيميل</button>
+      </form>
       <a class="public-booking-link" href="./booking.html">أنا مريض وأريد حجز موعد بدون تسجيل دخول</a>
       <a class="public-booking-link" href="./patient.html">أنا مريض ولدي حساب — الدخول إلى ملفي</a>
       <a class="public-booking-link" href="./staff-request.html">أنا موظف — طلب حساب وتأكيد البريد</a>
@@ -1023,6 +1036,22 @@
     <section class="panel theme-profile-panel">
       <h2 id="ramProfileHeading">الملف الشخصي والمظهر</h2>
       <p class="muted">يمكن اختيار المظهر المناسب. يتغير شكل التطبيق فقط، ولا تتغير بيانات المرضى أو صلاحيات الحساب.</p>
+      <div id="ramPhoneLinkPanel" class="panel" style="margin:14px 0;">
+        <h3>ربط رقم الموبايل بالحساب الحالي</h3>
+        <p class="muted">اربط رقمًا موثّقًا بالحساب نفسه لتستطيع الدخول بالإيميل أو الموبايل دون إنشاء حساب جديد.</p>
+        <form id="ramPhoneLinkForm">
+          <label for="ramPhoneLinkNumber">رقم الموبايل المصري</label>
+          <input id="ramPhoneLinkNumber" type="tel" autocomplete="tel" inputmode="tel" maxlength="24" placeholder="01012345678" />
+          <div id="ramPhoneLinkRecaptcha"></div>
+          <div id="ramPhoneLinkCodeGroup" hidden>
+            <label for="ramPhoneLinkCode">كود التحقق</label>
+            <input id="ramPhoneLinkCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" />
+          </div>
+          <button type="button" id="ramPhoneLinkSend">إرسال كود ربط الموبايل</button>
+          <button type="button" id="ramPhoneLinkConfirm" hidden>تأكيد وربط الرقم بالحساب</button>
+        </form>
+        <p id="ramPhoneLinkStatus" class="muted" role="status" aria-live="polite">يمكن ربط الموبايل بعد تسجيل الدخول بحساب له صلاحية.</p>
+      </div>
       <div class="theme-profile-hero">
         <div class="theme-icon" aria-hidden="true">◉</div>
         <div>
@@ -1219,9 +1248,11 @@
       getFirestore, collection, doc, getDoc, getDocFromServer, getDocsFromServer, setDoc, deleteDoc, onSnapshot, writeBatch, waitForPendingWrites
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
     import {
-      getAuth, getIdTokenResult, onAuthStateChanged, signInWithEmailAndPassword, signOut,
+      getAuth, getIdTokenResult, onAuthStateChanged, signInWithEmailAndPassword,
+      signInWithPhoneNumber, linkWithPhoneNumber, RecaptchaVerifier, signOut,
       setPersistence, browserLocalPersistence
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { normalizeEgyptPhone } from "./ram-clinics-phone-utils.mjs";
 
     const firebaseConfig = {
       apiKey: "AIzaSyC0QPL0q0maH7L51DvDKwomW9o4BH6j96s",
@@ -1277,6 +1308,137 @@
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
     const auth = getAuth(app);
+
+    function phoneErrorMessage(error) {
+      const code = String(error?.code || "");
+      if (code.includes("operation-not-allowed")) return "تسجيل الدخول بالموبايل غير مفعّل في إعدادات Firebase بعد؛ استخدم الإيميل مؤقتًا.";
+      if (code.includes("invalid-phone-number")) return "رقم الموبايل غير صحيح. استخدم رقمًا مصريًا يبدأ بـ 010 أو 011 أو 012 أو 015.";
+      if (code.includes("too-many-requests")) return "تم طلب رسائل كثيرة لهذا الرقم. انتظر قليلًا ثم حاول مرة أخرى.";
+      if (code.includes("invalid-verification-code")) return "كود SMS غير صحيح. راجع الرسالة وحاول مرة أخرى.";
+      if (code.includes("session-expired")) return "انتهت صلاحية كود SMS. ارجع وأرسل كودًا جديدًا.";
+      if (code.includes("captcha-check-failed") || code.includes("missing-app-credential")) return "تعذر اجتياز فحص reCAPTCHA. أعد المحاولة من الرابط الأساسي RAM CLINICS.";
+      if (code.includes("credential-already-in-use") || code.includes("phone-number-already-exists")) return "هذا الرقم مرتبط بحساب آخر. لم ندمج الحسابات تلقائيًا حفاظًا على الصلاحيات.";
+      if (code.includes("requires-recent-login")) return "لأمان الحساب، سجّل الدخول مرة أخرى ثم حاول ربط الرقم.";
+      return "تعذر إكمال التحقق بالموبايل. راجع الاتصال والإعدادات ثم حاول مرة أخرى.";
+    }
+    function clearVerifier(verifier) { try { verifier?.clear(); } catch {} }
+    function resetPhoneLoginFlow() {
+      clearVerifier(phoneLoginVerifier);
+      phoneLoginVerifier = null;
+      phoneLoginConfirmationResult = null;
+      phoneLoginCodeInput.value = "";
+      phoneLoginCodeGroup.hidden = true;
+      phoneLoginConfirmCode.hidden = true;
+      phoneLoginSendCode.hidden = false;
+    }
+    showPhoneLoginBtn.addEventListener("click", () => {
+      phoneLoginForm.hidden = false;
+      loginForm.hidden = true;
+      showPhoneLoginBtn.hidden = true;
+      loginMessage.textContent = "أدخل رقم الموبايل المصري لاستلام كود SMS.";
+    });
+    phoneLoginBackBtn.addEventListener("click", () => {
+      resetPhoneLoginFlow();
+      phoneLoginForm.hidden = true;
+      loginForm.hidden = false;
+      showPhoneLoginBtn.hidden = false;
+      loginMessage.textContent = "يمكن تسجيل الدخول بالإيميل أو الموبايل المرتبط بالحساب.";
+    });
+    phoneLoginSendCode.addEventListener("click", async () => {
+      phoneLoginSendCode.disabled = true;
+      try {
+        await setPersistence(auth, browserLocalPersistence);
+        const phone = normalizeEgyptPhone(phoneLoginPhoneInput.value);
+        clearVerifier(phoneLoginVerifier);
+        phoneLoginVerifier = new RecaptchaVerifier(auth, "ramPhoneRecaptcha", { size: "normal" });
+        phoneLoginConfirmationResult = await signInWithPhoneNumber(auth, phone, phoneLoginVerifier);
+        phoneLoginCodeGroup.hidden = false;
+        phoneLoginSendCode.hidden = true;
+        phoneLoginConfirmCode.hidden = false;
+        loginMessage.textContent = "أُرسل كود التحقق. أدخله لإكمال تسجيل الدخول.";
+      } catch (error) {
+        console.error("RAM CLINICS phone sign-in could not send SMS:", error);
+        resetPhoneLoginFlow();
+        loginMessage.textContent = error instanceof TypeError ? error.message : phoneErrorMessage(error);
+      } finally { phoneLoginSendCode.disabled = false; }
+    });
+    phoneLoginConfirmCode.addEventListener("click", async () => {
+      const code = phoneLoginCodeInput.value.trim();
+      if (!phoneLoginConfirmationResult) { loginMessage.textContent = "أرسل كود SMS أولًا."; return; }
+      if (!/^\d{6}$/.test(code)) { loginMessage.textContent = "يرجى إدخال كود التحقق المكوّن من 6 أرقام."; return; }
+      phoneLoginConfirmCode.disabled = true;
+      try {
+        await phoneLoginConfirmationResult.confirm(code);
+        resetPhoneLoginFlow();
+        phoneLoginForm.hidden = true;
+        loginMessage.textContent = "تم التحقق من رقم الموبايل. جارٍ فحص صلاحيات الحساب.";
+      } catch (error) {
+        console.error("RAM CLINICS phone sign-in verification failed:", error);
+        loginMessage.textContent = phoneErrorMessage(error);
+      } finally { phoneLoginConfirmCode.disabled = false; }
+    });
+    function refreshPhoneLinkPanel(user) {
+      if (!phoneLinkPanel || !phoneLinkForm || !phoneLinkStatus) return;
+      if (!user) { phoneLinkPanel.hidden = true; return; }
+      phoneLinkPanel.hidden = false;
+      if (user.phoneNumber) {
+        phoneLinkForm.hidden = true;
+        phoneLinkStatus.textContent = "رقم الموبايل المرتبط بالحساب الحالي: " + user.phoneNumber + ". ستبقى صلاحيات الحساب نفسها.";
+        return;
+      }
+      phoneLinkForm.hidden = false;
+      phoneLinkStatus.textContent = "الحساب الحالي غير مرتبط بموبايل. أدخل رقمًا تملكه لإرسال كود التحقق.";
+    }
+    onAuthStateChanged(auth, refreshPhoneLinkPanel);
+    phoneLinkSendBtn.addEventListener("click", async () => {
+      const user = auth.currentUser;
+      if (!user) { phoneLinkStatus.textContent = "يرجى تسجيل الدخول أولًا."; return; }
+      if (user.phoneNumber) { refreshPhoneLinkPanel(user); return; }
+      phoneLinkSendBtn.disabled = true;
+      try {
+        const phone = normalizeEgyptPhone(phoneLinkPhoneInput.value);
+        clearVerifier(phoneLinkVerifier);
+        phoneLinkVerifier = new RecaptchaVerifier(auth, "ramPhoneLinkRecaptcha", { size: "normal" });
+        phoneLinkUid = user.uid;
+        phoneLinkConfirmationResult = await linkWithPhoneNumber(user, phone, phoneLinkVerifier);
+        phoneLinkCodeGroup.hidden = false;
+        phoneLinkSendBtn.hidden = true;
+        phoneLinkConfirmBtn.hidden = false;
+        phoneLinkStatus.textContent = "أُرسل كود التحقق. أدخل الكود لربط الرقم بالحساب الحالي.";
+      } catch (error) {
+        console.error("RAM CLINICS phone linking could not send SMS:", error);
+        clearVerifier(phoneLinkVerifier);
+        phoneLinkVerifier = null;
+        phoneLinkStatus.textContent = error instanceof TypeError ? error.message : phoneErrorMessage(error);
+      } finally { phoneLinkSendBtn.disabled = false; }
+    });
+    phoneLinkConfirmBtn.addEventListener("click", async () => {
+      const user = auth.currentUser;
+      const code = phoneLinkCodeInput.value.trim();
+      if (!user || user.uid !== phoneLinkUid || !phoneLinkConfirmationResult) {
+        phoneLinkStatus.textContent = "تغيّرت جلسة الحساب. سجّل الدخول مجددًا قبل ربط الرقم."; return;
+      }
+      if (!/^\d{6}$/.test(code)) { phoneLinkStatus.textContent = "يرجى إدخال كود التحقق المكوّن من 6 أرقام."; return; }
+      phoneLinkConfirmBtn.disabled = true;
+      try {
+        const result = await phoneLinkConfirmationResult.confirm(code);
+        await result.user.getIdToken(true);
+        await result.user.reload();
+        phoneLinkConfirmationResult = null;
+        clearVerifier(phoneLinkVerifier);
+        phoneLinkVerifier = null;
+        phoneLinkPhoneInput.value = "";
+        phoneLinkCodeInput.value = "";
+        phoneLinkCodeGroup.hidden = true;
+        phoneLinkSendBtn.hidden = false;
+        phoneLinkConfirmBtn.hidden = true;
+        refreshPhoneLinkPanel(auth.currentUser);
+        phoneLinkStatus.textContent = "تم ربط رقم الموبايل بنفس الحساب. لم تتغير صلاحياته أو سجلاته.";
+      } catch (error) {
+        console.error("RAM CLINICS phone linking failed:", error);
+        phoneLinkStatus.textContent = phoneErrorMessage(error);
+      } finally { phoneLinkConfirmBtn.disabled = false; }
+    });
 
     // Privileged tasks run through the same-origin Cloudflare backend, never through client-side admin credentials.
     async function callWorkerCallable(name, data = {}) {
@@ -1468,6 +1630,27 @@
     const loginMessage = document.getElementById("ramLoginMessage");
     const loginSubmit = document.getElementById("ramLoginSubmit");
     const logoutBtn = document.getElementById("ramLogoutBtn");
+    const showPhoneLoginBtn = document.getElementById("ramShowPhoneLogin");
+    const phoneLoginForm = document.getElementById("ramPhoneLoginForm");
+    const phoneLoginSendCode = document.getElementById("ramPhoneSendCode");
+    const phoneLoginConfirmCode = document.getElementById("ramPhoneConfirmCode");
+    const phoneLoginCodeGroup = document.getElementById("ramPhoneLoginCodeGroup");
+    const phoneLoginCodeInput = document.getElementById("ramLoginPhoneCode");
+    const phoneLoginPhoneInput = document.getElementById("ramLoginPhone");
+    const phoneLoginBackBtn = document.getElementById("ramPhoneBackToEmail");
+    const phoneLinkForm = document.getElementById("ramPhoneLinkForm");
+    const phoneLinkSendBtn = document.getElementById("ramPhoneLinkSend");
+    const phoneLinkConfirmBtn = document.getElementById("ramPhoneLinkConfirm");
+    const phoneLinkCodeGroup = document.getElementById("ramPhoneLinkCodeGroup");
+    const phoneLinkCodeInput = document.getElementById("ramPhoneLinkCode");
+    const phoneLinkPhoneInput = document.getElementById("ramPhoneLinkNumber");
+    const phoneLinkPanel = document.getElementById("ramPhoneLinkPanel");
+    const phoneLinkStatus = document.getElementById("ramPhoneLinkStatus");
+    let phoneLoginConfirmationResult = null;
+    let phoneLoginVerifier = null;
+    let phoneLinkConfirmationResult = null;
+    let phoneLinkVerifier = null;
+    let phoneLinkUid = null;
 
     // Keep the dashboard fully non-interactive and out of the accessibility tree
     // until a server-validated account role has passed the auth gate.

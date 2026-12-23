@@ -85,11 +85,13 @@ test("Worker API implements hashed single-use patient and staff invite-code onbo
   assert.match(api, /makeWrite\(profilePath,\s*\{\s*role:\s*"patient",\s*active:\s*true,\s*patientId:\s*record\.patientId\s*\},\s*null,\s*\{\s*createOnly:\s*true\s*\}\)/);
   assert.match(api, /makeWrite\(profilePath,\s*\{\s*role:\s*record\.role,\s*active:\s*true\s*\},\s*null,\s*\{\s*createOnly:\s*true\s*\}\)/);
 
-  // Admin gate on invite creation; email verification & expiry checks on redemption.
+  // Admin gate on invite creation; verified email or phone and expiry checks on redemption.
   assert.match(api, /async function createPatientInviteCode[\s\S]*?await requireCurrentAdmin\(env,\s*claims\)/);
   assert.match(api, /async function createStaffInviteCode[\s\S]*?await requireCurrentAdmin\(env,\s*claims\)/);
-  assert.match(api, /async function redeemPatientInviteCode[\s\S]*?claims\.email_verified !== true/);
-  assert.match(api, /async function redeemStaffInviteCode[\s\S]*?claims\.email_verified !== true/);
+  assert.match(api, /function isVerifiedPhoneIdentity\(claims, user\)[\s\S]*?claims\.phone_number[\s\S]*?user\.phoneNumber === claims\.phone_number/);
+  assert.match(api, /async function redeemPatientInviteCode[\s\S]*?isVerifiedOnboardingIdentity\(claims, user\)/);
+  assert.match(api, /async function redeemStaffInviteCode[\s\S]*?isVerifiedOnboardingIdentity\(claims, user\)/);
+  assert.match(api, /record\.boundEmail && \(!emailVerified \|\| normalizeEmail\(record\.boundEmail\) !== userEmail\)/);
   assert.match(api, /record\.role === "session_doctor"[\s\S]*?SESSION_MARKER_PATH/);
 });
 

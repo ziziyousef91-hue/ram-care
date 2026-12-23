@@ -72,8 +72,20 @@
         <input id="registerPasswordAgain" type="password" autocomplete="new-password" required minlength="8" />
         <button class="primary" id="registerButton" type="submit" disabled>إنشاء حساب وإرسال رسالة تأكيد</button>
       </form>
+      <form id="phoneAuthForm" class="hidden" method="post" action="./patient.html" autocomplete="on" style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(148,163,184,0.35);">
+        <label for="patientPhoneNumber">رقم الموبايل المصري</label>
+        <input id="patientPhoneNumber" type="tel" autocomplete="tel" inputmode="tel" maxlength="24" placeholder="01012345678" />
+        <div id="patientPhoneRecaptcha"></div>
+        <div id="phoneAuthCodeGroup" hidden>
+          <label for="patientPhoneCode">كود التحقق المرسل برسالة SMS</label>
+          <input id="patientPhoneCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" />
+        </div>
+        <button class="primary" id="phoneAuthSendCode" type="button">إرسال كود SMS</button>
+        <button class="primary" id="phoneAuthConfirmCode" type="button" hidden>تأكيد الكود والدخول</button>
+      </form>
       <div class="button-row">
         <button class="secondary" id="toggleRegister" type="button">إنشاء حساب جديد</button>
+        <button class="secondary" id="togglePhoneAuth" type="button">تسجيل الدخول برقم الموبايل</button>
         <a class="secondary" href="./booking.html" style="display:grid;place-items:center;border-radius:11px;text-decoration:none;padding:10px 12px;">حجز موعد بدون حساب</a>
       </div>
       <div id="authNotice" class="notice" role="status" aria-live="polite">إذا كان لديك حساب مريض مرتبط بالعيادة، يرجى تسجيل الدخول بالبريد وكلمة المرور.</div>
@@ -90,6 +102,23 @@
         <button class="secondary hidden" id="refreshLinkStatus" type="button">التحقق من ربط الملف مرة أخرى</button>
         <button class="secondary hidden" id="authLogoutButton" type="button">تسجيل الخروج</button>
       </div>
+    </section>
+
+    <section id="patientPhoneLinkCard" class="card hidden">
+      <h2>ربط رقم الموبايل بالحساب الحالي</h2>
+      <p class="muted">اربط رقمًا موثّقًا بالحساب نفسه لتسجيل الدخول بالإيميل أو الموبايل دون إنشاء حساب مكرر.</p>
+      <form id="patientPhoneLinkForm">
+        <label for="patientPhoneLinkNumber">رقم الموبايل المصري</label>
+        <input id="patientPhoneLinkNumber" type="tel" autocomplete="tel" inputmode="tel" maxlength="24" placeholder="01012345678" />
+        <div id="patientPhoneLinkRecaptcha"></div>
+        <div id="patientPhoneLinkCodeGroup" hidden>
+          <label for="patientPhoneLinkCode">كود التحقق</label>
+          <input id="patientPhoneLinkCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" />
+        </div>
+        <button class="primary" id="patientPhoneLinkSend" type="button">إرسال كود الربط</button>
+        <button class="primary" id="patientPhoneLinkConfirm" type="button" hidden>تأكيد وربط الموبايل</button>
+      </form>
+      <p id="patientPhoneLinkStatus" class="notice" role="status" aria-live="polite">بعد تسجيل الدخول، يمكن ربط رقم موبايل موثّق بالحساب الحالي.</p>
     </section>
 
     <section id="portal" class="hidden">
@@ -156,8 +185,10 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import {
       getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
+      signInWithPhoneNumber, linkWithPhoneNumber, RecaptchaVerifier,
       sendEmailVerification, signOut, reload, setPersistence, browserLocalPersistence
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { normalizeEgyptPhone } from "./ram-clinics-phone-utils.mjs";
     import {
       getFirestore, doc, getDoc
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
@@ -186,6 +217,26 @@
     const toggleRegister = document.getElementById("toggleRegister");
     const verifyActions = document.getElementById("verifyActions");
     const portalNotice = document.getElementById("portalNotice");
+    const phoneAuthForm = document.getElementById("phoneAuthForm");
+    const togglePhoneAuth = document.getElementById("togglePhoneAuth");
+    const phoneAuthSendCode = document.getElementById("phoneAuthSendCode");
+    const phoneAuthConfirmCode = document.getElementById("phoneAuthConfirmCode");
+    const phoneAuthCodeGroup = document.getElementById("phoneAuthCodeGroup");
+    const phoneAuthCodeInput = document.getElementById("patientPhoneCode");
+    const phoneAuthPhoneInput = document.getElementById("patientPhoneNumber");
+    const patientPhoneLinkCard = document.getElementById("patientPhoneLinkCard");
+    const patientPhoneLinkForm = document.getElementById("patientPhoneLinkForm");
+    const patientPhoneLinkSend = document.getElementById("patientPhoneLinkSend");
+    const patientPhoneLinkConfirm = document.getElementById("patientPhoneLinkConfirm");
+    const patientPhoneLinkCodeGroup = document.getElementById("patientPhoneLinkCodeGroup");
+    const patientPhoneLinkCodeInput = document.getElementById("patientPhoneLinkCode");
+    const patientPhoneLinkNumber = document.getElementById("patientPhoneLinkNumber");
+    const patientPhoneLinkStatus = document.getElementById("patientPhoneLinkStatus");
+    let phoneConfirmationResult = null;
+    let phoneVerifier = null;
+    let phoneLinkConfirmationResult = null;
+    let phoneLinkVerifier = null;
+    let phoneLinkUid = null;
     let mode = "login";
     let sessionGeneration = 0;
     let lastUser = null;
@@ -208,10 +259,13 @@
       document.getElementById("authHeading").textContent = register ? "إنشاء حساب مريض" : "تسجيل دخول المريض";
       loginForm.classList.toggle("hidden", register);
       registerForm.classList.toggle("hidden", !register);
+      phoneAuthForm.classList.add("hidden");
+      togglePhoneAuth.classList.remove("hidden");
+      togglePhoneAuth.textContent = "تسجيل الدخول برقم الموبايل";
       toggleRegister.textContent = register ? "لدي حساب بالفعل" : "إنشاء حساب جديد";
       message(register
         ? "بعد إنشاء الحساب، يرجى فتح رسالة تأكيد البريد. لن تظهر بيانات المرضى حتى تتحقق العيادة من الربط بملفك."
-        : "إذا كان لديك حساب مريض مرتبط بالعيادة، يرجى تسجيل الدخول بالبريد وكلمة المرور.");
+        : "يمكن الدخول بالإيميل وكلمة المرور، أو بالموبايل بعد التحقق بكود SMS.");
     }
 
     if (!allowedHost) {
@@ -260,11 +314,150 @@
       document.getElementById("loginButton").disabled = false;
       document.getElementById("registerButton").disabled = false;
 
+      function patientPhoneErrorMessage(error) {
+        const code = String(error?.code || "");
+        if (code.includes("operation-not-allowed")) return "تسجيل الدخول بالموبايل غير مفعّل في إعدادات Firebase بعد؛ استخدم الإيميل مؤقتًا.";
+        if (code.includes("invalid-phone-number")) return "رقم الموبايل غير صحيح. استخدم رقمًا مصريًا يبدأ بـ 010 أو 011 أو 012 أو 015.";
+        if (code.includes("too-many-requests")) return "تم طلب رسائل كثيرة لهذا الرقم. انتظر قليلًا ثم حاول مرة أخرى.";
+        if (code.includes("invalid-verification-code")) return "كود SMS غير صحيح. راجع الرسالة وحاول مرة أخرى.";
+        if (code.includes("session-expired")) return "انتهت صلاحية كود SMS. ارجع وأرسل كودًا جديدًا.";
+        if (code.includes("captcha-check-failed") || code.includes("missing-app-credential")) return "تعذر اجتياز فحص reCAPTCHA. أعد المحاولة من الرابط الأساسي RAM CLINICS.";
+        if (code.includes("credential-already-in-use") || code.includes("phone-number-already-exists")) return "هذا الرقم مرتبط بحساب آخر. لم ندمج الحسابات تلقائيًا حفاظًا على البيانات.";
+        if (code.includes("requires-recent-login")) return "لأمان الحساب، سجّل الدخول مرة أخرى ثم حاول ربط الرقم.";
+        return "تعذر إكمال التحقق بالموبايل. راجع الاتصال والإعدادات ثم حاول مرة أخرى.";
+      }
+      function clearPatientVerifier(verifier) { try { verifier?.clear(); } catch {} }
+      function updatePatientPhoneLinkCard(user) {
+        if (!patientPhoneLinkCard || !patientPhoneLinkForm) return;
+        if (!user || (!user.emailVerified && !user.phoneNumber)) {
+          patientPhoneLinkCard.classList.add("hidden");
+          return;
+        }
+        patientPhoneLinkCard.classList.remove("hidden");
+        if (user.phoneNumber) {
+          patientPhoneLinkForm.classList.add("hidden");
+          patientPhoneLinkStatus.textContent = "رقم الموبايل المرتبط بالحساب الحالي: " + user.phoneNumber + ". يمكن الدخول بالإيميل أو بهذا الرقم.";
+        } else {
+          patientPhoneLinkForm.classList.remove("hidden");
+          patientPhoneLinkStatus.textContent = "الحساب الحالي غير مرتبط بموبايل. أدخل رقمًا تملكه لإرسال كود التحقق.";
+        }
+      }
+      togglePhoneAuth.addEventListener("click", () => {
+        const opening = phoneAuthForm.classList.contains("hidden");
+        if (opening) {
+          loginForm.classList.add("hidden");
+          registerForm.classList.add("hidden");
+          toggleRegister.classList.add("hidden");
+          verifyActions.classList.add("hidden");
+          phoneAuthForm.classList.remove("hidden");
+          togglePhoneAuth.textContent = "العودة للدخول بالإيميل";
+          message("أدخل رقم الموبايل المصري لاستلام كود SMS.");
+        } else {
+          phoneAuthForm.classList.add("hidden");
+          togglePhoneAuth.textContent = "تسجيل الدخول برقم الموبايل";
+          toggleRegister.classList.remove("hidden");
+          showMode("login");
+        }
+      });
+      phoneAuthSendCode.addEventListener("click", async () => {
+        phoneAuthSendCode.disabled = true;
+        try {
+          const phone = normalizeEgyptPhone(phoneAuthPhoneInput.value);
+          clearPatientVerifier(phoneVerifier);
+          phoneVerifier = new RecaptchaVerifier(auth, "patientPhoneRecaptcha", { size: "normal" });
+          phoneConfirmationResult = await signInWithPhoneNumber(auth, phone, phoneVerifier);
+          phoneAuthCodeGroup.hidden = false;
+          phoneAuthSendCode.hidden = true;
+          phoneAuthConfirmCode.hidden = false;
+          message("أُرسل كود التحقق. أدخله لإكمال الدخول أو إنشاء حساب الموبايل.", "success");
+        } catch (error) {
+          console.error("Patient phone sign-in could not send SMS:", error);
+          clearPatientVerifier(phoneVerifier);
+          phoneVerifier = null;
+          phoneConfirmationResult = null;
+          phoneAuthCodeGroup.hidden = true;
+          phoneAuthConfirmCode.hidden = true;
+          phoneAuthSendCode.hidden = false;
+          message(error instanceof TypeError ? error.message : patientPhoneErrorMessage(error), "error");
+        } finally { phoneAuthSendCode.disabled = false; }
+      });
+      phoneAuthConfirmCode.addEventListener("click", async () => {
+        const code = phoneAuthCodeInput.value.trim();
+        if (!phoneConfirmationResult) return message("أرسل كود SMS أولًا.", "error");
+        if (!/^\d{6}$/.test(code)) return message("يرجى إدخال كود التحقق المكوّن من 6 أرقام.", "error");
+        phoneAuthConfirmCode.disabled = true;
+        try {
+          await phoneConfirmationResult.confirm(code);
+          phoneConfirmationResult = null;
+          clearPatientVerifier(phoneVerifier);
+          phoneVerifier = null;
+          phoneAuthForm.classList.add("hidden");
+          togglePhoneAuth.classList.add("hidden");
+          message("تم التحقق من رقم الموبايل. جارٍ فتح بوابة المريض.", "success");
+        } catch (error) {
+          console.error("Patient phone sign-in verification failed:", error);
+          message(patientPhoneErrorMessage(error), "error");
+        } finally { phoneAuthConfirmCode.disabled = false; }
+      });
+      patientPhoneLinkSend.addEventListener("click", async () => {
+        const user = auth.currentUser;
+        if (!user || (!user.emailVerified && !user.phoneNumber)) {
+          patientPhoneLinkStatus.textContent = "يرجى تسجيل الدخول والتحقق من الإيميل أو الموبايل أولًا.";
+          return;
+        }
+        if (user.phoneNumber) return updatePatientPhoneLinkCard(user);
+        patientPhoneLinkSend.disabled = true;
+        try {
+          const phone = normalizeEgyptPhone(patientPhoneLinkNumber.value);
+          clearPatientVerifier(phoneLinkVerifier);
+          phoneLinkVerifier = new RecaptchaVerifier(auth, "patientPhoneLinkRecaptcha", { size: "normal" });
+          phoneLinkUid = user.uid;
+          phoneLinkConfirmationResult = await linkWithPhoneNumber(user, phone, phoneLinkVerifier);
+          patientPhoneLinkCodeGroup.hidden = false;
+          patientPhoneLinkSend.hidden = true;
+          patientPhoneLinkConfirm.hidden = false;
+          patientPhoneLinkStatus.textContent = "أُرسل كود التحقق. أدخل الكود لربط الرقم بالحساب الحالي.";
+        } catch (error) {
+          console.error("Patient phone linking could not send SMS:", error);
+          clearPatientVerifier(phoneLinkVerifier);
+          phoneLinkVerifier = null;
+          patientPhoneLinkStatus.textContent = error instanceof TypeError ? error.message : patientPhoneErrorMessage(error);
+        } finally { patientPhoneLinkSend.disabled = false; }
+      });
+      patientPhoneLinkConfirm.addEventListener("click", async () => {
+        const user = auth.currentUser;
+        const code = patientPhoneLinkCodeInput.value.trim();
+        if (!user || user.uid !== phoneLinkUid || !phoneLinkConfirmationResult) {
+          patientPhoneLinkStatus.textContent = "تغيّرت جلسة الحساب. سجّل الدخول مجددًا قبل ربط الرقم."; return;
+        }
+        if (!/^\d{6}$/.test(code)) { patientPhoneLinkStatus.textContent = "يرجى إدخال كود التحقق المكوّن من 6 أرقام."; return; }
+        patientPhoneLinkConfirm.disabled = true;
+        try {
+          const result = await phoneLinkConfirmationResult.confirm(code);
+          await result.user.getIdToken(true);
+          await result.user.reload();
+          phoneLinkConfirmationResult = null;
+          clearPatientVerifier(phoneLinkVerifier);
+          phoneLinkVerifier = null;
+          patientPhoneLinkNumber.value = "";
+          patientPhoneLinkCodeInput.value = "";
+          patientPhoneLinkCodeGroup.hidden = true;
+          patientPhoneLinkSend.hidden = false;
+          patientPhoneLinkConfirm.hidden = true;
+          updatePatientPhoneLinkCard(auth.currentUser);
+          patientPhoneLinkStatus.textContent = "تم ربط رقم الموبايل بنفس الحساب. لم تتغير بيانات الملف أو صلاحياته.";
+        } catch (error) {
+          console.error("Patient phone linking failed:", error);
+          patientPhoneLinkStatus.textContent = patientPhoneErrorMessage(error);
+        } finally { patientPhoneLinkConfirm.disabled = false; }
+      });
+
       async function loadLinkedPatient(user, generation) {
         if (!user || generation !== sessionGeneration) return;
         lastUser = user;
         document.getElementById("authLogoutButton").classList.remove("hidden");
-        if (!user.emailVerified) {
+        updatePatientPhoneLinkCard(user);
+        if (!user.emailVerified && !user.phoneNumber) {
           portal.classList.add("hidden");
           authCard.classList.remove("hidden");
           verifyActions.classList.remove("hidden");
@@ -282,13 +475,15 @@
           if (!profileSnapshot.exists()) {
             portal.classList.add("hidden");
             authCard.classList.remove("hidden");
-            loginForm.classList.remove("hidden");
+            loginForm.classList.add("hidden");
             registerForm.classList.add("hidden");
-            toggleRegister.classList.remove("hidden");
+            phoneAuthForm.classList.add("hidden");
             toggleRegister.classList.add("hidden");
+            togglePhoneAuth.classList.add("hidden");
             verifyActions.classList.add("hidden");
+            patientInviteForm.classList.remove("hidden");
             document.getElementById("refreshLinkStatus").classList.remove("hidden");
-            message("تم تأكيد البريد الإلكتروني، لكن الحساب غير مرتبط بملف مريض بعد. يمكن إدخال رمز الربط من العيادة أو التواصل مع الاستقبال، ثم إعادة التحقق.", "error");
+            message("تم التحقق من وسيلة الدخول، لكن الحساب غير مرتبط بملف مريض بعد. أدخل رمز الربط الذي سلّمته العيادة أو تواصل مع الاستقبال.", "error");
             return;
           }
 
@@ -430,14 +625,14 @@
           event.preventDefault();
           const currentUser = auth.currentUser;
           if (!currentUser) {
-            return authMessage("يرجى تسجيل الدخول أولًا لتفعيل رمز الربط.", "error");
+            return message("يرجى تسجيل الدخول أولًا لتفعيل رمز الربط.", "error");
           }
           const code = patientInviteCode.value.trim();
           if (!code) {
-            return authMessage("يرجى إدخال رمز الربط المكون من RAM- و 12 خانة.", "error");
+            return message("يرجى إدخال رمز الربط المكون من RAM- و 12 خانة.", "error");
           }
           patientInviteSubmit.disabled = true;
-          authMessage("جارٍ التحقق من رمز الربط...");
+          message("جارٍ التحقق من رمز الربط...");
           try {
             const idToken = await currentUser.getIdToken(true);
             const response = await fetch("/api/ram-clinics/callable/redeemPatientInviteCode", {
@@ -447,14 +642,14 @@
             });
             const payload = await response.json().catch(() => ({}));
             if (!response.ok) {
-              return authMessage(payload?.error?.message || "تعذر تفعيل رمز الربط. يرجى التحقق من الرمز والمحاولة مرة أخرى.", "error");
+              return message(payload?.error?.message || "تعذر تفعيل رمز الربط. يرجى التحقق من الرمز والمحاولة مرة أخرى.", "error");
             }
             patientInviteCode.value = "";
             patientInviteForm.classList.add("hidden");
-            authMessage("تم ربط الحساب بملف المريض بنجاح. جارٍ تحميل البيانات...", "success");
+            message("تم ربط الحساب بملف المريض بنجاح. جارٍ تحميل البيانات...", "success");
             await loadLinkedPatient(currentUser);
           } catch {
-            authMessage("تعذر الاتصال بخدمة التفعيل الآن. يمكن المحاولة مرة أخرى.", "error");
+            message("تعذر الاتصال بخدمة التفعيل الآن. يمكن المحاولة مرة أخرى.", "error");
           } finally {
             patientInviteSubmit.disabled = false;
           }
@@ -517,6 +712,7 @@
 
       onAuthStateChanged(auth, async (user) => {
         window.RAM_CLINICS_LANGUAGE_SET_USER?.(user?.uid || null);
+        updatePatientPhoneLinkCard(user);
         sessionGeneration++;
         const generation = sessionGeneration;
         if (!user) {
@@ -525,8 +721,11 @@
           portal.classList.add("hidden");
           authCard.classList.remove("hidden");
           loginForm.classList.remove("hidden");
+          phoneAuthForm.classList.add("hidden");
+          patientInviteForm.classList.add("hidden");
           verifyActions.classList.add("hidden");
           toggleRegister.classList.remove("hidden");
+          togglePhoneAuth.classList.remove("hidden");
           document.getElementById("refreshLinkStatus").classList.add("hidden");
           document.getElementById("authLogoutButton").classList.add("hidden");
           showMode("login");
