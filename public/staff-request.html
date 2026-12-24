@@ -132,7 +132,24 @@
     } else {
       const app = initializeApp(firebaseConfig, "ramClinicsStaffRequestPortal");
       const auth = getAuth(app);
-      onAuthStateChanged(auth, user => window.RAM_CLINICS_LANGUAGE_SET_USER?.(user?.uid || null));
+      onAuthStateChanged(auth, user => {
+        window.RAM_CLINICS_LANGUAGE_SET_USER?.(user?.uid || null);
+        signOutButton.hidden = !user;
+        if (user) {
+          form.classList.add("hidden");
+          staffPhoneAuthForm.classList.add("hidden");
+          showStaffPhoneAuth.hidden = true;
+          showStaffEmailAuth.hidden = true;
+        } else {
+          form.classList.remove("hidden");
+          staffPhoneAuthForm.classList.add("hidden");
+          showStaffPhoneAuth.hidden = false;
+          showStaffEmailAuth.hidden = true;
+          staffPhoneCodeArea.classList.add("hidden");
+          staffPhoneCode.value = "";
+          staffPhoneConfirmation = null;
+        }
+      });
       await setPersistence(auth, browserLocalPersistence);
       submit.disabled = false;
       staffPhoneSendCode.disabled = false;
@@ -274,7 +291,15 @@
 
       signOutButton.addEventListener("click", async () => {
         try {
+          clearStaffPhoneVerifier();
+          staffPhoneConfirmation = null;
           await signOut(auth);
+          form.classList.remove("hidden");
+          staffPhoneAuthForm.classList.add("hidden");
+          showStaffPhoneAuth.hidden = false;
+          showStaffEmailAuth.hidden = true;
+          staffPhoneCodeArea.classList.add("hidden");
+          staffPhoneCode.value = "";
           signOutButton.hidden = true;
           showMessage("تم تسجيل الخروج. هذا الحساب لا يزال بلا صلاحية حتى يعتمد المدير البريد والدور.");
         } catch {
