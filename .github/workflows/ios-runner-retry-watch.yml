@@ -1,0 +1,108 @@
+name: RAM CLINICS iOS Runner Retry Watch
+
+on:
+  push:
+    branches:
+      - ram-care-security-launch-2026-12-09
+    paths:
+      - "public/**"
+      - "mobile/ios-shell/**"
+      - "scripts/prepare-ios-build.mjs"
+      - "scripts/prepare-ios-native.mjs"
+      - ".github/workflows/ios-simulator-build.yml"
+      - ".github/workflows/ios-runner-retry-watch.yml"
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: ram-clinics-ios-runner-watch-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  watch-ios-runner:
+    name: Monitor iOS runner allocation
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - name: Retry only when no macOS runner was acquired
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_id=""
+          for lookup_attempt in $(seq 1 30); do
+            runs_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ios-simulator-build.yml/runs?branch=${GITHUB_REF_NAME}&per_page=20")"
+            run_id="$(jq -r --arg sha "$EXPECTED_SHA" '[.workflow_runs[]? | select(.head_sha == $sha) | .id] | first // empty' <<< "$runs_json")"
+            if [[ -n "$run_id" ]]; then
+              break
+            fi
+            sleep 10
+          done
+
+          if [[ -z "$run_id" ]]; then
+            echo "::warning::Could not find the matching iOS build run; no retry was attempted."
+            exit 0
+          fi
+
+          max_retries=3
+          retry_count=0
+          while true; do
+            retried=false
+            for poll_attempt in $(seq 1 55); do
+              jobs_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/jobs?per_page=100")"
+              job_json="$(jq -c '[.jobs[]? | select(.name == "Build RAM CLINICS for iOS Simulator")][0] // empty' <<< "$jobs_json")"
+
+              if [[ -z "$job_json" ]]; then
+                sleep 20
+                continue
+              fi
+
+              job_status="$(jq -r '.status // ""' <<< "$job_json")"
+              conclusion="$(jq -r '.conclusion // ""' <<< "$job_json")"
+              job_id="$(jq -r '.id' <<< "$job_json")"
+              runner_id="$(jq -r '.runner_id // 0' <<< "$job_json")"
+              step_count="$(jq -r '(.steps // []) | length' <<< "$job_json")"
+
+              if [[ "$job_status" == "in_progress" ]]; then
+                echo "A macOS runner has started the iOS build; no retry is needed."
+                exit 0
+              fi
+
+              if [[ "$job_status" == "completed" ]]; then
+                if [[ "$conclusion" == "success" ]]; then
+                  echo "iOS simulator build completed successfully."
+                  exit 0
+                fi
+
+                if [[ "$conclusion" == "cancelled" && "$runner_id" == "0" && "$step_count" == "0" ]]; then
+                  if (( retry_count >= max_retries )); then
+                    echo "::warning::macOS runner allocation failed after ${retry_count} retries; stopping automatically."
+                    exit 0
+                  fi
+
+                  retry_count=$((retry_count + 1))
+                  echo "No macOS runner was acquired. Requesting safe retry ${retry_count}/${max_retries}."
+                  gh api --method POST "repos/${GITHUB_REPOSITORY}/actions/jobs/${job_id}/rerun"
+                  retried=true
+                  sleep 10
+                  break
+                fi
+
+                echo "The iOS job started or failed inside its steps; no infrastructure retry will be attempted."
+                exit 0
+              fi
+
+              sleep 20
+            done
+
+            if [[ "$retried" == "true" ]]; then
+              continue
+            fi
+
+            echo "::warning::The iOS job remained queued beyond the monitoring window; no further action was taken."
+            exit 0
+          done

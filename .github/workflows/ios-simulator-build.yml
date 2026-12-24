@@ -10,6 +10,7 @@ on:
       - "scripts/prepare-ios-build.mjs"
       - "scripts/prepare-ios-native.mjs"
       - ".github/workflows/ios-simulator-build.yml"
+      - ".github/workflows/ios-runner-retry-watch.yml"
   workflow_dispatch:
 
 permissions:

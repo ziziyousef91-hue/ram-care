@@ -64,3 +64,17 @@ test("iOS preview keeps the approved app identity and official HTTPS origin", as
   assert.equal(config.server.cleartext, false);
   assert.deepEqual(config.plugins?.FirebaseMessaging?.presentationOptions, ["banner", "list", "badge", "sound"]);
 });
+
+test("the iOS runner watcher retries only cancellations before any macOS step starts", async () => {
+  const buildWorkflow = await read(".github/workflows/ios-simulator-build.yml");
+  const watcher = await read(".github/workflows/ios-runner-retry-watch.yml");
+  assert.ok(buildWorkflow.includes(".github/workflows/ios-runner-retry-watch.yml"));
+  assert.ok(watcher.includes("runs-on: ubuntu-latest"));
+  assert.ok(watcher.includes("actions: write"));
+  assert.ok(watcher.includes("max_retries=3"));
+  assert.ok(watcher.includes('"$conclusion" == "cancelled"'));
+  assert.ok(watcher.includes('"$runner_id" == "0"'));
+  assert.ok(watcher.includes('"$step_count" == "0"'));
+  assert.ok(watcher.includes("actions/jobs/${job_id}/rerun"));
+  assert.ok(watcher.includes("timeout-minutes: 80"));
+});
