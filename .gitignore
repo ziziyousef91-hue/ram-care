@@ -5,3 +5,8 @@ node_modules/
 firebase-debug.log
 firebase-debug.*.log
 .DS_Store
+mobile/ios-shell/node_modules/
+mobile/ios-shell/www/
+mobile/ios-shell/ios/
+mobile/ios-shell/build/
+mobile/ios-shell/artifacts/
