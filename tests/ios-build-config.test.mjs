@@ -37,5 +37,5 @@ test("iOS preview keeps the approved app identity and official HTTPS origin", as
   assert.equal(config.appName, "RAM CLINICS");
   assert.equal(config.server.url, "https://ram-clinics-ui.pages.dev");
   assert.equal(config.server.cleartext, false);
-  assert.deepEqual(config.plugins?.FirebaseMessaging?.presentationOptions, ["alert", "badge", "sound"]);
+  assert.deepEqual(config.plugins?.FirebaseMessaging?.presentationOptions, ["banner", "list", "badge", "sound"]);
 });
