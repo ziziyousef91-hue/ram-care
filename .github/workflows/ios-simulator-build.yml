@@ -22,7 +22,7 @@ concurrency:
 jobs:
   build-ios-simulator:
     name: Build RAM CLINICS for iOS Simulator
-    runs-on: macos-26-intel
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - name: Check out RAM CLINICS
