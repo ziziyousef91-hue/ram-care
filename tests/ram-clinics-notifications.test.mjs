@@ -125,9 +125,9 @@ test("notification module selects the native plugin version compatible with each
   const ios = JSON.parse(await readFile(new URL("../mobile/ios-shell/package.json", import.meta.url), "utf8"));
   assert.equal(mobile.dependencies?.["@capacitor-firebase/messaging"], "9.0.0");
   assert.equal(ios.dependencies?.["@capacitor-firebase/messaging"], "8.7.0");
-  assert.match(source, /platform === "ios" \\? "8\\.7\\.0" : "9\\.0\\.0"/);
-  assert.match(source, /messaging\\.isSupported\\(\\)/);
-  assert.match(source, /messaging\\.getToken\\(\\)/);
+  assert.ok(source.includes('const pluginVersion = platform === "ios" ? "8.7.0" : "9.0.0";'));
+  assert.ok(source.includes("messaging.isSupported()"));
+  assert.ok(source.includes("messaging.getToken()"));
 });
 
 
