@@ -265,9 +265,12 @@
       toggleRegister.classList.remove("hidden");
       registerForm.classList.toggle("hidden", !register);
       toggleRegister.textContent = register ? "لدي حساب بالفعل" : "إنشاء حساب جديد";
-      message(register
-        ? "بعد إنشاء الحساب، يرجى فتح رسالة تأكيد البريد. لن تظهر بيانات المرضى حتى تتحقق العيادة من الربط بملفك."
-        : "إذا كان لديك حساب مريض مرتبط بالعيادة، يرجى تسجيل الدخول بالبريد أو برقم الموبايل بعد ربطه بالحساب.");
+      // Do not overwrite fail-closed host/project warnings when switching auth modes.
+      if (allowedHost && firebaseConfig.projectId === approvedFirebaseProjectId) {
+        message(register
+          ? "بعد إنشاء الحساب، يرجى فتح رسالة تأكيد البريد. لن تظهر بيانات المرضى حتى تتحقق العيادة من الربط بملفك."
+          : "إذا كان لديك حساب مريض مرتبط بالعيادة، يرجى تسجيل الدخول بالبريد أو برقم الموبايل بعد ربطه بالحساب.");
+      }
     }
 
     if (!allowedHost) {
