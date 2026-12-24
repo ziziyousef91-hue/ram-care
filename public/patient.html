@@ -188,8 +188,7 @@
     import {
       getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
       sendEmailVerification, signOut, reload, setPersistence, browserLocalPersistence,
-      PhoneAuthProvider, RecaptchaVerifier, signInWithCredential, linkWithCredential,
-      deleteUser, getAdditionalUserInfo
+      RecaptchaVerifier, signInWithPhoneNumber, linkWithPhoneNumber
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import { normalizeEgyptPhone } from "./ram-clinics-phone-utils.mjs";
     import {
@@ -237,12 +236,11 @@
     let mode = "login";
     let sessionGeneration = 0;
     let lastUser = null;
-    let phoneLoginVerificationId = "";
-    let patientPhoneLinkVerificationId = "";
+    let phoneLoginConfirmation = "";
+    let patientPhoneLinkConfirmation = "";
     let phoneLoginRecaptcha = null;
     let patientPhoneLinkRecaptcha = null;
-    let phoneAuthTransition = null;
-    const unlinkedPhoneAuthUids = new Set();
+
 
     function message(text, kind = "") {
       authNotice.textContent = text;
@@ -374,12 +372,12 @@
           auth.languageCode = document.documentElement.lang === "en" ? "en" : "ar";
           phoneLoginRecaptcha = clearPhoneVerifier(phoneLoginRecaptcha, "phoneLoginRecaptcha");
           phoneLoginRecaptcha = await createPhoneVerifier("phoneLoginRecaptcha");
-          phoneLoginVerificationId = await new PhoneAuthProvider(auth).verifyPhoneNumber(phoneNumber, phoneLoginRecaptcha);
+          phoneLoginConfirmation = await signInWithPhoneNumber(auth, phoneNumber, phoneLoginRecaptcha);
           phoneLoginCodeArea.classList.remove("hidden");
           phoneLoginVerify.disabled = false;
           message("تم إرسال رمز SMS. أدخل الرمز المكوّن من 6 أرقام لتأكيد الدخول.", "success");
         } catch (error) {
-          phoneLoginVerificationId = "";
+          phoneLoginConfirmation = "";
           phoneLoginRecaptcha = clearPhoneVerifier(phoneLoginRecaptcha, "phoneLoginRecaptcha");
           message(phoneErrorMessage(error), "error");
         } finally {
@@ -388,38 +386,25 @@
       });
       phoneLoginVerify.addEventListener("click", async () => {
         const code = phoneLoginCode.value.trim();
-        if (!phoneLoginVerificationId) return message("اطلب رمز تحقق جديدًا أولًا.", "error");
+        if (!phoneLoginConfirmation) return message("اطلب رمز تحقق جديدًا أولًا.", "error");
         if (!/^[0-9]{6}$/.test(code)) return message("أدخل رمز التحقق المكوّن من 6 أرقام.", "error");
         phoneLoginVerify.disabled = true;
-        let releaseTransition;
-        phoneAuthTransition = new Promise(resolve => { releaseTransition = resolve; });
         try {
-          const result = await signInWithCredential(auth, PhoneAuthProvider.credential(phoneLoginVerificationId, code));
-          const user = result.user;
-          const hasExistingAccountProvider = Boolean(user.email)
-            && user.providerData.some(provider => provider.providerId !== "phone");
-          if (!hasExistingAccountProvider) {
-            unlinkedPhoneAuthUids.add(user.uid);
-            const additionalInfo = getAdditionalUserInfo(result);
-            if (additionalInfo?.isNewUser === true) {
-              try { await deleteUser(user); }
-              catch (_) { try { await signOut(auth); } catch (_) {} }
-            } else {
-              try { await signOut(auth); } catch (_) {}
-            }
-            throw Object.assign(new Error("Phone sign-in requires an existing email-linked patient account."), { code: "ram/phone-not-linked" });
-          }
+          await phoneLoginConfirmation.confirm(code);
+          phoneLoginConfirmation = null;
+          phoneLoginCode.value = "";
+          phoneLoginCodeArea.classList.add("hidden");
           phoneLoginForm.classList.add("hidden");
-          loginForm.classList.remove("hidden");
-          showPhoneLoginButton.classList.remove("hidden");
+          loginForm.classList.add("hidden");
+          showPhoneLoginButton.classList.add("hidden");
           showEmailLoginButton.classList.add("hidden");
-          toggleRegister.classList.remove("hidden");
-          message("تم التحقق من رقم الهاتف؛ جاري تحميل ملف المريض المرتبط بحسابك.", "success");
+          toggleRegister.classList.add("hidden");
+          message("تم التحقق من رقم الهاتف. إذا لم يكن ملف المريض مربوطًا بالحساب، أدخل رمز الربط من العيادة لتجنب إنشاء حساب مكرر.", "success");
         } catch (error) {
+          phoneLoginConfirmation = null;
+          phoneLoginRecaptcha = clearPhoneVerifier(phoneLoginRecaptcha, "phoneLoginRecaptcha");
           message(phoneErrorMessage(error), "error");
         } finally {
-          phoneAuthTransition = null;
-          releaseTransition?.();
           phoneLoginVerify.disabled = false;
         }
       });
@@ -437,12 +422,12 @@
           auth.languageCode = document.documentElement.lang === "en" ? "en" : "ar";
           patientPhoneLinkRecaptcha = clearPhoneVerifier(patientPhoneLinkRecaptcha, "patientPhoneLinkRecaptcha");
           patientPhoneLinkRecaptcha = await createPhoneVerifier("patientPhoneLinkRecaptcha");
-          patientPhoneLinkVerificationId = await new PhoneAuthProvider(auth).verifyPhoneNumber(phoneNumber, patientPhoneLinkRecaptcha);
+          patientPhoneLinkConfirmation = await linkWithPhoneNumber(user, phoneNumber, patientPhoneLinkRecaptcha);
           patientPhoneLinkCodeArea.classList.remove("hidden");
           patientPhoneLinkVerify.disabled = false;
           patientPhoneLinkMessage.textContent = "تم إرسال رمز SMS. أدخل الرمز لإضافة الهاتف إلى حسابك الحالي.";
         } catch (error) {
-          patientPhoneLinkVerificationId = "";
+          patientPhoneLinkConfirmation = "";
           patientPhoneLinkRecaptcha = clearPhoneVerifier(patientPhoneLinkRecaptcha, "patientPhoneLinkRecaptcha");
           patientPhoneLinkMessage.textContent = phoneErrorMessage(error);
         } finally {
@@ -451,7 +436,7 @@
       });
       patientPhoneLinkVerify.addEventListener("click", async () => {
         const code = patientPhoneLinkCode.value.trim();
-        if (!patientPhoneLinkVerificationId) {
+        if (!patientPhoneLinkConfirmation) {
           patientPhoneLinkMessage.textContent = "اطلب رمز تحقق جديدًا أولًا.";
           return;
         }
@@ -465,23 +450,27 @@
           if (!user || user.emailVerified !== true || !user.providerData.some(provider => provider.providerId !== "phone")) {
             throw Object.assign(new Error("سجّل الدخول بالبريد المؤكد أولًا قبل ربط الهاتف."), { code: "ram/phone-link-requires-email" });
           }
-          await linkWithCredential(user, PhoneAuthProvider.credential(patientPhoneLinkVerificationId, code));
-          patientPhoneLinkVerificationId = "";
+          await patientPhoneLinkConfirmation.confirm(code);
+          patientPhoneLinkConfirmation = null;
           patientPhoneLinkCodeArea.classList.add("hidden");
           patientPhoneLinkCode.value = "";
           patientPhoneLinkMessage.textContent = "تم ربط رقم الهاتف بحسابك الحالي. يمكنك الآن استخدام البريد أو الهاتف لتسجيل الدخول.";
         } catch (error) {
+          patientPhoneLinkConfirmation = null;
+          patientPhoneLinkRecaptcha = clearPhoneVerifier(patientPhoneLinkRecaptcha, "patientPhoneLinkRecaptcha");
           patientPhoneLinkMessage.textContent = phoneErrorMessage(error);
         } finally {
           patientPhoneLinkVerify.disabled = false;
         }
       });
 
-      async function loadLinkedPatient(user, generation) {
+      async function loadLinkedPatient(user, generation) {async function loadLinkedPatient(user, generation) {
         if (!user || generation !== sessionGeneration) return;
         lastUser = user;
         document.getElementById("authLogoutButton").classList.remove("hidden");
-        if (!user.emailVerified) {
+        const verifiedPhoneIdentity = Boolean(user.phoneNumber
+          && user.providerData?.some(provider => provider.providerId === "phone"));
+        if (!user.emailVerified && !verifiedPhoneIdentity) {
           portal.classList.add("hidden");
           authCard.classList.remove("hidden");
           verifyActions.classList.remove("hidden");
@@ -505,7 +494,8 @@
             toggleRegister.classList.add("hidden");
             verifyActions.classList.add("hidden");
             document.getElementById("refreshLinkStatus").classList.remove("hidden");
-            message("تم تأكيد البريد الإلكتروني، لكن الحساب غير مرتبط بملف مريض بعد. يمكن إدخال رمز الربط من العيادة أو التواصل مع الاستقبال، ثم إعادة التحقق.", "error");
+            document.getElementById("patientInviteForm").classList.remove("hidden");
+            message("الحساب لم يُربط بملف مريض بعد. أدخل رمز الربط الصادر من العيادة هنا لتجنب إنشاء حساب مكرر؛ لن تظهر أي بيانات قبل اكتمال الربط.", "error");
             return;
           }
 
@@ -733,13 +723,6 @@
       });
 
       onAuthStateChanged(auth, async (user) => {
-        if (user && phoneAuthTransition) {
-          const transition = phoneAuthTransition;
-          await transition;
-          if (unlinkedPhoneAuthUids.has(user.uid) || auth.currentUser?.uid !== user.uid) return;
-        } else if (user && unlinkedPhoneAuthUids.has(user.uid)) {
-          return;
-        }
         window.RAM_CLINICS_LANGUAGE_SET_USER?.(user?.uid || null);
         sessionGeneration++;
         const generation = sessionGeneration;

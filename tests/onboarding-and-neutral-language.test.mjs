@@ -137,14 +137,10 @@ test("email and SMS phone sign-in reuse one verified account and keep clinic rol
   const iosWorkflow = read(".github/workflows/ios-simulator-build.yml");
 
   for (const [name, html] of [["dashboard", dashboard], ["patient portal", patient]]) {
-    assert.match(html, /PhoneAuthProvider/);
+    assert.match(html, /signInWithPhoneNumber\(auth,/);
+    assert.match(html, /linkWithPhoneNumber\(user,/);
     assert.match(html, /RecaptchaVerifier/);
-    assert.match(html, /signInWithCredential\(auth,\s*PhoneAuthProvider\.credential/);
-    assert.match(html, /linkWithCredential\(user,\s*PhoneAuthProvider\.credential/);
-    assert.match(html, /getAdditionalUserInfo\(result\)/);
-    assert.match(html, /unlinkedPhoneAuthUids\.add\(user\.uid\)/);
-    assert.match(html, /phoneAuthTransition/);
-    assert.match(html, /ram-clinics-phone-utils\.mjs/);
+    assert.match(html, /normalizeEgyptPhone/);
     assert.ok(html.includes("رقم الموبايل المصري"), `${name} must label the phone input in Arabic`);
   }
 
@@ -153,9 +149,13 @@ test("email and SMS phone sign-in reuse one verified account and keep clinic rol
   assert.equal(phoneUtils.normalizeEgyptPhone("+201012345678"), "+201012345678");
   assert.throws(() => phoneUtils.normalizeEgyptPhone("01234"), TypeError);
 
-  // A public-page change starts the iOS Simulator workflow; this is not an App Store signing workflow.
   assert.match(iosWorkflow, /paths:[\s\S]*"public\/\*\*"/);
   assert.match(iosWorkflow, /CODE_SIGNING_ALLOWED=NO/);
+  assert.ok(dashboard.includes("ادخل بالإيميل أولًا ثم اربط الرقم من الملف الشخصي"));
+  assert.ok(patient.includes("لتجنب إنشاء حساب مكرر"));
+  const api = read("public/ram-clinics-api.js");
+  assert.match(api, /isVerifiedOnboardingIdentity/);
+  assert.match(api, /record\.boundEmail && \(!emailVerified \|\| normalizeEmail\(record\.boundEmail\) !== userEmail\)/);
 });
 
 test("manager dashboard provides admin-only invite-code generation UI without innerHTML", () => {

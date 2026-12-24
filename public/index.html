@@ -1252,8 +1252,8 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
     import {
       getAuth, getIdTokenResult, onAuthStateChanged, signInWithEmailAndPassword, signOut,
-      setPersistence, browserLocalPersistence, PhoneAuthProvider, RecaptchaVerifier,
-      signInWithCredential, linkWithCredential, deleteUser, getAdditionalUserInfo
+      setPersistence, browserLocalPersistence, RecaptchaVerifier,
+      signInWithPhoneNumber, linkWithPhoneNumber
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import { normalizeEgyptPhone } from "./ram-clinics-phone-utils.mjs";
 
@@ -1514,12 +1514,11 @@
     const phoneLinkVerify = document.getElementById("ramPhoneLinkVerify");
     const phoneLinkMessage = document.getElementById("ramPhoneLinkMessage");
     const logoutBtn = document.getElementById("ramLogoutBtn");
-    let phoneLoginVerificationId = "";
-    let phoneLinkVerificationId = "";
+    let phoneLoginConfirmation = "";
+    let phoneLinkConfirmation = "";
     let phoneLoginRecaptcha = null;
     let phoneLinkRecaptcha = null;
-    let phoneAuthTransition = null;
-    const unlinkedPhoneAuthUids = new Set();
+
 
     // Keep the dashboard fully non-interactive and out of the accessibility tree
     // until a server-validated account role has passed the auth gate.
@@ -2567,12 +2566,12 @@
         auth.languageCode = document.documentElement.lang === "en" ? "en" : "ar";
         phoneLoginRecaptcha = clearPhoneVerifier(phoneLoginRecaptcha, "ramPhoneLoginRecaptcha");
         phoneLoginRecaptcha = await createPhoneVerifier("ramPhoneLoginRecaptcha");
-        phoneLoginVerificationId = await new PhoneAuthProvider(auth).verifyPhoneNumber(phoneNumber, phoneLoginRecaptcha);
+        phoneLoginConfirmation = await signInWithPhoneNumber(auth, phoneNumber, phoneLoginRecaptcha);
         phoneLoginCodeArea.classList.remove("hidden");
         phoneLoginVerify.disabled = false;
         loginMessage.textContent = "تم إرسال رمز SMS. أدخل الرمز المكوّن من 6 أرقام لتأكيد الدخول.";
       } catch (error) {
-        phoneLoginVerificationId = "";
+        phoneLoginConfirmation = "";
         phoneLoginRecaptcha = clearPhoneVerifier(phoneLoginRecaptcha, "ramPhoneLoginRecaptcha");
         loginMessage.textContent = phoneErrorMessage(error);
       } finally {
@@ -2582,7 +2581,7 @@
 
     phoneLoginVerify.addEventListener("click", async () => {
       const code = phoneLoginCode.value.trim();
-      if (!phoneLoginVerificationId) {
+      if (!phoneLoginConfirmation) {
         loginMessage.textContent = "اطلب رمز تحقق جديدًا أولًا.";
         return;
       }
@@ -2591,31 +2590,20 @@
         return;
       }
       phoneLoginVerify.disabled = true;
-      let releaseTransition;
-      phoneAuthTransition = new Promise(resolve => { releaseTransition = resolve; });
       try {
-        const result = await signInWithCredential(auth, PhoneAuthProvider.credential(phoneLoginVerificationId, code));
-        const user = result.user;
-        const hasExistingAccountProvider = Boolean(user.email)
-          && user.providerData.some(provider => provider.providerId !== "phone");
-        if (!hasExistingAccountProvider) {
-          unlinkedPhoneAuthUids.add(user.uid);
-          const additionalInfo = getAdditionalUserInfo(result);
-          if (additionalInfo?.isNewUser === true) {
-            try { await deleteUser(user); }
-            catch (_) { try { await signOut(auth); } catch (_) {} }
-          } else {
-            try { await signOut(auth); } catch (_) {}
-          }
-          throw Object.assign(new Error("Phone sign-in requires an existing email-linked clinic account."), { code: "ram/phone-not-linked" });
-        }
-        loginMessage.textContent = "تم التحقق من رقم الهاتف؛ جاري التحقق من الدور وصلاحيات الحساب.";
+        await phoneLoginConfirmation.confirm(code);
+        phoneLoginConfirmation = null;
+        phoneLoginCode.value = "";
+        phoneLoginCodeArea.classList.add("hidden");
+        phoneLoginForm.classList.add("hidden");
+        loginForm.classList.remove("hidden");
+        loginMessage.textContent = "تم التحقق من رقم الهاتف؛ جاري التحقق من دور الحساب وصلاحياته. ادخل بالإيميل أولًا ثم اربط الرقم من الملف الشخصي إذا لم يكن الهاتف مرتبطًا بالحساب.";
       } catch (error) {
         console.error("Phone login failed:", error);
+        phoneLoginConfirmation = null;
+        phoneLoginRecaptcha = clearPhoneVerifier(phoneLoginRecaptcha, "ramPhoneLoginRecaptcha");
         loginMessage.textContent = phoneErrorMessage(error);
       } finally {
-        phoneAuthTransition = null;
-        releaseTransition?.();
         phoneLoginVerify.disabled = false;
       }
     });
@@ -2633,12 +2621,12 @@
         auth.languageCode = document.documentElement.lang === "en" ? "en" : "ar";
         phoneLinkRecaptcha = clearPhoneVerifier(phoneLinkRecaptcha, "ramPhoneLinkRecaptcha");
         phoneLinkRecaptcha = await createPhoneVerifier("ramPhoneLinkRecaptcha");
-        phoneLinkVerificationId = await new PhoneAuthProvider(auth).verifyPhoneNumber(phoneNumber, phoneLinkRecaptcha);
+        phoneLinkConfirmation = await linkWithPhoneNumber(user, phoneNumber, phoneLinkRecaptcha);
         phoneLinkCodeArea.classList.remove("hidden");
         phoneLinkVerify.disabled = false;
         phoneLinkMessage.textContent = "تم إرسال رمز SMS. أدخل الرمز لإضافة الهاتف إلى حسابك الحالي.";
       } catch (error) {
-        phoneLinkVerificationId = "";
+        phoneLinkConfirmation = "";
         phoneLinkRecaptcha = clearPhoneVerifier(phoneLinkRecaptcha, "ramPhoneLinkRecaptcha");
         phoneLinkMessage.textContent = error?.code === "ram/phone-link-requires-email" ? error.message : phoneErrorMessage(error);
       } finally {
@@ -2647,7 +2635,7 @@
     });
     phoneLinkVerify.addEventListener("click", async () => {
       const code = phoneLinkCode.value.trim();
-      if (!phoneLinkVerificationId) {
+      if (!phoneLinkConfirmation) {
         phoneLinkMessage.textContent = "اطلب رمز تحقق جديدًا أولًا.";
         return;
       }
@@ -2661,12 +2649,14 @@
         if (!user || user.emailVerified !== true || !user.providerData.some(provider => provider.providerId !== "phone")) {
           throw Object.assign(new Error("سجّل الدخول بالبريد المؤكد أولًا قبل ربط الهاتف."), { code: "ram/phone-link-requires-email" });
         }
-        await linkWithCredential(user, PhoneAuthProvider.credential(phoneLinkVerificationId, code));
-        phoneLinkVerificationId = "";
+        await phoneLinkConfirmation.confirm(code);
+        phoneLinkConfirmation = null;
         phoneLinkCodeArea.classList.add("hidden");
         phoneLinkCode.value = "";
         phoneLinkMessage.textContent = "تم ربط رقم الهاتف بحسابك الحالي. يمكنك الآن استخدام البريد أو الهاتف لتسجيل الدخول.";
       } catch (error) {
+        phoneLinkConfirmation = null;
+        phoneLinkRecaptcha = clearPhoneVerifier(phoneLinkRecaptcha, "ramPhoneLinkRecaptcha");
         phoneLinkMessage.textContent = error?.code === "ram/phone-link-requires-email" ? error.message : phoneErrorMessage(error);
       } finally {
         phoneLinkVerify.disabled = false;
@@ -2757,13 +2747,6 @@
       }
     });
     onAuthStateChanged(auth, async user => {
-      if (user && phoneAuthTransition) {
-        const transition = phoneAuthTransition;
-        await transition;
-        if (unlinkedPhoneAuthUids.has(user.uid) || auth.currentUser?.uid !== user.uid) return;
-      } else if (user && unlinkedPhoneAuthUids.has(user.uid)) {
-        return;
-      }
       setLanguageUser(user?.uid || null);
       const generation = ++authStateGeneration;
       if (!user) {
