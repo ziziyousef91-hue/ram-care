@@ -301,6 +301,16 @@ async function run() {
       "patients should be able to navigate from public booking to the patient portal");
 
     const patientPage = await browser.newPage({ serviceWorkers: "block" });
+    const patientPageErrors = [];
+    patientPage.on("pageerror", error => patientPageErrors.push("pageerror: " + error.message));
+    patientPage.on("console", entry => {
+      if (entry.type() === "error") patientPageErrors.push("console: " + entry.text());
+    });
+    patientPage.on("requestfailed", request => {
+      if (request.url().includes("firebasejs") || request.url().includes("ram-clinics-phone-utils")) {
+        patientPageErrors.push("requestfailed: " + request.url() + " — " + (request.failure()?.errorText || "unknown"));
+      }
+    });
     await patientPage.goto("http://127.0.0.1:" + address.port + "/patient.html", { waitUntil: "domcontentloaded" });
     assert.match(await patientPage.title(), /بوابة المريض.*RAM CLINICS/i,
       "patient portal should have its own page title");
@@ -311,7 +321,7 @@ async function run() {
     assert.equal(await patientPage.locator("#registerButton").isDisabled(), true,
       "local previews must not create accounts in the clinic Firebase project");
     assert.match(await patientPage.locator("#authNotice").innerText(), /نسخة معاينة غير متصلة ببيانات العيادة/,
-      "patient portal should block Firebase auth on preview hosts");
+      "patient portal should block Firebase auth on preview hosts; browser diagnostics: " + (patientPageErrors.join(" | ") || "(no browser errors captured)"));
     assert.equal(await patientPage.locator('a[href="./booking.html"]').count(), 2,
       "the patient portal should offer booking both before login and from the linked patient dashboard");
     assert.equal(await patientPage.locator('a[href="./index.html"]').count(), 1,
