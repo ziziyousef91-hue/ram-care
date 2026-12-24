@@ -6,7 +6,7 @@ const repositoryRoot = resolve(fileURLToPath(new URL("../", import.meta.url)));
 const publicRoot = resolve(repositoryRoot, "public");
 const mobileRoot = resolve(repositoryRoot, "mobile/ios-shell");
 const webOutput = resolve(mobileRoot, "www");
-const excludedCloudflareFiles = new Set(["_worker.js", "_headers", "_redirects", "_routes.json"]);
+const excludedCloudflareFiles = new Set(["_worker.js", "_headers", "_redirects", "_routes.json", "ram-clinics-api.js"]);
 
 const config = JSON.parse(await readFile(resolve(mobileRoot, "capacitor.config.json"), "utf8"));
 if (config.appId !== "com.ramclinics.app" || config.appName !== "RAM CLINICS") {
@@ -48,8 +48,9 @@ const mainHtml = await readFile(resolve(webOutput, "index.html"), "utf8");
 if (!mainHtml.includes('projectId: "ram-clinics-f55dd"')) {
   throw new Error("Refusing to package a client entrypoint that does not target the approved Firebase project.");
 }
-if (await fileExists(resolve(webOutput, "_worker.js"))) {
-  throw new Error("Cloudflare Worker source must not be copied into the iOS web payload.");
+if (await fileExists(resolve(webOutput, "_worker.js"))
+  || await fileExists(resolve(webOutput, "ram-clinics-api.js"))) {
+  throw new Error("Cloudflare Worker and backend implementation files must not be copied into the iOS web payload.");
 }
 
 async function fileExists(path) {
