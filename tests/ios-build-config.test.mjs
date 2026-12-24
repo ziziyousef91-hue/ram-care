@@ -33,8 +33,8 @@ test("notification module selects the matching plugin for iOS and Android shells
 
 test("iOS web payload excludes Cloudflare worker and backend source", async () => {
   const source = await read("scripts/prepare-ios-build.mjs");
-  assert.match(source, /"ram-clinics-api\\.js"/);
-  assert.match(source, /Cloudflare Worker and backend implementation files must not be copied/);
+  assert.ok(source.includes('"ram-clinics-api.js'));
+  assert.ok(source.includes("Cloudflare Worker and backend implementation files must not be copied"));
 });
 
 test("iOS preview keeps the approved app identity and official HTTPS origin", async () => {
