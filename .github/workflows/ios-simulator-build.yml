@@ -8,6 +8,7 @@ on:
       - "public/**"
       - "mobile/ios-shell/**"
       - "scripts/prepare-ios-build.mjs"
+      - "scripts/prepare-ios-native.mjs"
       - ".github/workflows/ios-simulator-build.yml"
   workflow_dispatch:
 
@@ -58,6 +59,21 @@ jobs:
         run: |
           npx cap add ios
           npx cap sync ios
+
+      - name: Configure Firebase Messaging and iOS push capability
+        working-directory: mobile/ios-shell
+        env:
+          RAM_CLINICS_IOS_GOOGLE_SERVICE_INFO_PLIST_BASE64: ${{ secrets.RAM_CLINICS_IOS_GOOGLE_SERVICE_INFO_PLIST_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "$RAM_CLINICS_IOS_GOOGLE_SERVICE_INFO_PLIST_BASE64" ]]; then
+            printf '%s' "$RAM_CLINICS_IOS_GOOGLE_SERVICE_INFO_PLIST_BASE64" | base64 --decode > ios/App/App/GoogleService-Info.plist
+            plutil -lint ios/App/App/GoogleService-Info.plist
+          else
+            echo "::warning::Firebase iOS config is not supplied; the preview will compile but native FCM registration will remain unavailable."
+          fi
+          node ../../scripts/prepare-ios-native.mjs
 
       - name: Generate RAM CLINICS iOS icon and splash assets
         working-directory: mobile/ios-shell
