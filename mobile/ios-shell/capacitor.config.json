@@ -1,0 +1,15 @@
+{
+  "appId": "com.ramclinics.app",
+  "appName": "RAM CLINICS",
+  "webDir": "www",
+  "server": {
+    "url": "https://ram-clinics-ui.pages.dev",
+    "cleartext": false,
+    "allowNavigation": [
+      "ram-clinics-ui.pages.dev"
+    ]
+  },
+  "ios": {
+    "contentInset": "automatic"
+  }
+}
