@@ -119,13 +119,15 @@ test("push test UI sends only the saved device ID after checking verified admin 
   assert.doesNotMatch(handler, /token:\s*device|recipientUid|patientName|diagnosis/);
 });
 
-test("notification module references the native plugin API through an explicit compatible version", async () => {
+test("notification module selects the native plugin version compatible with each shell", async () => {
   const source = await readFile(new URL("../public/ram-clinics-notifications.js", import.meta.url), "utf8");
   const mobile = JSON.parse(await readFile(new URL("../mobile/package.json", import.meta.url), "utf8"));
+  const ios = JSON.parse(await readFile(new URL("../mobile/ios-shell/package.json", import.meta.url), "utf8"));
   assert.equal(mobile.dependencies?.["@capacitor-firebase/messaging"], "9.0.0");
-  assert.match(source, /@capacitor-firebase\/messaging@9\.0\.0/);
-  assert.match(source, /messaging\.isSupported\(\)/);
-  assert.match(source, /messaging\.getToken\(\)/);
+  assert.equal(ios.dependencies?.["@capacitor-firebase/messaging"], "8.7.0");
+  assert.match(source, /platform === "ios" \\? "8\\.7\\.0" : "9\\.0\\.0"/);
+  assert.match(source, /messaging\\.isSupported\\(\\)/);
+  assert.match(source, /messaging\\.getToken\\(\\)/);
 });
 
 
