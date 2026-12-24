@@ -123,7 +123,8 @@ test("notification module references the native plugin API through an explicit c
   const source = await readFile(new URL("../public/ram-clinics-notifications.js", import.meta.url), "utf8");
   const mobile = JSON.parse(await readFile(new URL("../mobile/package.json", import.meta.url), "utf8"));
   assert.equal(mobile.dependencies?.["@capacitor-firebase/messaging"], "9.0.0");
-  assert.match(source, /@capacitor-firebase\/messaging@9\.0\.0/);
+  assert.ok(source.includes('const version = platform === "ios" ? "8.7.0" : "9.0.0";'));
+  assert.ok(source.includes('const moduleUrl = "https://cdn.jsdelivr.net/npm/@capacitor-firebase/messaging@" + version + "/+esm";'));
   assert.match(source, /messaging\.isSupported\(\)/);
   assert.match(source, /messaging\.getToken\(\)/);
 });
