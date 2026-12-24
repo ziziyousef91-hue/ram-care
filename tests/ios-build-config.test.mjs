@@ -47,8 +47,9 @@ test("iOS native messaging setup wires the Firebase plugin bridge and APNs entit
   assert.ok(source.includes("capacitorDidFailToRegisterForRemoteNotifications"));
   assert.ok(source.includes("handleRemoteNotificationReceived"));
   assert.ok(source.includes("aps-environment"));
-  assert.ok(source.includes("BUNDLE_ID"));
-  assert.ok(source.includes("PROJECT_ID"));
+  assert.ok(source.includes("App/App.Debug.entitlements"));
+  assert.ok(source.includes("App/App.Release.entitlements"));
+  assert.ok(source.includes("configuredBuildCount"));
   assert.ok(workflow.includes("RAM_CLINICS_IOS_GOOGLE_SERVICE_INFO_PLIST_BASE64"));
 });
 
