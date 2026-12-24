@@ -547,7 +547,6 @@ async function authUserByUid(env, uid) {
     uid: user.localId || uid,
     email: user.email || "",
     emailVerified: user.emailVerified === true,
-    phoneNumber: user.phoneNumber || "",
     disabled: user.disabled === true,
     customClaims,
   };
@@ -567,14 +566,9 @@ async function authUserByEmail(env, email) {
     uid: target.localId || target.userId,
     email: target.email || "",
     emailVerified: target.emailVerified === true,
-    phoneNumber: target.phoneNumber || "",
     disabled: target.disabled === true,
     customClaims: customClaims && typeof customClaims === "object" && !Array.isArray(customClaims) ? customClaims : {},
   };
-}
-function hasVerifiedAuthContact(user) {
-  return Boolean(user && (user.emailVerified === true
-    || (typeof user.phoneNumber === "string" && /^\+[1-9]\d{7,14}$/.test(user.phoneNumber))));
 }
 async function authListUsers(env) {
   const all = [];
@@ -645,9 +639,12 @@ async function requireBookingManagementAccess(env, tokenClaims) {
     await requireCurrentAdmin(env, tokenClaims);
     return;
   }
+  if (tokenClaims.email_verified !== true) {
+    fail("failed-precondition", "يرجى تأكيد البريد الإلكتروني قبل إدارة المواعيد.", 409);
+  }
   const user = await authUserByUid(env, tokenClaims.sub);
-  if (user.disabled || user.customClaims.admin === true || !isVerifiedOnboardingIdentity(tokenClaims, user)) {
-    fail("permission-denied", "الحساب يحتاج بريدًا مؤكدًا أو رقم موبايل موثّقًا لإدارة المواعيد.", 403);
+  if (user.disabled || !user.emailVerified || user.customClaims.admin === true) {
+    fail("permission-denied", "الحساب غير مؤهل لإدارة المواعيد.", 403);
   }
   const profileDoc = await fsGet(env, USER_PROFILE_PREFIX + tokenClaims.sub);
   const profile = profileDoc?.data || {};
@@ -961,7 +958,7 @@ async function auditAndApproveSessionDoctors(env, claims) {
       try {
         const account = await userPromise;
         if (sortedKeys(account.profile) !== "active,role" || account.profile.role !== "session_doctor" || account.profile.active !== true
-          || account.user.disabled || !hasVerifiedAuthContact(account.user) || account.user.customClaims.admin === true) invalidCount += 1;
+          || account.user.disabled || !account.user.emailVerified || account.user.customClaims.admin === true) invalidCount += 1;
       } catch { invalidCount += 1; }
     }
   }
@@ -1116,23 +1113,13 @@ async function createPatientInviteCode(env, claims, data) {
   };
 }
 
-function isVerifiedPhoneIdentity(claims, user) {
-  return Boolean(claims && typeof claims.phone_number === "string"
-    && /^\+[1-9]\d{7,14}$/.test(claims.phone_number)
-    && user && user.phoneNumber === claims.phone_number);
-}
-function isVerifiedOnboardingIdentity(claims, user) {
-  return Boolean((claims?.email_verified === true && user?.emailVerified === true)
-    || isVerifiedPhoneIdentity(claims, user));
-}
 async function redeemPatientInviteCode(env, claims, data) {
+  if (claims.email_verified !== true) {
+    fail("failed-precondition", "يرجى تأكيد البريد الإلكتروني أولًا قبل تفعيل رمز الربط.", 409);
+  }
   const codeHash = await hashOnboardingCode(data.code);
   const user = await authUserByUid(env, claims.sub);
-  const emailVerified = claims.email_verified === true && user.emailVerified === true;
-  if (!isVerifiedOnboardingIdentity(claims, user)) {
-    fail("failed-precondition", "يرجى تأكيد البريد الإلكتروني أو التحقق من رقم الموبايل أولًا قبل تفعيل رمز الربط.", 409);
-  }
-  if (user.disabled || user.customClaims.admin === true) {
+  if (user.disabled || !user.emailVerified || user.customClaims.admin === true) {
     fail("permission-denied", "هذا الحساب غير مؤهل للربط بملف مريض.", 403);
   }
   const codePath = ONBOARDING_CODES_PREFIX + codeHash;
@@ -1150,8 +1137,8 @@ async function redeemPatientInviteCode(env, claims, data) {
     fail("failed-precondition", "انتهت صلاحية رمز الربط. يرجى طلب رمز جديد من الاستقبال.", 409);
   }
   const userEmail = normalizeEmail(user.email);
-  if (record.boundEmail && (!emailVerified || normalizeEmail(record.boundEmail) !== userEmail)) {
-    fail("permission-denied", "رمز الربط مخصص لبريد إلكتروني مؤكد. يجب استخدام الحساب المرتبط بذلك البريد.", 403);
+  if (record.boundEmail && normalizeEmail(record.boundEmail) !== userEmail) {
+    fail("permission-denied", "رمز الربط مخصص لبريد إلكتروني آخر.", 403);
   }
   const contact = await fsGet(env, "ram_care_patient_contacts/" + record.patientId);
   if (!contact) fail("not-found", "ملف المريض المرتبط بالرمز غير موجود حاليًا.", 404);
@@ -1167,21 +1154,10 @@ async function redeemPatientInviteCode(env, claims, data) {
     }
     fail("already-exists", "الحساب مرتبط بهذا الملف مسبقًا.", 409);
   }
-  const profilesForPatient = await fsQueryEqual(env, "ram_care_users", "patientId", record.patientId, 1);
-  if (profilesForPatient.length) {
-    fail("already-exists", "ملف المريض مرتبط بحساب آخر بالفعل. سجّل الدخول بالحساب القديم واربط الموبايل من الملف الشخصي بدل إنشاء حساب جديد.", 409);
-  }
-  // A create-only link marker makes duplicate account linking race-safe: only one UID can claim a patientId.
-  const patientLinkPath = "ram_care_patient_account_links/" + record.patientId;
-  const existingPatientLink = await fsGet(env, patientLinkPath);
-  if (existingPatientLink) {
-    fail("already-exists", "ملف المريض مرتبط بحساب آخر بالفعل. سجّل الدخول بالحساب القديم واربط الموبايل من الملف الشخصي بدل إنشاء حساب جديد.", 409);
-  }
   const nowIso = new Date().toISOString();
   await fsCommit(env, [
     makeWrite(codePath, { ...record, used: true, usedByUid: user.uid, usedAt: nowIso }, codeDoc, { mustExist: true }),
     makeWrite(profilePath, { role: "patient", active: true, patientId: record.patientId }, null, { createOnly: true }),
-    makeWrite(patientLinkPath, { patientId: record.patientId, uid: user.uid, createdAt: nowIso }, null, { createOnly: true }),
   ]);
   return {
     linked: true,
@@ -1237,13 +1213,12 @@ async function createStaffInviteCode(env, claims, data) {
 }
 
 async function redeemStaffInviteCode(env, claims, data) {
+  if (claims.email_verified !== true) {
+    fail("failed-precondition", "يرجى تأكيد البريد الإلكتروني أولًا قبل تفعيل رمز الدعوة.", 409);
+  }
   const codeHash = await hashOnboardingCode(data.code);
   const user = await authUserByUid(env, claims.sub);
-  const emailVerified = claims.email_verified === true && user.emailVerified === true;
-  if (!isVerifiedOnboardingIdentity(claims, user)) {
-    fail("failed-precondition", "يرجى تأكيد البريد الإلكتروني أو التحقق من رقم الموبايل أولًا قبل تفعيل رمز الدعوة.", 409);
-  }
-  if (user.disabled || user.customClaims.admin === true) {
+  if (user.disabled || !user.emailVerified || user.customClaims.admin === true) {
     fail("permission-denied", "هذا الحساب غير مؤهل لتفعيل صلاحية موظف.", 403);
   }
   const codePath = ONBOARDING_CODES_PREFIX + codeHash;
@@ -1261,8 +1236,8 @@ async function redeemStaffInviteCode(env, claims, data) {
     fail("failed-precondition", "انتهت صلاحية رمز الدعوة. يرجى طلب رمز جديد من المدير.", 409);
   }
   const userEmail = normalizeEmail(user.email);
-  if (record.boundEmail && (!emailVerified || normalizeEmail(record.boundEmail) !== userEmail)) {
-    fail("permission-denied", "رمز الدعوة مخصص لبريد إلكتروني مؤكد. يجب استخدام الحساب المرتبط بذلك البريد.", 403);
+  if (record.boundEmail && normalizeEmail(record.boundEmail) !== userEmail) {
+    fail("permission-denied", "رمز الدعوة مخصص لبريد إلكتروني آخر.", 403);
   }
   if (record.role === "session_doctor") {
     const marker = await fsGet(env, SESSION_MARKER_PATH);
@@ -1291,10 +1266,7 @@ async function redeemStaffInviteCode(env, claims, data) {
 }
 
 async function listMyPatientBookings(env, claims) {
-  const user = await authUserByUid(env, claims.sub);
-  if (user.disabled || user.customClaims.admin === true || !isVerifiedOnboardingIdentity(claims, user)) {
-    fail("failed-precondition", "يرجى تأكيد البريد الإلكتروني أو التحقق من رقم الموبايل قبل عرض المواعيد.", 409);
-  }
+  if (claims.email_verified !== true) fail("failed-precondition", "يرجى تأكيد البريد الإلكتروني قبل عرض المواعيد.", 409);
   const profileDoc = await fsGet(env, USER_PROFILE_PREFIX + claims.sub);
   if (!profileDoc) fail("permission-denied", "هذا الحساب غير مرتبط بملف مريض.", 403);
   const profile = profileDoc.data;
@@ -1313,7 +1285,7 @@ async function listMyPatientBookings(env, claims) {
 async function requireSessionDoctor(env, claims) {
   if (claims.admin === true) fail("permission-denied", "يلزم حساب طبيب جلسات نشط.", 403);
   const user = await authUserByUid(env, claims.sub);
-  if (user.disabled || !isVerifiedOnboardingIdentity(claims, user) || user.customClaims.admin === true) {
+  if (user.disabled || !user.emailVerified || user.customClaims.admin === true) {
     fail("permission-denied", "الحساب غير مؤهل للوصول إلى جلسات الطبيب.", 403);
   }
   const profileDoc = await fsGet(env, USER_PROFILE_PREFIX + claims.sub);
@@ -1876,7 +1848,7 @@ async function safelyNotifyStaffOfNewBooking(env, bookingId) {
       if (sortedKeys(row.data) !== "active,role" || row.data.active !== true) continue;
       try {
         const user = await authUserByUid(env, row.id);
-        if (!user.disabled && hasVerifiedAuthContact(user)) recipients.add(row.id);
+        if (!user.disabled && user.emailVerified) recipients.add(row.id);
       } catch {}
     }
 
@@ -1927,7 +1899,7 @@ async function notifySessionAssigned(env, claims, data) {
     fail("failed-precondition", "حساب دكتور الجلسات غير معتمد؛ لم يتم إرسال إشعار.", 409);
   }
   const user = await authUserByUid(env, recipientUid);
-  if (user.disabled || !hasVerifiedAuthContact(user) || user.customClaims.admin === true) {
+  if (user.disabled || !user.emailVerified || user.customClaims.admin === true) {
     fail("failed-precondition", "حساب دكتور الجلسات غير مفعّل أو غير موثّق؛ لم يتم إرسال إشعار.", 409);
   }
 
@@ -1991,7 +1963,7 @@ async function safelyNotifyLinkedPatientOfBookingStatus(env, booking, bookingId)
     await Promise.all(recipients.map(async row => {
       try {
         const user = await authUserByUid(env, row.id);
-        if (user.disabled || !hasVerifiedAuthContact(user)) return;
+        if (user.disabled || !user.emailVerified) return;
         const notificationId = await buildNotificationEventId("booking-status", bookingId + "|" + String(booking.updatedAt || booking.status), row.id);
         await createAndDeliverUserNotification(env, row.id, PUSH_NOTIFICATION_COPY.bookingUpdated, notificationId);
       } catch (error) {

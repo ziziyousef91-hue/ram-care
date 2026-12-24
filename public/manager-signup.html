@@ -62,22 +62,6 @@
         <button class="primary" id="ownerExistingSubmit" type="submit" disabled>تسجيل الدخول وإعادة إرسال رسالة التحقق عند الحاجة</button>
         <button class="secondary" id="backToOwnerSignupButton" type="button">العودة إلى إنشاء حساب جديد</button>
       </form>
-      <div id="ownerPhoneLinkPanel" class="card" hidden>
-        <h3>ربط رقم الموبايل بحساب مالك العيادة</h3>
-        <p class="muted">اربط الرقم بالحساب الحالي بعد تأكيد البريد، حتى يستخدم المالك الإيميل أو الموبايل مع الحفاظ على المعرّف والصلاحيات نفسها.</p>
-        <form id="ownerPhoneLinkForm">
-          <label for="ownerPhoneNumber">رقم الموبايل المصري</label>
-          <input id="ownerPhoneNumber" type="tel" autocomplete="tel" inputmode="tel" maxlength="24" placeholder="01012345678" />
-          <div id="ownerPhoneRecaptcha"></div>
-          <div id="ownerPhoneCodeGroup" hidden>
-            <label for="ownerPhoneCode">كود التحقق</label>
-            <input id="ownerPhoneCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" />
-          </div>
-          <button class="primary" id="ownerPhoneSendCode" type="button">إرسال كود ربط الموبايل</button>
-          <button class="primary" id="ownerPhoneConfirmCode" type="button" hidden>تأكيد وربط الرقم بالحساب</button>
-        </form>
-        <p id="ownerPhoneLinkStatus" class="notice" role="status" aria-live="polite">يظهر هذا الخيار بعد تسجيل الدخول بالبريد المؤكد للمالك.</p>
-      </div>
       <div id="ownerSignupNotice" class="notice" role="status" aria-live="polite">الحساب لا يتفعّل كمدير تلقائيًا. في هذا التثبيت الجديد، تفعيل المالك يتطلب مراجعة وربط الخادم وقواعد البيانات ثم تهيئة أول مدير بأمان.</div>
       <form id="firstOwnerBootstrapForm" autocomplete="off" hidden>
         <h3>تفعيل أول مالك للعيادة / Activate the clinic's first owner</h3>
@@ -103,10 +87,8 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import {
       getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword,
-      linkWithPhoneNumber, RecaptchaVerifier, sendEmailVerification, reload, signOut,
-      setPersistence, browserLocalPersistence
+      sendEmailVerification, reload, signOut, setPersistence, browserLocalPersistence
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { normalizeEgyptPhone } from "./ram-clinics-phone-utils.mjs";
 
     const firebaseConfig = {
       apiKey: "AIzaSyC0QPL0q0maH7L51DvDKwomW9o4BH6j96s",
@@ -137,17 +119,6 @@
     const firstOwnerProjectConfirm = document.getElementById("firstOwnerProjectConfirm");
     const firstOwnerEmailConfirm = document.getElementById("firstOwnerEmailConfirm");
     const firstOwnerConfirmCheck = document.getElementById("firstOwnerConfirmCheck");
-    const ownerPhoneLinkPanel = document.getElementById("ownerPhoneLinkPanel");
-    const ownerPhoneLinkForm = document.getElementById("ownerPhoneLinkForm");
-    const ownerPhoneNumber = document.getElementById("ownerPhoneNumber");
-    const ownerPhoneCode = document.getElementById("ownerPhoneCode");
-    const ownerPhoneCodeGroup = document.getElementById("ownerPhoneCodeGroup");
-    const ownerPhoneSendCode = document.getElementById("ownerPhoneSendCode");
-    const ownerPhoneConfirmCode = document.getElementById("ownerPhoneConfirmCode");
-    const ownerPhoneLinkStatus = document.getElementById("ownerPhoneLinkStatus");
-    let ownerPhoneConfirmationResult = null;
-    let ownerPhoneVerifier = null;
-    let ownerPhoneLinkUid = null;
     let firstOwnerBootstrapCompleted = false;
 
     function showMessage(text, kind = "") {
@@ -178,14 +149,7 @@
       const app = initializeApp(firebaseConfig, "ramClinicsOwnerSignupPortal");
       const auth = getAuth(app);
       function updateFirstOwnerFormState(user) {
-        const verifiedOwner = Boolean(user && user.emailVerified
-          && String(user.email || "").trim().toLowerCase() === "ramclinics8080@gmail.com");
-        const show = Boolean(verifiedOwner && !firstOwnerBootstrapCompleted);
-        ownerPhoneLinkPanel.hidden = !verifiedOwner;
-        ownerPhoneLinkForm.hidden = !verifiedOwner || Boolean(user?.phoneNumber);
-        ownerPhoneLinkStatus.textContent = user?.phoneNumber
-          ? "رقم الموبايل المرتبط بحساب المالك: " + user.phoneNumber + ". ستبقى صلاحيات المالك على الحساب نفسه."
-          : "اربط رقمًا تملكه بعد تأكيد البريد لتفعيل الدخول بالإيميل أو الموبايل للحساب نفسه.";
+        const show = Boolean(user && user.emailVerified && !firstOwnerBootstrapCompleted);
         firstOwnerBootstrapForm.hidden = !show;
         firstOwnerBootstrapHelp.hidden = !show;
         if (show) {
@@ -204,70 +168,6 @@
       await setPersistence(auth, browserLocalPersistence);
       submit.disabled = false;
       existingSubmit.disabled = false;
-
-      function ownerPhoneErrorMessage(error) {
-        const code = String(error?.code || "");
-        if (code.includes("operation-not-allowed")) return "تسجيل الدخول بالموبايل غير مفعّل في إعدادات Firebase بعد؛ استخدم الإيميل مؤقتًا.";
-        if (code.includes("invalid-phone-number")) return "رقم الموبايل غير صحيح. استخدم رقمًا مصريًا يبدأ بـ 010 أو 011 أو 012 أو 015.";
-        if (code.includes("too-many-requests")) return "تم طلب رسائل كثيرة لهذا الرقم. انتظر قليلًا ثم حاول مرة أخرى.";
-        if (code.includes("invalid-verification-code")) return "كود SMS غير صحيح. راجع الرسالة وحاول مرة أخرى.";
-        if (code.includes("session-expired")) return "انتهت صلاحية كود SMS. أرسل كودًا جديدًا.";
-        if (code.includes("credential-already-in-use") || code.includes("phone-number-already-exists")) return "هذا الرقم مرتبط بحساب آخر؛ لم ندمج الحسابات تلقائيًا حفاظًا على الصلاحيات.";
-        if (code.includes("requires-recent-login")) return "سجّل الدخول إلى حساب المالك مرة أخرى ثم حاول ربط الرقم.";
-        return "تعذر إكمال ربط الموبايل. راجع الاتصال والإعدادات ثم حاول مرة أخرى.";
-      }
-      ownerPhoneSendCode.addEventListener("click", async () => {
-        const user = auth.currentUser;
-        if (!user || !user.emailVerified || String(user.email || "").trim().toLowerCase() !== "ramclinics8080@gmail.com") {
-          ownerPhoneLinkStatus.textContent = "يجب تسجيل الدخول بالبريد المؤكد لحساب مالك العيادة أولًا.";
-          return;
-        }
-        if (user.phoneNumber) { updateFirstOwnerFormState(user); return; }
-        ownerPhoneSendCode.disabled = true;
-        try {
-          const phone = normalizeEgyptPhone(ownerPhoneNumber.value);
-          try { ownerPhoneVerifier?.clear(); } catch {}
-          ownerPhoneVerifier = new RecaptchaVerifier(auth, "ownerPhoneRecaptcha", { size: "normal" });
-          ownerPhoneLinkUid = user.uid;
-          ownerPhoneConfirmationResult = await linkWithPhoneNumber(user, phone, ownerPhoneVerifier);
-          ownerPhoneCodeGroup.hidden = false;
-          ownerPhoneSendCode.hidden = true;
-          ownerPhoneConfirmCode.hidden = false;
-          ownerPhoneLinkStatus.textContent = "أُرسل كود التحقق. أدخله لربط الرقم بحساب المالك الحالي.";
-        } catch (error) {
-          console.error("Owner phone linking could not send SMS:", error);
-          try { ownerPhoneVerifier?.clear(); } catch {}
-          ownerPhoneVerifier = null;
-          ownerPhoneLinkStatus.textContent = error instanceof TypeError ? error.message : ownerPhoneErrorMessage(error);
-        } finally { ownerPhoneSendCode.disabled = false; }
-      });
-      ownerPhoneConfirmCode.addEventListener("click", async () => {
-        const user = auth.currentUser;
-        const code = ownerPhoneCode.value.trim();
-        if (!user || user.uid !== ownerPhoneLinkUid || !ownerPhoneConfirmationResult) {
-          ownerPhoneLinkStatus.textContent = "تغيّرت جلسة الحساب. سجّل الدخول مجددًا قبل ربط الرقم."; return;
-        }
-        if (!/^\d{6}$/.test(code)) { ownerPhoneLinkStatus.textContent = "يرجى إدخال كود التحقق المكوّن من 6 أرقام."; return; }
-        ownerPhoneConfirmCode.disabled = true;
-        try {
-          const result = await ownerPhoneConfirmationResult.confirm(code);
-          await result.user.getIdToken(true);
-          await result.user.reload();
-          ownerPhoneConfirmationResult = null;
-          try { ownerPhoneVerifier?.clear(); } catch {}
-          ownerPhoneVerifier = null;
-          ownerPhoneNumber.value = "";
-          ownerPhoneCode.value = "";
-          ownerPhoneCodeGroup.hidden = true;
-          ownerPhoneSendCode.hidden = false;
-          ownerPhoneConfirmCode.hidden = true;
-          updateFirstOwnerFormState(auth.currentUser);
-          showMessage("تم ربط الموبايل بحساب المالك نفسه. لم يتم إنشاء حساب جديد ولم تتغير الصلاحيات.", "success");
-        } catch (error) {
-          console.error("Owner phone linking failed:", error);
-          ownerPhoneLinkStatus.textContent = ownerPhoneErrorMessage(error);
-        } finally { ownerPhoneConfirmCode.disabled = false; }
-      });
 
       firstOwnerBootstrapForm.addEventListener("submit", async event => {
         event.preventDefault();

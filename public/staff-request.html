@@ -51,21 +51,8 @@
         <input id="staffPasswordAgain" type="password" autocomplete="new-password" required minlength="8" />
         <button class="primary" id="staffRegisterButton" type="submit" disabled>إنشاء حساب وإرسال رسالة تأكيد</button>
       </form>
-      <button class="secondary" id="toggleStaffPhoneAuth" type="button">دخول أو إنشاء حساب بالموبايل</button>
-      <form id="staffPhoneAuthForm" hidden style="margin-top:12px;padding-top:12px;border-top:1px solid rgba(148,163,184,0.35);">
-        <p class="muted">لو عندك حساب موظف بالإيميل، ادخل به من لوحة RAM CLINICS واربط الموبايل من الملف الشخصي قبل استخدام هذه الطريقة لتجنب حساب منفصل.</p>
-        <label for="staffPhoneNumber">رقم الموبايل المصري</label>
-        <input id="staffPhoneNumber" type="tel" autocomplete="tel" inputmode="tel" maxlength="24" placeholder="01012345678" />
-        <div id="staffPhoneRecaptcha"></div>
-        <div id="staffPhoneCodeGroup" hidden>
-          <label for="staffPhoneCode">كود التحقق المرسل برسالة SMS</label>
-          <input id="staffPhoneCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" />
-        </div>
-        <button class="primary" id="staffPhoneSendCode" type="button">إرسال كود SMS</button>
-        <button class="primary" id="staffPhoneConfirmCode" type="button" hidden>تأكيد الكود والدخول</button>
-      </form>
       <form id="staffInviteForm" style="margin-top:16px;padding-top:12px;border-top:1px solid rgba(148,163,184,0.35);">
-        <label for="staffInviteCode">رمز دعوة الموظف (بعد تأكيد البريد أو الموبايل)</label>
+        <label for="staffInviteCode">رمز دعوة الموظف (بعد تأكيد البريد الإلكتروني)</label>
         <input id="staffInviteCode" type="text" autocomplete="off" maxlength="24" placeholder="RAM-XXXX-XXXX-XXXX" dir="ltr" />
         <button class="secondary" id="staffInviteSubmit" type="submit" disabled style="margin-top:8px;">تفعيل الصلاحية برمز الدعوة</button>
       </form>
@@ -78,9 +65,8 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import {
       getAuth, onAuthStateChanged, createUserWithEmailAndPassword, sendEmailVerification,
-      signInWithPhoneNumber, RecaptchaVerifier, signOut, setPersistence, browserLocalPersistence
+      signOut, setPersistence, browserLocalPersistence
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { normalizeEgyptPhone } from "./ram-clinics-phone-utils.mjs";
 
     const firebaseConfig = {
       apiKey: "AIzaSyC0QPL0q0maH7L51DvDKwomW9o4BH6j96s",
@@ -101,15 +87,6 @@
     const form = document.getElementById("staffRegisterForm");
     const notice = document.getElementById("staffRequestNotice");
     const signOutButton = document.getElementById("staffSignOutButton");
-    const toggleStaffPhoneAuth = document.getElementById("toggleStaffPhoneAuth");
-    const staffPhoneAuthForm = document.getElementById("staffPhoneAuthForm");
-    const staffPhoneNumber = document.getElementById("staffPhoneNumber");
-    const staffPhoneCode = document.getElementById("staffPhoneCode");
-    const staffPhoneCodeGroup = document.getElementById("staffPhoneCodeGroup");
-    const staffPhoneSendCode = document.getElementById("staffPhoneSendCode");
-    const staffPhoneConfirmCode = document.getElementById("staffPhoneConfirmCode");
-    let staffPhoneConfirmationResult = null;
-    let staffPhoneVerifier = null;
 
     function showMessage(text, type = "") {
       notice.textContent = text;
@@ -128,74 +105,9 @@
     } else {
       const app = initializeApp(firebaseConfig, "ramClinicsStaffRequestPortal");
       const auth = getAuth(app);
-      onAuthStateChanged(auth, user => {
-        window.RAM_CLINICS_LANGUAGE_SET_USER?.(user?.uid || null);
-        signOutButton.hidden = !user;
-      });
+      onAuthStateChanged(auth, user => window.RAM_CLINICS_LANGUAGE_SET_USER?.(user?.uid || null));
       await setPersistence(auth, browserLocalPersistence);
       submit.disabled = false;
-
-      function staffPhoneErrorMessage(error) {
-        const code = String(error?.code || "");
-        if (code.includes("operation-not-allowed")) return "تسجيل الدخول بالموبايل غير مفعّل في إعدادات Firebase بعد؛ استخدم الإيميل مؤقتًا.";
-        if (code.includes("invalid-phone-number")) return "رقم الموبايل غير صحيح. استخدم رقمًا مصريًا يبدأ بـ 010 أو 011 أو 012 أو 015.";
-        if (code.includes("too-many-requests")) return "تم طلب رسائل كثيرة لهذا الرقم. انتظر قليلًا ثم حاول مرة أخرى.";
-        if (code.includes("invalid-verification-code")) return "كود SMS غير صحيح. راجع الرسالة وحاول مرة أخرى.";
-        if (code.includes("session-expired")) return "انتهت صلاحية كود SMS. أرسل كودًا جديدًا.";
-        if (code.includes("captcha-check-failed") || code.includes("missing-app-credential")) return "تعذر اجتياز فحص reCAPTCHA. أعد المحاولة من الرابط الأساسي RAM CLINICS.";
-        return "تعذر إكمال التحقق بالموبايل. راجع الاتصال والإعدادات ثم حاول مرة أخرى.";
-      }
-      toggleStaffPhoneAuth.addEventListener("click", () => {
-        staffPhoneAuthForm.hidden = !staffPhoneAuthForm.hidden;
-        if (!staffPhoneAuthForm.hidden) showMessage("استخدم الموبايل لحساب جديد أو حساب مرتبط بهذا الرقم. لا تختَر الدور بنفسك؛ رمز الدعوة يحدد الصلاحية.", "");
-      });
-      staffPhoneSendCode.addEventListener("click", async () => {
-        if (auth.currentUser && !auth.currentUser.phoneNumber) {
-          showMessage("يوجد حساب بريد مفتوح بالفعل. أكمل دعوة هذا الحساب أولًا، ثم اربط الموبايل من الملف الشخصي بعد تفعيل الصلاحية لتجنب حساب مكرر.", "error");
-          return;
-        }
-        if (auth.currentUser?.phoneNumber) {
-          showMessage("تم الدخول بالفعل برقم الموبايل. استخدم رمز دعوة الموظف لتفعيل الصلاحية.", "success");
-          return;
-        }
-        staffPhoneSendCode.disabled = true;
-        try {
-          const phone = normalizeEgyptPhone(staffPhoneNumber.value);
-          try { staffPhoneVerifier?.clear(); } catch {}
-          staffPhoneVerifier = new RecaptchaVerifier(auth, "staffPhoneRecaptcha", { size: "normal" });
-          staffPhoneConfirmationResult = await signInWithPhoneNumber(auth, phone, staffPhoneVerifier);
-          staffPhoneCodeGroup.hidden = false;
-          staffPhoneSendCode.hidden = true;
-          staffPhoneConfirmCode.hidden = false;
-          showMessage("أُرسل كود SMS. أدخله ثم استخدم رمز دعوة الموظف الذي حدده المدير.", "success");
-        } catch (error) {
-          console.error("Staff phone sign-in could not send SMS:", error);
-          try { staffPhoneVerifier?.clear(); } catch {}
-          staffPhoneVerifier = null;
-          staffPhoneConfirmationResult = null;
-          staffPhoneCodeGroup.hidden = true;
-          staffPhoneSendCode.hidden = false;
-          staffPhoneConfirmCode.hidden = true;
-          showMessage(error instanceof TypeError ? error.message : staffPhoneErrorMessage(error), "error");
-        } finally { staffPhoneSendCode.disabled = false; }
-      });
-      staffPhoneConfirmCode.addEventListener("click", async () => {
-        const code = staffPhoneCode.value.trim();
-        if (!staffPhoneConfirmationResult) return showMessage("أرسل كود SMS أولًا.", "error");
-        if (!/^\d{6}$/.test(code)) return showMessage("يرجى إدخال كود التحقق المكوّن من 6 أرقام.", "error");
-        staffPhoneConfirmCode.disabled = true;
-        try {
-          await staffPhoneConfirmationResult.confirm(code);
-          staffPhoneConfirmationResult = null;
-          try { staffPhoneVerifier?.clear(); } catch {}
-          staffPhoneVerifier = null;
-          staffPhoneAuthForm.hidden = true;
-          showMessage("تم التحقق من الموبايل. استخدم رمز دعوة الموظف لتفعيل الصلاحية؛ التحقق وحده لا يمنح أي دور.", "success");
-        } catch (error) {
-          console.error("Staff phone sign-in verification failed:", error);
-          showMessage(staffPhoneErrorMessage(error), "error");
-        } finally { staffPhoneConfirmCode.disabled = false; }
-      });
 
       form.addEventListener("submit", async event => {
         event.preventDefault();

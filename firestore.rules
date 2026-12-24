@@ -59,15 +59,9 @@ service cloud.firestore {
       return safeStaffProfile(data) || safePatientProfile(data);
     }
 
-    function hasVerifiedContactMethod() {
-      return signedIn()
-        && (request.auth.token.get("email_verified", false) == true
-          || (request.auth.token.get("phone_number", "") is string
-            && request.auth.token.get("phone_number", "").matches('^[+][1-9][0-9]{7,14}$')));
-    }
-
     function hasActiveRole(allowedRoles) {
-      return hasVerifiedContactMethod()
+      return signedIn()
+        && request.auth.token.get("email_verified", false) == true
         && exists(userProfilePath())
         && safeUserProfile(get(userProfilePath()).data)
         && get(userProfilePath()).data.active == true
@@ -76,7 +70,8 @@ service cloud.firestore {
 
     // A patient can only resolve documents whose ID exactly matches the patientId on their trusted profile.
     function isLinkedPatient(patientId) {
-      return hasVerifiedContactMethod()
+      return signedIn()
+        && request.auth.token.get("email_verified", false) == true
         && exists(userProfilePath())
         && safePatientProfile(get(userProfilePath()).data)
         && get(userProfilePath()).data.active == true
@@ -484,15 +479,15 @@ service cloud.firestore {
           && data.updatedAt is timestamp;
       }
       allow get, list: if signedIn()
-        && hasVerifiedContactMethod()
+        && request.auth.token.get("email_verified", false) == true
         && request.auth.uid == uid
         && resource.data.ownerUid == uid;
       allow create, update: if signedIn()
-        && hasVerifiedContactMethod()
+        && request.auth.token.get("email_verified", false) == true
         && request.auth.uid == uid
         && safePushDevice(request.resource.data);
       allow delete: if signedIn()
-        && hasVerifiedContactMethod()
+        && request.auth.token.get("email_verified", false) == true
         && request.auth.uid == uid
         && resource.data.ownerUid == uid;
     }
@@ -520,11 +515,11 @@ service cloud.firestore {
           && (!("route" in data) || (data.route is string && data.route.size() <= 80));
       }
       allow get, list: if signedIn()
-        && hasVerifiedContactMethod()
+        && request.auth.token.get("email_verified", false) == true
         && resource.data.recipientUid == request.auth.uid;
       allow create: if isAdmin() && safeNotification(request.resource.data);
       allow update: if signedIn()
-        && hasVerifiedContactMethod()
+        && request.auth.token.get("email_verified", false) == true
         && resource.data.recipientUid == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["readAt"])
         && request.resource.data.readAt is timestamp;
