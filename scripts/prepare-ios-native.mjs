@@ -118,22 +118,26 @@ if (googlePlistPresent) {
     project.slice(insertAt);
 }
 
-const pushCapability = `SystemCapabilities = { com.apple.Push = { enabled = 1; }; };`;
+const pushCapability = "SystemCapabilities = { com.apple.Push = { enabled = 1; }; };";
 if (!project.includes("SystemCapabilities = { com.apple.Push")) {
   const provisioningStyle = "ProvisioningStyle = Automatic;";
   if (!project.includes(provisioningStyle)) throw new Error("Unexpected Xcode project: target provisioning settings were not found.");
   project = project.replace(provisioningStyle, provisioningStyle + "\n\t\t\t\t\t\t" + pushCapability);
 }
 
-let bundleIdentifierCount = 0;
-project = project.replace(/PRODUCT_BUNDLE_IDENTIFIER = com\\.ramclinics\\.app;/g, match => {
-  const entitlementPath = bundleIdentifierCount === 0 ? "App/App.Debug.entitlements" : "App/App.Release.entitlements";
-  bundleIdentifierCount += 1;
-  return match + "\n\t\t\t\tCODE_SIGN_ENTITLEMENTS = " + entitlementPath + ";";
-});
+const bundleIdentifierLine = "PRODUCT_BUNDLE_IDENTIFIER = com.ramclinics.app;";
+const bundleIdentifierCount = project.split(bundleIdentifierLine).length - 1;
 if (bundleIdentifierCount !== 2) {
   throw new Error("Expected exactly two RAM CLINICS app build configurations; found " + bundleIdentifierCount + ".");
 }
+project = project.replace(
+  bundleIdentifierLine,
+  bundleIdentifierLine + "\n\t\t\t\tCODE_SIGN_ENTITLEMENTS = App/App.Debug.entitlements;",
+);
+project = project.replace(
+  bundleIdentifierLine,
+  bundleIdentifierLine + "\n\t\t\t\tCODE_SIGN_ENTITLEMENTS = App/App.Release.entitlements;",
+);
 await writeFile(projectPath, project, "utf8");
 
 if (googlePlistPresent) {
