@@ -13,9 +13,9 @@ test("the isolated iOS shell pins a mutually compatible Capacitor 8 toolchain", 
   assert.equal(shell.devDependencies["@capacitor/assets"], "4.0.0");
 });
 
-test("iOS simulator CI uses a standard macOS Intel runner and checks Xcode 26", async () => {
+test("iOS simulator CI uses the standard macOS 26 Intel runner and checks Xcode 26", async () => {
   const workflow = await read(".github/workflows/ios-simulator-build.yml");
-  assert.match(workflow, /runs-on: macos-15-intel/);
+  assert.match(workflow, /runs-on: macos-26-intel/);
   assert.match(workflow, /node-version: 22/);
   assert.match(workflow, /Xcode_26\*\.app/);
   assert.match(workflow, /\^Xcode 26/);
