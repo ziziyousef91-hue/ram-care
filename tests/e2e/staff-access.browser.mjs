@@ -389,7 +389,18 @@ async function run() {
     adminContext = await browser.newContext({ serviceWorkers: "block" });
     const adminPage = await adminContext.newPage();
     const adminPageErrors = [];
+    const adminConsoleErrors = [];
+    const adminFailedRequests = [];
     adminPage.on("pageerror", error => adminPageErrors.push(error.message));
+    adminPage.on("console", message => {
+      if (message.type() === "error") adminConsoleErrors.push(message.text().slice(0, 600));
+    });
+    adminPage.on("requestfailed", request => {
+      const url = request.url();
+      if (url.includes("127.0.0.1") || url.includes("gstatic.com") || url.includes("jsdelivr.net")) {
+        adminFailedRequests.push({ url, error: request.failure()?.errorText || "request-failed" });
+      }
+    });
     // The local E2E server serves static assets only; production's trusted Worker is
     // intentionally not bundled into it. Model its read-only status check for this
     // one seeded synthetic admin, validating the emulator registry and marker first.
@@ -435,6 +446,23 @@ async function run() {
     await adminPage.goto("http://127.0.0.1:" + address.port + "/admin-import.html", { waitUntil: "domcontentloaded" });
     await adminPage.locator("#ramLoginEmail").fill(backupAdminEmail);
     await adminPage.locator("#ramLoginPassword").fill(backupAdminPassword);
+    try {
+      await adminPage.waitForFunction(
+        () => document.querySelector("#ramLoginSubmit")?.disabled === false,
+        undefined,
+        { timeout: 15000 }
+      );
+    } catch (error) {
+      const diagnostics = await adminPage.evaluate(() => ({
+        url: location.href,
+        loginMessage: document.querySelector("#ramLoginMessage")?.textContent || "",
+        buttonDisabled: document.querySelector("#ramLoginSubmit")?.disabled ?? null,
+        scripts: [...document.scripts].map(script => ({ type: script.type || "classic", src: script.src || "inline" })),
+      }));
+      throw new Error("Staff E2E login did not initialize: " + JSON.stringify({
+        diagnostics, adminPageErrors, adminConsoleErrors, adminFailedRequests,
+      }) + "; wait error: " + error.message);
+    }
     await adminPage.locator("#ramLoginSubmit").click();
     await adminPage.locator("#ramLoginGate").waitFor({ state: "hidden", timeout: 20000 });
 
