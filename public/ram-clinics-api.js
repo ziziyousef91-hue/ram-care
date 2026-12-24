@@ -547,6 +547,7 @@ async function authUserByUid(env, uid) {
     uid: user.localId || uid,
     email: user.email || "",
     emailVerified: user.emailVerified === true,
+    phoneNumber: user.phoneNumber || "",
     disabled: user.disabled === true,
     customClaims,
   };
@@ -566,9 +567,30 @@ async function authUserByEmail(env, email) {
     uid: target.localId || target.userId,
     email: target.email || "",
     emailVerified: target.emailVerified === true,
+    phoneNumber: target.phoneNumber || "",
     disabled: target.disabled === true,
     customClaims: customClaims && typeof customClaims === "object" && !Array.isArray(customClaims) ? customClaims : {},
   };
+}
+function isVerifiedPhoneIdentity(claims, user) {
+  return claims?.firebase?.sign_in_provider === "phone"
+    && typeof claims.phone_number === "string"
+    && claims.phone_number.length > 0
+    && typeof user.phoneNumber === "string"
+    && user.phoneNumber === claims.phone_number;
+}
+function isVerifiedEmailIdentity(claims, user) {
+  return claims?.email_verified === true
+    && user?.emailVerified === true
+    && Boolean(normalizeEmail(user.email))
+    && normalizeEmail(claims.email) === normalizeEmail(user.email);
+}
+function isVerifiedOnboardingIdentity(claims, user) {
+  return isVerifiedEmailIdentity(claims, user) || isVerifiedPhoneIdentity(claims, user);
+}
+function hasVerifiedAuthContact(user) {
+  return Boolean((user?.emailVerified === true && normalizeEmail(user.email))
+    || (typeof user?.phoneNumber === "string" && user.phoneNumber.length > 0));
 }
 async function authListUsers(env) {
   const all = [];
@@ -1114,13 +1136,16 @@ async function createPatientInviteCode(env, claims, data) {
 }
 
 async function redeemPatientInviteCode(env, claims, data) {
-  if (claims.email_verified !== true) {
-    fail("failed-precondition", "يرجى تأكيد البريد الإلكتروني أولًا قبل تفعيل رمز الربط.", 409);
-  }
   const codeHash = await hashOnboardingCode(data.code);
   const user = await authUserByUid(env, claims.sub);
-  if (user.disabled || !user.emailVerified || user.customClaims.admin === true) {
-    fail("permission-denied", "هذا الحساب غير مؤهل للربط بملف مريض.", 403);
+  const emailVerified = claims.email_verified === true
+    && user.emailVerified === true
+    && normalizeEmail(claims.email) === normalizeEmail(user.email);
+  const userEmail = normalizeEmail(user.email);
+  if (user.disabled || user.customClaims.admin === true
+    || !hasVerifiedAuthContact({ ...user, emailVerified })
+    || !isVerifiedOnboardingIdentity(claims, user)) {
+    fail("permission-denied", "يرجى تأكيد البريد أو الهاتف أولًا، والتأكد من أهلية الحساب لربط ملف مريض.", 403);
   }
   const codePath = ONBOARDING_CODES_PREFIX + codeHash;
   const codeDoc = await fsGet(env, codePath);
@@ -1136,12 +1161,20 @@ async function redeemPatientInviteCode(env, claims, data) {
   if (!Number.isFinite(expiresMs) || expiresMs <= Date.now()) {
     fail("failed-precondition", "انتهت صلاحية رمز الربط. يرجى طلب رمز جديد من الاستقبال.", 409);
   }
-  const userEmail = normalizeEmail(user.email);
-  if (record.boundEmail && normalizeEmail(record.boundEmail) !== userEmail) {
-    fail("permission-denied", "رمز الربط مخصص لبريد إلكتروني آخر.", 403);
+  if (record.boundEmail && (!emailVerified || normalizeEmail(record.boundEmail) !== userEmail)) {
+    fail("permission-denied", "رمز الربط مخصص لبريد إلكتروني مؤكد بعينه. سجّل الدخول بهذا البريد المؤكد.", 403);
   }
   const contact = await fsGet(env, "ram_care_patient_contacts/" + record.patientId);
   if (!contact) fail("not-found", "ملف المريض المرتبط بالرمز غير موجود حاليًا.", 404);
+  const linkedProfiles = await fsQueryEqual(env, "ram_care_users", "patientId", record.patientId, 1);
+  if (linkedProfiles.length > 0) {
+    fail("already-exists", "ملف المريض مرتبط بحساب آخر بالفعل.", 409);
+  }
+  const patientLinkPath = "ram_care_patient_account_links/" + record.patientId;
+  const existingPatientLink = await fsGet(env, patientLinkPath);
+  if (existingPatientLink) {
+    fail("already-exists", "ملف المريض مرتبط بحساب آخر بالفعل.", 409);
+  }
   const profilePath = USER_PROFILE_PREFIX + user.uid;
   const existingProfile = await fsGet(env, profilePath);
   if (existingProfile) {
@@ -1158,6 +1191,7 @@ async function redeemPatientInviteCode(env, claims, data) {
   await fsCommit(env, [
     makeWrite(codePath, { ...record, used: true, usedByUid: user.uid, usedAt: nowIso }, codeDoc, { mustExist: true }),
     makeWrite(profilePath, { role: "patient", active: true, patientId: record.patientId }, null, { createOnly: true }),
+    makeWrite(patientLinkPath, { patientId: record.patientId, uid: user.uid, createdAt: nowIso }, null, { createOnly: true }),
   ]);
   return {
     linked: true,
@@ -1213,13 +1247,16 @@ async function createStaffInviteCode(env, claims, data) {
 }
 
 async function redeemStaffInviteCode(env, claims, data) {
-  if (claims.email_verified !== true) {
-    fail("failed-precondition", "يرجى تأكيد البريد الإلكتروني أولًا قبل تفعيل رمز الدعوة.", 409);
-  }
   const codeHash = await hashOnboardingCode(data.code);
   const user = await authUserByUid(env, claims.sub);
-  if (user.disabled || !user.emailVerified || user.customClaims.admin === true) {
-    fail("permission-denied", "هذا الحساب غير مؤهل لتفعيل صلاحية موظف.", 403);
+  const emailVerified = claims.email_verified === true
+    && user.emailVerified === true
+    && normalizeEmail(claims.email) === normalizeEmail(user.email);
+  const userEmail = normalizeEmail(user.email);
+  if (user.disabled || user.customClaims.admin === true
+    || !hasVerifiedAuthContact({ ...user, emailVerified })
+    || !isVerifiedOnboardingIdentity(claims, user)) {
+    fail("permission-denied", "يرجى تأكيد البريد أو الهاتف أولًا، والتأكد من أهلية الحساب لتفعيل دعوة موظف.", 403);
   }
   const codePath = ONBOARDING_CODES_PREFIX + codeHash;
   const codeDoc = await fsGet(env, codePath);
@@ -1235,9 +1272,8 @@ async function redeemStaffInviteCode(env, claims, data) {
   if (!Number.isFinite(expiresMs) || expiresMs <= Date.now()) {
     fail("failed-precondition", "انتهت صلاحية رمز الدعوة. يرجى طلب رمز جديد من المدير.", 409);
   }
-  const userEmail = normalizeEmail(user.email);
-  if (record.boundEmail && normalizeEmail(record.boundEmail) !== userEmail) {
-    fail("permission-denied", "رمز الدعوة مخصص لبريد إلكتروني آخر.", 403);
+  if (record.boundEmail && (!emailVerified || normalizeEmail(record.boundEmail) !== userEmail)) {
+    fail("permission-denied", "رمز الدعوة مخصص لبريد إلكتروني مؤكد بعينه. سجّل الدخول بهذا البريد المؤكد.", 403);
   }
   if (record.role === "session_doctor") {
     const marker = await fsGet(env, SESSION_MARKER_PATH);

@@ -144,7 +144,9 @@ if (button && getApps().length) {
     if (nativeMessaging) return nativeMessaging;
     // Keep the native bridge optional in the browser/PWA; the source app remains
     // usable when push setup or Google Play services are unavailable.
-    const moduleUrl = "https://cdn.jsdelivr.net/npm/@capacitor-firebase/messaging@9.0.0/+esm";
+    const platform = window.Capacitor?.getPlatform?.();
+    const version = platform === "ios" ? "8.7.0" : "9.0.0";
+    const moduleUrl = "https://cdn.jsdelivr.net/npm/@capacitor-firebase/messaging@" + version + "/+esm";
     const loaded = await import(moduleUrl);
     if (!loaded?.FirebaseMessaging) throw new Error("messaging_plugin_unavailable");
     nativeMessaging = loaded.FirebaseMessaging;
