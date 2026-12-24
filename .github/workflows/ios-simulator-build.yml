@@ -1,0 +1,103 @@
+name: RAM CLINICS iOS Simulator Build
+
+on:
+  push:
+    branches:
+      - ram-care-security-launch-2026-12-09
+    paths:
+      - "public/**"
+      - "mobile/ios-shell/**"
+      - "scripts/prepare-ios-build.mjs"
+      - ".github/workflows/ios-simulator-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ram-clinics-ios-simulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-ios-simulator:
+    name: Build RAM CLINICS for iOS Simulator
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - name: Check out RAM CLINICS
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Select Xcode 27
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcode_path="$(find /Applications -maxdepth 1 -type d -name 'Xcode_27*.app' -print | sort -V | tail -n 1)"
+          if [[ -n "$xcode_path" ]]; then
+            sudo xcode-select -s "$xcode_path/Contents/Developer"
+          fi
+          xcodebuild -version
+          xcodebuild -version | grep -E '^Xcode 27(\.|$)' >/dev/null || {
+            echo "::error::Capacitor 9 needs Xcode 27 or newer. Select a compatible macOS runner."
+            exit 1
+          }
+
+      - name: Install pinned Capacitor packages
+        working-directory: mobile/ios-shell
+        run: npm install --no-audit --no-fund
+
+      - name: Prepare the approved RAM CLINICS web payload
+        run: node scripts/prepare-ios-build.mjs
+
+      - name: Generate the iOS project and sync native plugins
+        working-directory: mobile/ios-shell
+        run: |
+          npx cap add ios
+          npx cap sync ios
+
+      - name: Compile unsigned iOS Simulator app
+        working-directory: mobile/ios-shell
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          if [[ -d ios/App/App.xcworkspace ]]; then
+            xcodebuild \
+              -workspace ios/App/App.xcworkspace \
+              -scheme App \
+              -configuration Debug \
+              -sdk iphonesimulator \
+              -destination 'generic/platform=iOS Simulator' \
+              -derivedDataPath build/ios \
+              CODE_SIGNING_ALLOWED=NO \
+              build
+          else
+            xcodebuild \
+              -project ios/App/App.xcodeproj \
+              -scheme App \
+              -configuration Debug \
+              -sdk iphonesimulator \
+              -destination 'generic/platform=iOS Simulator' \
+              -derivedDataPath build/ios \
+              CODE_SIGNING_ALLOWED=NO \
+              build
+          fi
+          app_path="build/ios/Build/Products/Debug-iphonesimulator/App.app"
+          test -d "$app_path"
+          ditto -c -k --sequesterRsrc --keepParent "$app_path" artifacts/RAM-CLINICS-iOS-Simulator.app.zip
+          ditto -c -k --sequesterRsrc --keepParent ios artifacts/RAM-CLINICS-iOS-Native-Project.zip
+          shasum -a 256 artifacts/*.zip
+
+      - name: Upload simulator build and generated Xcode project
+        uses: actions/upload-artifact@v6
+        with:
+          name: RAM-CLINICS-iOS-Simulator-Preview
+          path: |
+            mobile/ios-shell/artifacts/RAM-CLINICS-iOS-Simulator.app.zip
+            mobile/ios-shell/artifacts/RAM-CLINICS-iOS-Native-Project.zip
+          if-no-files-found: error
+          retention-days: 14
