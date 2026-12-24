@@ -21,7 +21,7 @@ concurrency:
 jobs:
   build-ios-simulator:
     name: Build RAM CLINICS for iOS Simulator
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 45
     steps:
       - name: Check out RAM CLINICS
@@ -58,6 +58,13 @@ jobs:
         run: |
           npx cap add ios
           npx cap sync ios
+
+      - name: Generate RAM CLINICS iOS icon and splash assets
+        working-directory: mobile/ios-shell
+        run: |
+          test -f assets/icon.svg
+          npx @capacitor/assets generate --ios --iosProject ios/App --iconBackgroundColor '#003c3b' --iconBackgroundColorDark '#003c3b' --splashBackgroundColor '#003c3b' --splashBackgroundColorDark '#003c3b'
+          test -d ios/App/App/Assets.xcassets/AppIcon.appiconset
 
       - name: Compile unsigned iOS Simulator app
         working-directory: mobile/ios-shell
