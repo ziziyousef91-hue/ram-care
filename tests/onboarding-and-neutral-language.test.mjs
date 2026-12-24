@@ -18,6 +18,7 @@ test("firestore.rules and firestore.roles-proposed.rules stay identical and lock
     "ram_care_booking_slot_locks",
     "ram_care_manager_candidates",
     "ram_care_notification_events",
+    "ram_care_patient_account_links",
   ]) {
     assert.match(rules, new RegExp(`match\\s+/${col}/[\\s\\S]*?allow\\s+read,\\s*write:\\s*if\\s+false;`),
       `${col} must be explicitly locked with allow read, write: if false;`);
@@ -53,6 +54,7 @@ test("firestore.rules and firestore.roles-proposed.rules stay identical and lock
     "ram_care_notifications",
     "ram_care_push_tokens",
     "ram_care_notification_events",
+    "ram_care_patient_account_links",
   ]) {
     assert.ok(fallbackBlock.includes(`collectionName != "${col}"`),
       `Catch-all fallback must exclude ${col}`);

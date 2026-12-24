@@ -403,6 +403,12 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Account-to-patient linking records are created only by the trusted Worker.
+    // Client reads/writes are blocked, including from admin clients.
+    match /ram_care_patient_account_links/{patientId} {
+      allow read, write: if false;
+    }
+
     // Single-use hashed invite/link codes for self-service patient & staff onboarding.
     // Server-only: clients can never read, enumerate, create, or tamper with codes.
     match /ram_care_onboarding_codes/{codeHash} {
@@ -542,6 +548,7 @@ service cloud.firestore {
         && collectionName != "ram_care_patient_reception_notes"
         && collectionName != "ram_care_public_booking_limits"
         && collectionName != "ram_care_onboarding_codes"
+        && collectionName != "ram_care_patient_account_links"
         && collectionName != "ram_care_sessions"
         && collectionName != "ram_care_admin_access"
         && collectionName != "ram_care_manager_candidates"
