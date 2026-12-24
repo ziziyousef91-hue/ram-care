@@ -15,22 +15,22 @@ test("the isolated iOS shell pins a mutually compatible Capacitor 8 toolchain", 
 
 test("iOS simulator CI uses the standard macOS 26 Intel runner and checks Xcode 26", async () => {
   const workflow = await read(".github/workflows/ios-simulator-build.yml");
-  assert.match(workflow, /runs-on: macos-26-intel/);
-  assert.match(workflow, /node-version: 22/);
-  assert.match(workflow, /Xcode_26\\*\\.app/);
-  assert.match(workflow, /\\^Xcode 26/);
-  assert.match(workflow, /RAM-CLINICS-iOS-Simulator-Preview/);
-  assert.match(workflow, /RAM_CLINICS_IOS_GOOGLE_SERVICE_INFO_PLIST_BASE64/);
-  assert.match(workflow, /prepare-ios-native\\.mjs/);
+  assert.ok(workflow.includes("runs-on: macos-26-intel"));
+  assert.ok(workflow.includes("node-version: 22"));
+  assert.ok(workflow.includes("Xcode_26*.app"));
+  assert.ok(workflow.includes("grep -E '^Xcode 26"));
+  assert.ok(workflow.includes("RAM-CLINICS-iOS-Simulator-Preview"));
+  assert.ok(workflow.includes("RAM_CLINICS_IOS_GOOGLE_SERVICE_INFO_PLIST_BASE64"));
+  assert.ok(workflow.includes("prepare-ios-native.mjs"));
   assert.doesNotMatch(workflow, /runs-on: xcode-27/);
 });
 
 test("notification module selects the matching plugin for iOS and Android shells", async () => {
   const source = await read("public/ram-clinics-notifications.js");
   const androidShell = JSON.parse(await read("mobile/package.json"));
-  assert.match(source, /platform === "ios" \\? "8\\.7\\.0" : "9\\.0\\.0"/);
+  assert.ok(source.includes('platform === "ios" ? "8.7.0" : "9.0.0"'));
   assert.equal(androidShell.dependencies["@capacitor-firebase/messaging"], "9.0.0");
-  assert.match(source, /https:\\/\\/cdn\\.jsdelivr\\.net\\/npm\\/@capacitor-firebase\\/messaging@/);
+  assert.ok(source.includes("https://cdn.jsdelivr.net/npm/@capacitor-firebase/messaging@"));
 });
 
 test("iOS web payload excludes Cloudflare worker and backend source", async () => {
@@ -42,14 +42,14 @@ test("iOS web payload excludes Cloudflare worker and backend source", async () =
 test("iOS native messaging setup wires the Firebase plugin bridge and APNs entitlements", async () => {
   const source = await read("scripts/prepare-ios-native.mjs");
   const workflow = await read(".github/workflows/ios-simulator-build.yml");
-  assert.match(source, /import FirebaseMessagingPlugin/);
-  assert.match(source, /capacitorDidRegisterForRemoteNotifications/);
-  assert.match(source, /capacitorDidFailToRegisterForRemoteNotifications/);
-  assert.match(source, /handleRemoteNotificationReceived/);
-  assert.match(source, /aps-environment/);
-  assert.match(source, /BUNDLE_ID/);
-  assert.match(source, /PROJECT_ID/);
-  assert.match(workflow, /RAM_CLINICS_IOS_GOOGLE_SERVICE_INFO_PLIST_BASE64/);
+  assert.ok(source.includes("import FirebaseMessagingPlugin"));
+  assert.ok(source.includes("capacitorDidRegisterForRemoteNotifications"));
+  assert.ok(source.includes("capacitorDidFailToRegisterForRemoteNotifications"));
+  assert.ok(source.includes("handleRemoteNotificationReceived"));
+  assert.ok(source.includes("aps-environment"));
+  assert.ok(source.includes("BUNDLE_ID"));
+  assert.ok(source.includes("PROJECT_ID"));
+  assert.ok(workflow.includes("RAM_CLINICS_IOS_GOOGLE_SERVICE_INFO_PLIST_BASE64"));
 });
 
 test("iOS preview keeps the approved app identity and official HTTPS origin", async () => {
