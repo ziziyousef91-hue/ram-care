@@ -144,7 +144,14 @@ if (button && getApps().length) {
     if (nativeMessaging) return nativeMessaging;
     // Keep the native bridge optional in the browser/PWA; the source app remains
     // usable when push setup or Google Play services are unavailable.
-    const moduleUrl = "https://cdn.jsdelivr.net/npm/@capacitor-firebase/messaging@9.0.0/+esm";
+    const platform = window.Capacitor?.getPlatform?.();
+    if (!["android", "ios"].includes(platform)) {
+      throw new Error("native_platform_not_supported");
+    }
+    // Android's release shell uses Capacitor 9; the isolated iOS preview shell uses
+    // Capacitor 8 so it can compile on the standard macOS 26/Xcode 26 runner.
+    const pluginVersion = platform === "ios" ? "8.7.0" : "9.0.0";
+    const moduleUrl = "https://cdn.jsdelivr.net/npm/@capacitor-firebase/messaging@" + pluginVersion + "/+esm";
     const loaded = await import(moduleUrl);
     if (!loaded?.FirebaseMessaging) throw new Error("messaging_plugin_unavailable");
     nativeMessaging = loaded.FirebaseMessaging;
