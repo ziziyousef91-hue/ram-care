@@ -11,7 +11,7 @@ The current bundle ID is `com.ramclinics.app` and the displayed name is exactly 
 
 ## Important limitation: preview, not App Store release
 
-This first iOS build intentionally mirrors the existing Android preview shell: its Capacitor configuration points to `https://ram-clinics-ui.pages.dev`. The web payload is copied into the generated native project, but the preview launches the canonical hosted website. It is not an independently bundled/offline production app.
+This first iOS build intentionally mirrors the existing Android preview shell: its Capacitor configuration points to `https://ram-clinics-ui.pages.dev`. The web payload is copied into the generated native project, but the preview launches the canonical hosted website. Server-side `_worker.js` and `ram-clinics-api.js` files are excluded from the embedded payload. It is not an independently bundled/offline production app.
 
 The simulator artifact is not a signed iPhone IPA, cannot be installed directly on a physical iPhone, and must not be submitted to the App Store. The workflow does not use Apple signing credentials or publish anything to Apple.
 
