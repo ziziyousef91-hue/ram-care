@@ -27,7 +27,7 @@ jobs:
       - name: Check out RAM CLINICS
         uses: actions/checkout@v7
 
-      - name: Set up Node.js 24
+      - name: Set up Node.js 22
         uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -42,7 +42,7 @@ jobs:
           fi
           xcodebuild -version
           xcodebuild -version | grep -E '^Xcode 26(\.|$)' >/dev/null || {
-            echo "::error::Capacitor 9 needs Xcode 26 or newer. Select a compatible macOS runner."
+            echo "::error::Capacitor 8 needs Xcode 26 or newer. Select a compatible macOS runner."
             exit 1
           }
 
