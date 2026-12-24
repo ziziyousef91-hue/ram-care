@@ -1,0 +1,32 @@
+# RAM CLINICS — iOS build and release gates
+
+## Current build path
+
+The `RAM CLINICS iOS Simulator Build` workflow creates the Capacitor iOS project on a macOS runner, compiles it with Xcode, and uploads two artifacts:
+
+- `RAM-CLINICS-iOS-Simulator.app.zip` — an unsigned app for the iOS Simulator.
+- `RAM-CLINICS-iOS-Native-Project.zip` — the generated Xcode project and bundled web files for inspection.
+
+The current bundle ID is `com.ramclinics.app` and the displayed name is exactly `RAM CLINICS`. Capacitor 9 is pinned to match the current Firebase Messaging plugin integration; its supported toolchain requires Node.js 24 and Xcode 27 or newer.
+
+## Important limitation: preview, not App Store release
+
+This first iOS build intentionally mirrors the existing Android preview shell: its Capacitor configuration points to `https://ram-clinics-ui.pages.dev`. The web payload is copied into the generated native project, but the preview launches the canonical hosted website. It is not an independently bundled/offline production app.
+
+The simulator artifact is not a signed iPhone IPA, cannot be installed directly on a physical iPhone, and must not be submitted to the App Store. The workflow does not use Apple signing credentials or publish anything to Apple.
+
+## Required before a physical-device or App Store build
+
+1. Create/confirm the clinic-owned Apple Developer team and confirm that `com.ramclinics.app` is available and controlled by the clinic.
+2. Decide and implement the final native hosting model. Do not ship the preview's remote `server.url` configuration as the final App Store configuration; move the web assets to the native bundle, make API URLs explicit, and review the required backend origin/CORS allowlist without weakening authorization.
+3. Configure the native Firebase iOS app for the approved project `ram-clinics-f55dd`, including the matching `GoogleService-Info.plist`, APNs key / Firebase Cloud Messaging linkage, notification entitlements, and phone-auth callback/authorized-domain behavior. No Firebase Console settings or signing secrets are changed by this workflow.
+4. Add the clinic-approved App Store icon set, launch assets, privacy disclosures, and any platform permission text required by the final features.
+5. Configure a protected GitHub environment for iOS distribution signing with clinic-owned certificate, provisioning profile, and Apple team details. Keep those values in GitHub Secrets only, never in this repository or chat.
+6. Test sign-in (email and SMS), patient/staff flows, push notifications, deep links, safe-area/layout, and logout on a real iPhone. Verify clinic-owner permissions and backend gates before distribution.
+7. Export a signed IPA and verify the archive in App Store Connect. Store submission remains a separate, owner-approved action.
+
+## How to get the build artifact
+
+Open **GitHub → Actions → RAM CLINICS iOS Simulator Build**, select the successful run for `ram-care-security-launch-2026-12-09`, and download **RAM-CLINICS-iOS-Simulator-Preview** under Artifacts.
+
+The workflow only compiles and uploads artifacts; it does not deploy the website, change Firebase, alter Cloudflare secrets, sign a release, or submit to a store.
