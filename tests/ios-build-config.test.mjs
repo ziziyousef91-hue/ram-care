@@ -46,7 +46,7 @@ test("iOS 8.7 native messaging setup uses the documented NotificationCenter brid
   assert.ok(source.includes("object: completionHandler"));
   assert.ok(source.includes("userInfo: userInfo"));
   assert.ok(!source.includes("FirebaseMessagingPlugin.handleRemoteNotificationReceived"));
-  assert.ok(!source.includes("import FirebaseMessagingPlugin"));
+  assert.ok(source.includes('replace(/^import FirebaseMessagingPlugin'));
   assert.ok(source.includes("capacitorDidRegisterForRemoteNotifications"));
   assert.ok(source.includes("capacitorDidFailToRegisterForRemoteNotifications"));
   assert.ok(source.includes("aps-environment"));
