@@ -1,4 +1,4 @@
-import { cp, readFile, rm } from "node:fs/promises";
+import { cp, mkdir, readFile, rm } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -40,6 +40,10 @@ for (const relativePath of requiredFiles) {
     throw new Error("iOS web payload is missing required file: " + relativePath);
   }
 }
+const assetsOutput = resolve(mobileRoot, "assets");
+await mkdir(assetsOutput, { recursive: true });
+await cp(resolve(publicRoot, "icon.svg"), resolve(assetsOutput, "icon.svg"));
+
 const mainHtml = await readFile(resolve(webOutput, "index.html"), "utf8");
 if (!mainHtml.includes('projectId: "ram-clinics-f55dd"')) {
   throw new Error("Refusing to package a client entrypoint that does not target the approved Firebase project.");
