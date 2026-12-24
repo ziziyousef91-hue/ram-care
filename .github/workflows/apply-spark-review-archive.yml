@@ -60,7 +60,7 @@ jobs:
           public/staff-request.html 1029fe86139a6c5f35913cdf8c9adeef24b31c00
           tests/client-security-integration.test.mjs bd537154bee5e735f2cf3a8d31eeba8a41d234f0
           tests/onboarding-and-neutral-language.test.mjs 39b33198ffc1a1a47ed031ee8275159d0d35ff77
-          tests/ram-clinics-notifications.test.mjs ce182f17b3e32af0a55591a1a9bc5b6b8f0be3
+          tests/ram-clinics-notifications.test.mjs ce182f17b3e32af0a55591f8f15d2deaf06dcf10
           MANIFEST
           while read -r path expected; do
             test -n "$path" || continue
