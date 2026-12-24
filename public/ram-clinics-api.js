@@ -589,8 +589,8 @@ function isVerifiedOnboardingIdentity(claims, user) {
   return isVerifiedEmailIdentity(claims, user) || isVerifiedPhoneIdentity(claims, user);
 }
 function hasVerifiedAuthContact(user) {
-  return Boolean((user?.emailVerified === true && normalizeEmail(user.email))
-    || (typeof user?.phoneNumber === "string" && user.phoneNumber.length > 0));
+  return Boolean((user.emailVerified === true && normalizeEmail(user.email))
+    || (typeof user.phoneNumber === "string" && user.phoneNumber.length > 0));
 }
 async function authListUsers(env) {
   const all = [];
