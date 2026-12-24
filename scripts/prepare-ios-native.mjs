@@ -10,17 +10,14 @@ const googlePlistPath = resolve(appRoot, "GoogleService-Info.plist");
 
 const appDelegate = await readFile(appDelegatePath, "utf8");
 let updatedDelegate = appDelegate;
-if (!updatedDelegate.includes("import FirebaseMessagingPlugin")) {
-  updatedDelegate = updatedDelegate.replace(
-    "import Capacitor",
-    "import Capacitor\nimport FirebaseMessagingPlugin",
-  );
-}
+// Messaging 8.7.0 receives remote notifications through a NotificationCenter
+// bridge. It does not expose the static handler used by newer plugin releases.
+updatedDelegate = updatedDelegate.replace(/^import FirebaseMessagingPlugin\r?\n/gm, "");
 if (!updatedDelegate.includes("RAM CLINICS Firebase Messaging bridge")) {
   const classClose = updatedDelegate.lastIndexOf("}");
   if (classClose < 0) throw new Error("Could not locate the AppDelegate class closing brace.");
   const bridge = `
-    // RAM CLINICS Firebase Messaging bridge.
+    // RAM CLINICS Firebase Messaging bridge (Capacitor Firebase Messaging 8.7.0).
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         NotificationCenter.default.post(name: .capacitorDidRegisterForRemoteNotifications, object: deviceToken)
     }
@@ -30,7 +27,11 @@ if (!updatedDelegate.includes("RAM CLINICS Firebase Messaging bridge")) {
     }
 
     func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any], fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
-        FirebaseMessagingPlugin.handleRemoteNotificationReceived(userInfo, completionHandler: completionHandler)
+        NotificationCenter.default.post(
+            name: Notification.Name.init("didReceiveRemoteNotification"),
+            object: completionHandler,
+            userInfo: userInfo
+        )
     }
 `;
   updatedDelegate = updatedDelegate.slice(0, classClose) + bridge + updatedDelegate.slice(classClose);
