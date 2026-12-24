@@ -7,7 +7,7 @@ The `RAM CLINICS iOS Simulator Build` workflow creates the Capacitor iOS project
 - `RAM-CLINICS-iOS-Simulator.app.zip` — an unsigned app for the iOS Simulator.
 - `RAM-CLINICS-iOS-Native-Project.zip` — the generated Xcode project and bundled web files for inspection.
 
-The current bundle ID is `com.ramclinics.app` and the displayed name is exactly `RAM CLINICS`. The isolated iOS preview shell pins Capacitor 8 and `@capacitor-firebase/messaging` 8.7.0, so it can build on the standard GitHub-hosted `macos-26-intel` runner with Node.js 22 and Xcode 26. The main Android release shell remains on Capacitor 9 and Firebase Messaging 9.0.0; the shared notification module selects the compatible plugin version by native platform. The workflow generates preview icon/splash assets from the existing `public/icon.svg` brand mark using the pinned Capacitor asset generator.
+The current bundle ID is `com.ramclinics.app` and the displayed name is exactly `RAM CLINICS`. The isolated iOS preview shell pins Capacitor 8 and `@capacitor-firebase/messaging` 8.7.0, so it can build on the standard GitHub-hosted `macos-26-intel` runner with Node.js 22 and Xcode 26. The main Android release shell remains on Capacitor 9 and Firebase Messaging 9.0.0; the shared notification module selects the compatible plugin version by native platform. The workflow generates preview icon/splash assets from the existing `public/icon.svg` brand mark using the pinned Capacitor asset generator. The iOS shell uses Firebase Messaging presentation options `banner`, `list`, `badge`, and `sound` for current iOS foreground notifications.
 
 ## Important limitation: preview, not App Store release
 
