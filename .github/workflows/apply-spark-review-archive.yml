@@ -1,0 +1,104 @@
+name: Apply verified Spark security review archive
+
+on:
+  push:
+    branches:
+      - ram-care-security-launch-2026-12-09
+    paths:
+      - .github/workflows/apply-spark-review-archive.yml
+
+permissions:
+  contents: write
+
+jobs:
+  verified-archive-merge:
+    if: contains(github.event.head_commit.message, 'verified Spark ZIP merge')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the production branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Download archive and locate source tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 2 --max-time 90 \
+            'https://drive.google.com/uc?export=download&id=1SaXXaAZBLI1OMkFNnVLOVgISPX0A79Gl' \
+            --output "$RUNNER_TEMP/ram-care-spark-security-review.zip"
+          unzip -tq "$RUNNER_TEMP/ram-care-spark-security-review.zip"
+          mkdir -p "$RUNNER_TEMP/spark-review-unpacked"
+          unzip -q "$RUNNER_TEMP/ram-care-spark-security-review.zip" -d "$RUNNER_TEMP/spark-review-unpacked"
+          booking_file="$(find "$RUNNER_TEMP/spark-review-unpacked" -type f -path '*/public/booking.html' -print -quit)"
+          test -n "$booking_file"
+          source_root="${booking_file%/public/booking.html}"
+          test -f "$source_root/firestore.rules"
+          echo "SPARK_SOURCE_ROOT=$source_root" >> "$GITHUB_ENV"
+
+      - name: Verify archive files against the reviewed fingerprints
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/expected-blobs.txt" <<'MANIFEST'
+          docs/SPARK-ONBOARDING-DESIGN.md 703ffbc45bb8d9dc80ef05e7d18bf8285ed0b873
+          firestore.roles-proposed.rules 0656342d30a8536c202f3819167067f276dd164a
+          firestore.rules 0656342d30a8536c202f3819167067f276dd164a
+          public/booking.html 4c9d94f984dd91de10bd8e02ede988c1999da32d
+          public/index.html 0503bfcddf5b5a5afb110f698edb0c831cf826e7
+          public/manager-signup.html 71f07a41e04b5fd68441dc3841d4fb725c4f3256
+          public/patient.html bedea1adf41e719dfc3aa0e0efe549a3a924b1f0
+          public/ram-clinics-api.js 1737f983ae11cad31158533940a95e7fce949c10
+          public/ram-clinics-notifications.js 5ba01569e4cc1b36a9bc1b4556c3453b6b8f0be3
+          public/staff-request.html 1029fe86139a6c5f35913cdf8c9adeef24b31c00
+          tests/client-security-integration.test.mjs bd537154bee5e735f2cf3a8d31eeba8a41d234f0
+          tests/onboarding-and-neutral-language.test.mjs 39b33198ffc1a1a47ed031ee8275159d0d35ff77
+          tests/ram-clinics-notifications.test.mjs ce182f17b3e32af0a55591a1a9bc5b6b8f0be3
+          MANIFEST
+          while read -r path expected; do
+            test -n "$path" || continue
+            test -f "$SPARK_SOURCE_ROOT/$path"
+            actual="$(git hash-object "$SPARK_SOURCE_ROOT/$path")"
+            if [ "$actual" != "$expected" ]; then
+              echo "Fingerprint mismatch for $path: expected $expected, got $actual"
+              exit 1
+            fi
+          done < "$RUNNER_TEMP/expected-blobs.txt"
+          echo "All 13 reviewed file fingerprints match."
+
+      - name: Apply only the reviewed 13 files
+        shell: bash
+        run: |
+          set -euo pipefail
+          while read -r path expected; do
+            test -n "$path" || continue
+            mkdir -p "$(dirname "$path")"
+            cp "$SPARK_SOURCE_ROOT/$path" "$path"
+          done < "$RUNNER_TEMP/expected-blobs.txt"
+
+      - name: Run focused security and onboarding tests
+        run: node --test tests/client-security-integration.test.mjs tests/onboarding-and-neutral-language.test.mjs tests/ram-clinics-notifications.test.mjs
+
+      - name: Verify whitespace and patch integrity
+        run: git diff --check
+
+      - name: Commit reviewed changes directly to the production branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git add docs/SPARK-ONBOARDING-DESIGN.md firestore.roles-proposed.rules firestore.rules public/booking.html public/index.html public/manager-signup.html public/patient.html public/ram-clinics-api.js public/ram-clinics-notifications.js public/staff-request.html tests/client-security-integration.test.mjs tests/onboarding-and-neutral-language.test.mjs tests/ram-clinics-notifications.test.mjs
+          if git diff --cached --quiet; then
+            echo "No reviewed content changes to commit."
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Merge verified Spark ZIP merge into production branch"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
