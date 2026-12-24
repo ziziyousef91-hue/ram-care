@@ -130,14 +130,20 @@ const bundleIdentifierCount = project.split(bundleIdentifierLine).length - 1;
 if (bundleIdentifierCount !== 2) {
   throw new Error("Expected exactly two RAM CLINICS app build configurations; found " + bundleIdentifierCount + ".");
 }
-project = project.replace(
-  bundleIdentifierLine,
-  bundleIdentifierLine + "\n\t\t\t\tCODE_SIGN_ENTITLEMENTS = App/App.Debug.entitlements;",
-);
-project = project.replace(
-  bundleIdentifierLine,
-  bundleIdentifierLine + "\n\t\t\t\tCODE_SIGN_ENTITLEMENTS = App/App.Release.entitlements;",
-);
+const projectLines = project.split("\n");
+let configuredBuildCount = 0;
+for (let index = 0; index < projectLines.length; index += 1) {
+  if (projectLines[index].trim() !== bundleIdentifierLine) continue;
+  const entitlementPath = configuredBuildCount === 0
+    ? "App/App.Debug.entitlements"
+    : "App/App.Release.entitlements";
+  projectLines[index] += "\n\t\t\t\tCODE_SIGN_ENTITLEMENTS = " + entitlementPath + ";";
+  configuredBuildCount += 1;
+}
+if (configuredBuildCount !== 2) {
+  throw new Error("Could not configure Debug and Release APNs entitlements.");
+}
+project = projectLines.join("\n");
 await writeFile(projectPath, project, "utf8");
 
 if (googlePlistPresent) {
