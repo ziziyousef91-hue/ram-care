@@ -39,13 +39,16 @@ test("iOS web payload excludes Cloudflare worker and backend source", async () =
   assert.ok(source.includes("Cloudflare Worker and backend implementation files must not be copied"));
 });
 
-test("iOS native messaging setup wires the Firebase plugin bridge and APNs entitlements", async () => {
+test("iOS 8.7 native messaging setup uses the documented NotificationCenter bridge and APNs entitlements", async () => {
   const source = await read("scripts/prepare-ios-native.mjs");
   const workflow = await read(".github/workflows/ios-simulator-build.yml");
-  assert.ok(source.includes("import FirebaseMessagingPlugin"));
+  assert.ok(source.includes('Notification.Name.init("didReceiveRemoteNotification")'));
+  assert.ok(source.includes("object: completionHandler"));
+  assert.ok(source.includes("userInfo: userInfo"));
+  assert.ok(!source.includes("FirebaseMessagingPlugin.handleRemoteNotificationReceived"));
+  assert.ok(!source.includes("import FirebaseMessagingPlugin"));
   assert.ok(source.includes("capacitorDidRegisterForRemoteNotifications"));
   assert.ok(source.includes("capacitorDidFailToRegisterForRemoteNotifications"));
-  assert.ok(source.includes("handleRemoteNotificationReceived"));
   assert.ok(source.includes("aps-environment"));
   assert.ok(source.includes("App/App.Debug.entitlements"));
   assert.ok(source.includes("App/App.Release.entitlements"));
