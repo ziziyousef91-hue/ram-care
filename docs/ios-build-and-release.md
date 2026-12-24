@@ -7,7 +7,7 @@ The `RAM CLINICS iOS Simulator Build` workflow creates the Capacitor iOS project
 - `RAM-CLINICS-iOS-Simulator.app.zip` — an unsigned app for the iOS Simulator.
 - `RAM-CLINICS-iOS-Native-Project.zip` — the generated Xcode project and bundled web files for inspection.
 
-The current bundle ID is `com.ramclinics.app` and the displayed name is exactly `RAM CLINICS`. The isolated iOS preview shell pins Capacitor 8 and `@capacitor-firebase/messaging` 8.7.0, so it can build on the standard GitHub-hosted `macos-26` runner with Node.js 22 and Xcode 26. The main Android release shell remains on Capacitor 9 and Firebase Messaging 9.0.0; the shared notification module selects the compatible plugin version by native platform. The workflow generates preview icon/splash assets from the existing `public/icon.svg` brand mark using the pinned Capacitor asset generator.
+The current bundle ID is `com.ramclinics.app` and the displayed name is exactly `RAM CLINICS`. The isolated iOS preview shell pins Capacitor 8 and `@capacitor-firebase/messaging` 8.7.0, so it can build on the standard GitHub-hosted `macos-15-intel` runner with Node.js 22 and Xcode 26.3. The main Android release shell remains on Capacitor 9 and Firebase Messaging 9.0.0; the shared notification module selects the compatible plugin version by native platform. The workflow generates preview icon/splash assets from the existing `public/icon.svg` brand mark using the pinned Capacitor asset generator.
 
 ## Important limitation: preview, not App Store release
 
@@ -25,7 +25,7 @@ The simulator artifact is not a signed iPhone IPA, cannot be installed directly 
 6. Test sign-in (email and SMS), patient/staff flows, push notifications, deep links, safe-area/layout, and logout on a real iPhone. Verify clinic-owner permissions and backend gates before distribution.
 7. Export a signed IPA and verify the archive in App Store Connect. Store submission remains a separate, owner-approved action.
 
-The preview uses Capacitor 8 so the first build does not depend on GitHub's high-demand `xcode-27` runner pool. This is an isolated iOS shell only; it does not downgrade or change the Android app.
+The preview uses Capacitor 8 and the standard `macos-15-intel` runner (which includes Xcode 26.3) to use a separate hosted-runner pool after `macos-26` remained queued. This is an isolated iOS shell only; it does not downgrade or change the Android app.
 
 ## How to get the build artifact
 
