@@ -63,6 +63,22 @@
         <button class="secondary" id="backToOwnerSignupButton" type="button">العودة إلى إنشاء حساب جديد</button>
       </form>
       <div id="ownerSignupNotice" class="notice" role="status" aria-live="polite">الحساب لا يتفعّل كمدير تلقائيًا. في هذا التثبيت الجديد، تفعيل المالك يتطلب مراجعة وربط الخادم وقواعد البيانات ثم تهيئة أول مدير بأمان.</div>
+      <section class="card" id="ownerPhoneLinkPanel" hidden style="margin-top:14px;">
+        <h3>ربط رقم الموبايل بحساب المالك</h3>
+        <p class="muted">هذه الخطوة متاحة فقط للحساب المؤكد لبريد مالك العيادة الرسمي. ربط الهاتف يضيف طريقة دخول لنفس الحساب ولا يمنح أي دور أو صلاحية جديدة.</p>
+        <form id="ownerPhoneLinkForm" autocomplete="off">
+          <label for="ownerPhoneNumber">رقم الموبايل المصري</label>
+          <input id="ownerPhoneNumber" type="tel" inputmode="tel" autocomplete="tel" maxlength="24" placeholder="01012345678" required />
+          <div id="ownerPhoneRecaptcha" style="margin:10px 0;"></div>
+          <button class="secondary" id="ownerPhoneSendCode" type="button" disabled>إرسال رمز SMS لربط الهاتف</button>
+          <div id="ownerPhoneCodeArea" class="hidden" style="margin-top:12px;">
+            <label for="ownerPhoneCode">رمز التحقق المكوّن من 6 أرقام</label>
+            <input id="ownerPhoneCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" />
+            <button class="secondary" id="ownerPhoneVerify" type="button" disabled>تأكيد وربط رقم الموبايل</button>
+          </div>
+        </form>
+        <div id="ownerPhoneLinkMessage" class="notice" role="status" aria-live="polite">لا تُمنح صلاحية المالك بتسجيل الدخول بالموبايل وحده.</div>
+      </section>
       <form id="firstOwnerBootstrapForm" autocomplete="off" hidden>
         <h3>تفعيل أول مالك للعيادة / Activate the clinic's first owner</h3>
         <p class="muted">لا تكملي هذا الإجراء إلا إذا كان هذا مشروع الإنتاج الجديد للعيادة، ولا يحتوي أي بيانات أو صلاحيات سابقة. / Continue only for the clinic's new production project with no prior data or manager access.</p>
@@ -87,8 +103,10 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import {
       getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword,
-      sendEmailVerification, reload, signOut, setPersistence, browserLocalPersistence
+      sendEmailVerification, reload, signOut, setPersistence, browserLocalPersistence,
+      RecaptchaVerifier, linkWithPhoneNumber
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { normalizeEgyptPhone } from "./ram-clinics-phone-utils.mjs";
 
     const firebaseConfig = {
       apiKey: "AIzaSyC0QPL0q0maH7L51DvDKwomW9o4BH6j96s",
@@ -113,6 +131,15 @@
     const showExistingButton = document.getElementById("showExistingAccountButton");
     const backToSignupButton = document.getElementById("backToOwnerSignupButton");
     const notice = document.getElementById("ownerSignupNotice");
+    const ownerPhoneLinkPanel = document.getElementById("ownerPhoneLinkPanel");
+    const ownerPhoneNumber = document.getElementById("ownerPhoneNumber");
+    const ownerPhoneSendCode = document.getElementById("ownerPhoneSendCode");
+    const ownerPhoneCodeArea = document.getElementById("ownerPhoneCodeArea");
+    const ownerPhoneCode = document.getElementById("ownerPhoneCode");
+    const ownerPhoneVerify = document.getElementById("ownerPhoneVerify");
+    const ownerPhoneLinkMessage = document.getElementById("ownerPhoneLinkMessage");
+    let ownerPhoneVerifier = null;
+    let ownerPhoneConfirmation = null;
     const firstOwnerBootstrapForm = document.getElementById("firstOwnerBootstrapForm");
     const firstOwnerBootstrapSubmit = document.getElementById("firstOwnerBootstrapSubmit");
     const firstOwnerBootstrapHelp = document.getElementById("firstOwnerBootstrapHelp");
@@ -126,6 +153,21 @@
       notice.className = "notice" + (kind ? " " + kind : "");
     }
 
+    function updateOwnerPhoneLinkPanel(user) {
+      const allowed = Boolean(user && user.emailVerified
+        && String(user.email || "").trim().toLowerCase() === "ramclinics8080@gmail.com");
+      ownerPhoneLinkPanel.hidden = !allowed;
+      ownerPhoneSendCode.disabled = !allowed;
+      if (!allowed) {
+        ownerPhoneConfirmation = null;
+        ownerPhoneCodeArea.classList.add("hidden");
+      }
+    }
+    function clearOwnerPhoneVerifier() {
+      if (ownerPhoneVerifier) { try { ownerPhoneVerifier.clear(); } catch (_) {} }
+      ownerPhoneVerifier = null;
+      document.getElementById("ownerPhoneRecaptcha").replaceChildren();
+    }
     function showAccountMode(mode) {
       const existing = mode === "existing";
       form.hidden = existing;
@@ -162,12 +204,80 @@
       onAuthStateChanged(auth, user => {
         window.RAM_CLINICS_LANGUAGE_SET_USER?.(user?.uid || null);
         updateFirstOwnerFormState(user);
+        updateOwnerPhoneLinkPanel(user);
       });
       firstOwnerBootstrapForm.addEventListener("input", () => updateFirstOwnerFormState(auth.currentUser));
       firstOwnerBootstrapForm.addEventListener("change", () => updateFirstOwnerFormState(auth.currentUser));
       await setPersistence(auth, browserLocalPersistence);
       submit.disabled = false;
       existingSubmit.disabled = false;
+      ownerPhoneSendCode.disabled = !Boolean(auth.currentUser?.emailVerified
+        && String(auth.currentUser.email || "").trim().toLowerCase() === "ramclinics8080@gmail.com");
+
+      ownerPhoneSendCode.addEventListener("click", async () => {
+        ownerPhoneSendCode.disabled = true;
+        try {
+          const user = auth.currentUser;
+          if (!user || !user.emailVerified
+            || String(user.email || "").trim().toLowerCase() !== "ramclinics8080@gmail.com") {
+            throw new Error("لا يمكن ربط الهاتف إلا بحساب المالك الرسمي المؤكد.");
+          }
+          const phoneNumber = normalizeEgyptPhone(ownerPhoneNumber.value);
+          auth.languageCode = document.documentElement.lang === "en" ? "en" : "ar";
+          clearOwnerPhoneVerifier();
+          ownerPhoneVerifier = new RecaptchaVerifier(auth, document.getElementById("ownerPhoneRecaptcha"), { size: "normal" });
+          await ownerPhoneVerifier.render();
+          ownerPhoneConfirmation = await linkWithPhoneNumber(user, phoneNumber, ownerPhoneVerifier);
+          ownerPhoneCodeArea.classList.remove("hidden");
+          ownerPhoneVerify.disabled = false;
+          ownerPhoneLinkMessage.textContent = "تم إرسال رمز SMS. تأكد من الرمز لربط الهاتف بنفس حساب المالك.";
+        } catch (error) {
+          ownerPhoneConfirmation = null;
+          clearOwnerPhoneVerifier();
+          ownerPhoneLinkMessage.textContent = error?.code === "auth/operation-not-allowed"
+            ? "تسجيل الدخول بالموبايل لم يتم تفعيله في Firebase Authentication بعد."
+            : error?.code === "auth/credential-already-in-use"
+              ? "رقم الهاتف مرتبط بحساب آخر بالفعل. لم يتم تغيير أي صلاحيات."
+              : error?.message || "تعذر إرسال رمز SMS. حاول مرة أخرى.";
+        } finally {
+          ownerPhoneSendCode.disabled = !Boolean(auth.currentUser?.emailVerified
+            && String(auth.currentUser.email || "").trim().toLowerCase() === "ramclinics8080@gmail.com");
+        }
+      });
+      ownerPhoneVerify.addEventListener("click", async () => {
+        const code = ownerPhoneCode.value.trim();
+        if (!ownerPhoneConfirmation) {
+          ownerPhoneLinkMessage.textContent = "اطلب رمز تحقق جديدًا أولًا.";
+          return;
+        }
+        if (!/^[0-9]{6}$/.test(code)) {
+          ownerPhoneLinkMessage.textContent = "أدخل رمز التحقق المكوّن من 6 أرقام.";
+          return;
+        }
+        ownerPhoneVerify.disabled = true;
+        try {
+          const user = auth.currentUser;
+          if (!user || !user.emailVerified
+            || String(user.email || "").trim().toLowerCase() !== "ramclinics8080@gmail.com") {
+            throw new Error("لا يمكن ربط الهاتف إلا بحساب المالك الرسمي المؤكد.");
+          }
+          await ownerPhoneConfirmation.confirm(code);
+          ownerPhoneConfirmation = null;
+          ownerPhoneCodeArea.classList.add("hidden");
+          ownerPhoneCode.value = "";
+          ownerPhoneLinkMessage.textContent = "تم ربط رقم الهاتف بحساب المالك الحالي. يمكن استخدام البريد أو الهاتف للدخول إلى الحساب نفسه.";
+        } catch (error) {
+          ownerPhoneConfirmation = null;
+          clearOwnerPhoneVerifier();
+          ownerPhoneLinkMessage.textContent = error?.code === "auth/invalid-verification-code"
+            ? "رمز التحقق غير صحيح."
+            : error?.code === "auth/credential-already-in-use"
+              ? "رقم الهاتف مرتبط بحساب آخر بالفعل. لم يتم تغيير أي صلاحيات."
+              : error?.message || "تعذر تأكيد رمز SMS.";
+        } finally {
+          ownerPhoneVerify.disabled = false;
+        }
+      });
 
       firstOwnerBootstrapForm.addEventListener("submit", async event => {
         event.preventDefault();
@@ -360,6 +470,17 @@
       ["تمت تهيئة أول مدير بنجاح. يرجى تحديث رمز الدخول ثم فتح شاشة إدارة العيادة. / The first manager was initialized. Refresh your sign-in token, then open the clinic dashboard.","The first manager was initialized. Refresh your sign-in token, then open the clinic dashboard."],
       ["تعذر إكمال تهيئة أول مدير بأمان. / Could not complete secure first-owner setup.","Could not complete secure first-owner setup."],
       ["بريدك مؤكّد. لن تُمنح صلاحية المدير إلا بعد فحص المشروع وطلب التهيئة الصريح في النموذج أدناه. / Your email is verified. Manager access is granted only after the project safety check and explicit setup request below.","Your email is verified. Manager access is granted only after the project safety check and explicit setup request below."]
+    );
+    pairs.push(
+      ["ربط رقم الموبايل بحساب المالك","Link a mobile number to the owner account"],
+      ["هذه الخطوة متاحة فقط للحساب المؤكد لبريد مالك العيادة الرسمي. ربط الهاتف يضيف طريقة دخول لنفس الحساب ولا يمنح أي دور أو صلاحية جديدة.","This is only available to the verified official clinic-owner email. Linking adds a sign-in method to the same account and grants no role or new permissions."],
+      ["رقم الموبايل المصري","Egyptian mobile number"],
+      ["إرسال رمز SMS لربط الهاتف","Send an SMS code to link the phone"],
+      ["رمز التحقق المكوّن من 6 أرقام","6-digit verification code"],
+      ["تأكيد وربط رقم الموبايل","Verify and link mobile number"],
+      ["لا تُمنح صلاحية المالك بتسجيل الدخول بالموبايل وحده.","Signing in with a phone alone does not grant owner permissions."],
+      ["تم إرسال رمز SMS. تأكد من الرمز لربط الهاتف بنفس حساب المالك.","An SMS code was sent. Verify it to link the phone to the same owner account."],
+      ["تم ربط رقم الهاتف بحساب المالك الحالي. يمكن استخدام البريد أو الهاتف للدخول إلى الحساب نفسه.","The phone is linked to the current owner account. Email or phone can now open the same account."]
     );
     const dict=new Map(pairs);
     const fragments=pairs.filter(([a])=>a.includes(" ")||a.length>=9).sort((a,b)=>b[0].length-a[0].length);
