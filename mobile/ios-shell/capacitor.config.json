@@ -15,7 +15,8 @@
   "plugins": {
     "FirebaseMessaging": {
       "presentationOptions": [
-        "alert",
+        "banner",
+        "list",
         "badge",
         "sound"
       ]
