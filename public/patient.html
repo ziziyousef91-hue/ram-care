@@ -63,6 +63,20 @@
         <input id="loginPassword" type="password" autocomplete="current-password" required minlength="8" />
         <button class="primary" id="loginButton" type="submit" disabled>دخول</button>
       </form>
+      <button class="secondary" id="showPhoneLoginButton" type="button" style="margin-top:8px;">الدخول برقم الموبايل ورمز SMS</button>
+      <form id="phoneLoginForm" class="hidden" method="post" action="./patient.html" autocomplete="on">
+        <label for="phoneLoginNumber">رقم الموبايل المصري</label>
+        <input id="phoneLoginNumber" type="tel" inputmode="tel" autocomplete="tel" maxlength="24" placeholder="01012345678" required />
+        <p class="muted">استخدم رقمًا مرتبطًا بحساب المريض نفسه. قد تصلك رسالة SMS بتكلفة حسب باقة الهاتف.</p>
+        <div id="phoneLoginRecaptcha" style="margin:10px 0;"></div>
+        <button class="secondary" id="phoneLoginSendCode" type="button" disabled>إرسال رمز التحقق</button>
+        <div id="phoneLoginCodeArea" class="hidden" style="margin-top:12px;">
+          <label for="phoneLoginCode">رمز التحقق المكوّن من 6 أرقام</label>
+          <input id="phoneLoginCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" />
+          <button class="primary" id="phoneLoginVerify" type="button" disabled>تأكيد الرمز والدخول</button>
+        </div>
+        <button class="secondary" id="showEmailLoginButton" type="button" style="margin-top:8px;">العودة للدخول بالبريد</button>
+      </form>
       <form id="registerForm" class="hidden" method="post" action="./patient.html" autocomplete="on">
         <label for="registerEmail">البريد الإلكتروني</label>
         <input id="registerEmail" type="email" autocomplete="email" required maxlength="254" />
@@ -97,6 +111,23 @@
         <h2 id="patientGreeting">ملفي في RAM CLINICS</h2>
         <p class="muted">المعلومات المعروضة مرتبطة بملفك المعتمد فقط. لا تظهَر هنا الملاحظات الداخلية أو تفاصيل الحسابات المالية.</p>
         <div id="patientDetails" class="data-grid" style="margin-top:14px;"></div>
+      </div>
+
+      <div class="card" id="patientPhoneLinkCard">
+        <h2>ربط رقم الموبايل لتسجيل الدخول</h2>
+        <p class="muted">بعد الدخول بحساب البريد المؤكد، اربط رقمك المملوك لك. سيظل الحساب نفسه مرتبطًا بملفك المعتمد، ولن تتغير بياناتك الطبية أو صلاحياتك.</p>
+        <form id="patientPhoneLinkForm" autocomplete="off">
+          <label for="patientPhoneLinkNumber">رقم الموبايل المصري</label>
+          <input id="patientPhoneLinkNumber" type="tel" inputmode="tel" autocomplete="tel" maxlength="24" placeholder="01012345678" required />
+          <div id="patientPhoneLinkRecaptcha" style="margin:10px 0;"></div>
+          <button class="secondary" id="patientPhoneLinkSendCode" type="button" disabled>إرسال رمز التحقق لربط الهاتف</button>
+          <div id="patientPhoneLinkCodeArea" class="hidden" style="margin-top:12px;">
+            <label for="patientPhoneLinkCode">رمز التحقق المكوّن من 6 أرقام</label>
+            <input id="patientPhoneLinkCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" />
+            <button class="secondary" id="patientPhoneLinkVerify" type="button" disabled>تأكيد وربط رقم الموبايل</button>
+          </div>
+        </form>
+        <div id="patientPhoneLinkMessage" class="notice" role="status" aria-live="polite">ربط الهاتف لا يغيّر دور الحساب أو صلاحياته.</div>
       </div>
 
       <details class="card theme-profile-panel theme-portal-picker">
@@ -156,8 +187,11 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
     import {
       getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
-      sendEmailVerification, signOut, reload, setPersistence, browserLocalPersistence
+      sendEmailVerification, signOut, reload, setPersistence, browserLocalPersistence,
+      PhoneAuthProvider, RecaptchaVerifier, signInWithCredential, linkWithCredential,
+      deleteUser, getAdditionalUserInfo
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { normalizeEgyptPhone } from "./ram-clinics-phone-utils.mjs";
     import {
       getFirestore, doc, getDoc
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
@@ -182,6 +216,20 @@
     const authCard = document.getElementById("authCard");
     const portal = document.getElementById("portal");
     const loginForm = document.getElementById("loginForm");
+    const phoneLoginForm = document.getElementById("phoneLoginForm");
+    const showPhoneLoginButton = document.getElementById("showPhoneLoginButton");
+    const showEmailLoginButton = document.getElementById("showEmailLoginButton");
+    const phoneLoginNumber = document.getElementById("phoneLoginNumber");
+    const phoneLoginCode = document.getElementById("phoneLoginCode");
+    const phoneLoginCodeArea = document.getElementById("phoneLoginCodeArea");
+    const phoneLoginSendCode = document.getElementById("phoneLoginSendCode");
+    const phoneLoginVerify = document.getElementById("phoneLoginVerify");
+    const patientPhoneLinkNumber = document.getElementById("patientPhoneLinkNumber");
+    const patientPhoneLinkCode = document.getElementById("patientPhoneLinkCode");
+    const patientPhoneLinkCodeArea = document.getElementById("patientPhoneLinkCodeArea");
+    const patientPhoneLinkSendCode = document.getElementById("patientPhoneLinkSendCode");
+    const patientPhoneLinkVerify = document.getElementById("patientPhoneLinkVerify");
+    const patientPhoneLinkMessage = document.getElementById("patientPhoneLinkMessage");
     const registerForm = document.getElementById("registerForm");
     const toggleRegister = document.getElementById("toggleRegister");
     const verifyActions = document.getElementById("verifyActions");
@@ -189,6 +237,12 @@
     let mode = "login";
     let sessionGeneration = 0;
     let lastUser = null;
+    let phoneLoginVerificationId = "";
+    let patientPhoneLinkVerificationId = "";
+    let phoneLoginRecaptcha = null;
+    let patientPhoneLinkRecaptcha = null;
+    let phoneAuthTransition = null;
+    const unlinkedPhoneAuthUids = new Set();
 
     function message(text, kind = "") {
       authNotice.textContent = text;
@@ -207,11 +261,15 @@
       const register = mode === "register";
       document.getElementById("authHeading").textContent = register ? "إنشاء حساب مريض" : "تسجيل دخول المريض";
       loginForm.classList.toggle("hidden", register);
+      phoneLoginForm.classList.add("hidden");
+      showPhoneLoginButton.classList.toggle("hidden", register);
+      showEmailLoginButton.classList.add("hidden");
+      toggleRegister.classList.remove("hidden");
       registerForm.classList.toggle("hidden", !register);
       toggleRegister.textContent = register ? "لدي حساب بالفعل" : "إنشاء حساب جديد";
       message(register
         ? "بعد إنشاء الحساب، يرجى فتح رسالة تأكيد البريد. لن تظهر بيانات المرضى حتى تتحقق العيادة من الربط بملفك."
-        : "إذا كان لديك حساب مريض مرتبط بالعيادة، يرجى تسجيل الدخول بالبريد وكلمة المرور.");
+        : "إذا كان لديك حساب مريض مرتبط بالعيادة، يرجى تسجيل الدخول بالبريد أو برقم الموبايل بعد ربطه بالحساب.");
     }
 
     if (!allowedHost) {
@@ -259,6 +317,165 @@
       await setPersistence(auth, browserLocalPersistence);
       document.getElementById("loginButton").disabled = false;
       document.getElementById("registerButton").disabled = false;
+      phoneLoginSendCode.disabled = false;
+
+      function clearPhoneVerifier(verifier, containerId) {
+        if (verifier) { try { verifier.clear(); } catch (_) {} }
+        const container = document.getElementById(containerId);
+        if (container) container.replaceChildren();
+        return null;
+      }
+      async function createPhoneVerifier(containerId) {
+        const container = document.getElementById(containerId);
+        if (!container) throw new Error("تعذر تجهيز خطوة التحقق من الهاتف.");
+        container.replaceChildren();
+        const verifier = new RecaptchaVerifier(auth, container, { size: "normal" });
+        await verifier.render();
+        return verifier;
+      }
+      function phoneErrorMessage(error) {
+        if (error?.code === "ram/phone-not-linked") {
+          return "رقم الهاتف غير مربوط بحسابك. استخدم البريد وكلمة المرور أولًا، ثم اربط رقم الموبايل من ملفك.";
+        }
+        if (error?.code === "ram/phone-link-requires-email") {
+          return "سجّل الدخول بالبريد المؤكد أولًا قبل ربط الهاتف.";
+        }
+        if (error?.code === "auth/operation-not-allowed") return "تسجيل الدخول بالموبايل لم يتم تفعيله في Firebase Authentication بعد.";
+        if (error?.code === "auth/too-many-requests") return "تم تجاوز عدد محاولات SMS. انتظر قليلًا قبل المحاولة مرة أخرى.";
+        if (error?.code === "auth/invalid-verification-code") return "رمز التحقق غير صحيح.";
+        if (error?.code === "auth/code-expired") return "انتهت صلاحية رمز التحقق. اطلب رمزًا جديدًا.";
+        if (error?.code === "auth/credential-already-in-use" || error?.code === "auth/account-exists-with-different-credential") {
+          return "رقم الهاتف مرتبط بحساب آخر. لم يتم نقل الحساب أو تغيير أي صلاحية؛ تواصل مع دعم العيادة.";
+        }
+        if (error?.code === "auth/captcha-check-failed" || error?.code === "auth/missing-app-credential" || error?.code === "auth/invalid-app-credential") {
+          return "تعذر التحقق من أمان طلب SMS. أعد تحميل الصفحة وحاول مرة أخرى.";
+        }
+        return error?.message || "تعذر إكمال تسجيل الدخول برقم الموبايل. يمكن المحاولة مرة أخرى.";
+      }
+
+      showPhoneLoginButton.addEventListener("click", () => {
+        mode = "phone";
+        loginForm.classList.add("hidden");
+        registerForm.classList.add("hidden");
+        phoneLoginForm.classList.remove("hidden");
+        showPhoneLoginButton.classList.add("hidden");
+        showEmailLoginButton.classList.remove("hidden");
+        toggleRegister.classList.add("hidden");
+        document.getElementById("authHeading").textContent = "تسجيل دخول المريض";
+        message("استخدم الرقم المرتبط بحساب المريض نفسه. إذا لم تربط الهاتف سابقًا، ارجع للدخول بالبريد أولًا.");
+      });
+      showEmailLoginButton.addEventListener("click", () => showMode("login"));
+
+      phoneLoginSendCode.addEventListener("click", async () => {
+        phoneLoginSendCode.disabled = true;
+        message("جارٍ تجهيز التحقق وإرسال رمز SMS...");
+        try {
+          const phoneNumber = normalizeEgyptPhone(phoneLoginNumber.value);
+          auth.languageCode = document.documentElement.lang === "en" ? "en" : "ar";
+          phoneLoginRecaptcha = clearPhoneVerifier(phoneLoginRecaptcha, "phoneLoginRecaptcha");
+          phoneLoginRecaptcha = await createPhoneVerifier("phoneLoginRecaptcha");
+          phoneLoginVerificationId = await new PhoneAuthProvider(auth).verifyPhoneNumber(phoneNumber, phoneLoginRecaptcha);
+          phoneLoginCodeArea.classList.remove("hidden");
+          phoneLoginVerify.disabled = false;
+          message("تم إرسال رمز SMS. أدخل الرمز المكوّن من 6 أرقام لتأكيد الدخول.", "success");
+        } catch (error) {
+          phoneLoginVerificationId = "";
+          phoneLoginRecaptcha = clearPhoneVerifier(phoneLoginRecaptcha, "phoneLoginRecaptcha");
+          message(phoneErrorMessage(error), "error");
+        } finally {
+          phoneLoginSendCode.disabled = false;
+        }
+      });
+      phoneLoginVerify.addEventListener("click", async () => {
+        const code = phoneLoginCode.value.trim();
+        if (!phoneLoginVerificationId) return message("اطلب رمز تحقق جديدًا أولًا.", "error");
+        if (!/^[0-9]{6}$/.test(code)) return message("أدخل رمز التحقق المكوّن من 6 أرقام.", "error");
+        phoneLoginVerify.disabled = true;
+        let releaseTransition;
+        phoneAuthTransition = new Promise(resolve => { releaseTransition = resolve; });
+        try {
+          const result = await signInWithCredential(auth, PhoneAuthProvider.credential(phoneLoginVerificationId, code));
+          const user = result.user;
+          const hasExistingAccountProvider = Boolean(user.email)
+            && user.providerData.some(provider => provider.providerId !== "phone");
+          if (!hasExistingAccountProvider) {
+            unlinkedPhoneAuthUids.add(user.uid);
+            const additionalInfo = getAdditionalUserInfo(result);
+            if (additionalInfo?.isNewUser === true) {
+              try { await deleteUser(user); }
+              catch (_) { try { await signOut(auth); } catch (_) {} }
+            } else {
+              try { await signOut(auth); } catch (_) {}
+            }
+            throw Object.assign(new Error("Phone sign-in requires an existing email-linked patient account."), { code: "ram/phone-not-linked" });
+          }
+          phoneLoginForm.classList.add("hidden");
+          loginForm.classList.remove("hidden");
+          showPhoneLoginButton.classList.remove("hidden");
+          showEmailLoginButton.classList.add("hidden");
+          toggleRegister.classList.remove("hidden");
+          message("تم التحقق من رقم الهاتف؛ جاري تحميل ملف المريض المرتبط بحسابك.", "success");
+        } catch (error) {
+          message(phoneErrorMessage(error), "error");
+        } finally {
+          phoneAuthTransition = null;
+          releaseTransition?.();
+          phoneLoginVerify.disabled = false;
+        }
+      });
+
+      patientPhoneLinkSendCode.disabled = false;
+      patientPhoneLinkSendCode.addEventListener("click", async () => {
+        patientPhoneLinkSendCode.disabled = true;
+        patientPhoneLinkMessage.textContent = "جارٍ تجهيز التحقق وإرسال رمز SMS...";
+        try {
+          const user = auth.currentUser;
+          if (!user || user.emailVerified !== true || !user.providerData.some(provider => provider.providerId !== "phone")) {
+            throw Object.assign(new Error("سجّل الدخول بالبريد المؤكد أولًا قبل ربط الهاتف."), { code: "ram/phone-link-requires-email" });
+          }
+          const phoneNumber = normalizeEgyptPhone(patientPhoneLinkNumber.value);
+          auth.languageCode = document.documentElement.lang === "en" ? "en" : "ar";
+          patientPhoneLinkRecaptcha = clearPhoneVerifier(patientPhoneLinkRecaptcha, "patientPhoneLinkRecaptcha");
+          patientPhoneLinkRecaptcha = await createPhoneVerifier("patientPhoneLinkRecaptcha");
+          patientPhoneLinkVerificationId = await new PhoneAuthProvider(auth).verifyPhoneNumber(phoneNumber, patientPhoneLinkRecaptcha);
+          patientPhoneLinkCodeArea.classList.remove("hidden");
+          patientPhoneLinkVerify.disabled = false;
+          patientPhoneLinkMessage.textContent = "تم إرسال رمز SMS. أدخل الرمز لإضافة الهاتف إلى حسابك الحالي.";
+        } catch (error) {
+          patientPhoneLinkVerificationId = "";
+          patientPhoneLinkRecaptcha = clearPhoneVerifier(patientPhoneLinkRecaptcha, "patientPhoneLinkRecaptcha");
+          patientPhoneLinkMessage.textContent = phoneErrorMessage(error);
+        } finally {
+          patientPhoneLinkSendCode.disabled = false;
+        }
+      });
+      patientPhoneLinkVerify.addEventListener("click", async () => {
+        const code = patientPhoneLinkCode.value.trim();
+        if (!patientPhoneLinkVerificationId) {
+          patientPhoneLinkMessage.textContent = "اطلب رمز تحقق جديدًا أولًا.";
+          return;
+        }
+        if (!/^[0-9]{6}$/.test(code)) {
+          patientPhoneLinkMessage.textContent = "أدخل رمز التحقق المكوّن من 6 أرقام.";
+          return;
+        }
+        patientPhoneLinkVerify.disabled = true;
+        try {
+          const user = auth.currentUser;
+          if (!user || user.emailVerified !== true || !user.providerData.some(provider => provider.providerId !== "phone")) {
+            throw Object.assign(new Error("سجّل الدخول بالبريد المؤكد أولًا قبل ربط الهاتف."), { code: "ram/phone-link-requires-email" });
+          }
+          await linkWithCredential(user, PhoneAuthProvider.credential(patientPhoneLinkVerificationId, code));
+          patientPhoneLinkVerificationId = "";
+          patientPhoneLinkCodeArea.classList.add("hidden");
+          patientPhoneLinkCode.value = "";
+          patientPhoneLinkMessage.textContent = "تم ربط رقم الهاتف بحسابك الحالي. يمكنك الآن استخدام البريد أو الهاتف لتسجيل الدخول.";
+        } catch (error) {
+          patientPhoneLinkMessage.textContent = phoneErrorMessage(error);
+        } finally {
+          patientPhoneLinkVerify.disabled = false;
+        }
+      });
 
       async function loadLinkedPatient(user, generation) {
         if (!user || generation !== sessionGeneration) return;
@@ -516,6 +733,13 @@
       });
 
       onAuthStateChanged(auth, async (user) => {
+        if (user && phoneAuthTransition) {
+          const transition = phoneAuthTransition;
+          await transition;
+          if (unlinkedPhoneAuthUids.has(user.uid) || auth.currentUser?.uid !== user.uid) return;
+        } else if (user && unlinkedPhoneAuthUids.has(user.uid)) {
+          return;
+        }
         window.RAM_CLINICS_LANGUAGE_SET_USER?.(user?.uid || null);
         sessionGeneration++;
         const generation = sessionGeneration;
@@ -559,7 +783,36 @@
       ["تم حفظ الثيم لهذا الحساب على هذا الجهاز.","Theme saved for this account on this device."],
       ["تم تطبيق الثيم لهذه الجلسة، لكن تعذر حفظه على هذا الجهاز.","Theme applied for this session, but it could not be saved on this device."],
       ["يرجى تسجيل الدخول أولًا لحفظ اختيار مستقل لهذا الحساب.","Sign in first to save a separate choice for this account."],
-["اللغة / Language","Language"],["بوابة المريض — دخول آمن إلى بياناتك الشخصية","Patient portal — secure access to your personal data"],["تسجيل دخول المريض","Patient sign-in"],["تسجيل الدخول لا يربط الحساب بملف طبي تلقائيًا. العيادة تتحقق من هويتك وتربط حسابك بالملف الصحيح.","Signing in does not automatically link your account to a medical file. The clinic verifies your identity and links your account to the correct file."],["البريد الإلكتروني","Email address"],["كلمة المرور","Password"],["دخول","Sign in"],["إنشاء كلمة مرور (8 أحرف على الأقل)","Create a password (at least 8 characters)"],["تأكيد كلمة المرور","Confirm password"],["إنشاء حساب وإرسال رسالة تأكيد","Create account and send verification email"],["إنشاء حساب جديد","Create a new account"],["حجز موعد بدون حساب","Book an appointment without an account"],["إذا كان لديك حساب مريض مرتبط بالعيادة، يرجى تسجيل الدخول بالبريد وكلمة المرور.","If you have a patient account linked to the clinic, sign in with your email and password."],["إعادة إرسال رسالة التأكيد","Resend verification email"],["تم تأكيد البريد — إعادة التحقق","I've verified my email — check again"],["التحقق من ربط الملف مرة أخرى","Check file link again"],["تسجيل الخروج","Sign out"],["ملفي في RAM CLINICS","My RAM CLINICS file"],["المعلومات المعروضة مرتبطة بملفك المعتمد فقط. لا تظهَر هنا الملاحظات الداخلية أو تفاصيل الحسابات المالية.","Only information linked to your approved file is shown here. Internal notes and financial account details are not displayed."],["خطة المتابعة","Follow-up plan"],["لا توجد خطة متابعة مسجلة حاليًا.","No follow-up plan is currently on file."],["مواعيدي","My appointments"],["المواعيد التي ربطها الاستقبال بملفك فقط. طلب الحجز العام يظل غير مؤكد حتى تتواصل العيادة معك.","Only appointments linked to your file by reception appear here. Public booking requests remain unconfirmed until the clinic contacts you."],["طلب موعد جديد","Request a new appointment"],["تحديث البيانات","Refresh data"],["سياسة الخصوصية","Privacy policy"],["دخول إدارة العيادة","Clinic administration sign-in"],["طلب حذف الحساب أو تعطيله / Request account deletion or deactivation","Request account deletion or deactivation"],["يرجى عدم إرسال بيانات طبية عبر البريد. / Do not send medical information by email.","Do not send medical information by email."],["طلب حجز موعد أونلاين","Request an appointment online"],["حجز موعد","Book your appointment"],["يرجى ملء البيانات الأساسية وسيتواصل معك الاستقبال لتأكيد الموعد. إرسال النموذج هو طلب حجز وليس تأكيدًا نهائيًا.","Fill in the basic details and reception will contact you to confirm the time. Submitting this form is a booking request, not a final confirmation."],["الاسم *","Name *"],["رقم الهاتف أو واتساب *","Phone or WhatsApp *"],["الفرع المطلوب *","Preferred branch *"],["الفرع الرئيسي","Main branch"],["فرع التغذية العلاجية","Therapeutic nutrition branch"],["فرع العلاج الطبيعي","Physiotherapy branch"],["نوع الزيارة *","Visit type *"],["كشف جديد","New examination"],["متابعة","Follow-up"],["جلسة علاج طبيعي","Physiotherapy session"],["التاريخ المفضّل *","Preferred date *"],["الوقت المفضّل *","Preferred time *"],["اختيار الوقت","Select a time"],["يرجى ترك هذا الحقل فارغًا","Leave this field blank"],["أوافق على استخدام اسمي ورقم هاتفي للتواصل معي بخصوص طلب الحجز فقط. *","I agree that my name and phone number may be used only to contact me about this booking request. *"],["يرجى مراجعة","Review"],["قبل إرسال الطلب.","before submitting the request."],["إرسال طلب الحجز","Submit booking request"],["لن تُطلب منك كلمة مرور أو بيانات دخول.","You will not be asked for a password or login credentials."],["RAM CLINICS — بوابة حجز عامة منفصلة عن لوحة إدارة العيادة.","RAM CLINICS — public booking portal, separate from the clinic dashboard."],["لدي حساب مريض وأريد الدخول إلى ملفي","I have a patient account and want to open my file"],["طلب حساب موظف — صلاحياتك لا تُفعّل تلقائيًا","Staff account request — permissions are not activated automatically"],["إنشاء حساب وتأكيد البريد","Create account and verify email"],["هذه الخطوة تنشئ هوية دخول فقط. لا يتم اختيار الدور ذاتيًا؛ يتم تفعيل الصلاحية المعتمدة (استقبال، طبيب، تمريض، متدرب) عبر رمز الدعوة أو اعتماد المدير. قبل التفعيل لا يمكن فتح سجلات العيادة.","This step creates sign-in credentials only. Do not choose your own role; a manager verifies your email and assigns reception, doctor, nursing or intern permissions. You cannot access clinic records before approval."],["كلمة المرور (8 أحرف على الأقل)","Password (at least 8 characters)"],["تسجيل الخروج من طلب الحساب","Sign out of account request"],["يجب عدم إدخال كلمة المرور عبر رابط خارجي. يرجى استخدام بريد إلكتروني موثوق.","Never enter your password on a link sent by someone else. Use an email account you control."],["بوابة المريض","Patient portal"],["إنشاء حساب مالك العيادة وتأكيد البريد","Create the clinic owner's account and verify email"],["الحساب باسم صاحبه","The account belongs to its owner"],["يرجى استخدام جهاز شخصي وبريد إلكتروني موثوق. ستُرسل رسالة تأكيد إلى هذا البريد. يجب عدم مشاركة كلمة المرور مع المطوّر أو البائع.","Use your personal device and an email account you control. A verification email will be sent. Do not share your password with the developer or seller."],["إنشاء الحساب وتأكيد البريد لا يمنحان صلاحية المدير ولا يفتحان ملفات العيادة. هذا تثبيت جديد بلا مدير سابق؛ لن تُفعّل صلاحية المالك إلا بعد مراجعة وربط خدمات الخادم وقواعد Firestore وتشغيل إجراء تهيئة أول مدير المعتمد. يجب عدم استخدام هذه الصفحة من معاينة أو مشروع Firebase اختباري.","Creating an account and verifying email does not grant manager permissions or open clinic records. This is a fresh installation with no previous manager; owner access stays disabled until server services and Firestore rules are reviewed and the approved first-manager initialization is completed. Do not use this page from a preview or test Firebase project."],["بريد مالك العيادة","Clinic owner's email"],["كلمة المرور (12 حرفًا على الأقل)","Password (at least 12 characters)"],["لدي حساب بالفعل — متابعة تأكيد البريد","I already have an account — continue email verification"],["بريد حساب مالك العيادة","Clinic owner's account email"],["تسجيل الدخول وإعادة إرسال رسالة التحقق عند الحاجة","Sign in and resend verification email if needed"],["العودة إلى إنشاء حساب جديد","Back to new account creation"],["الحساب لا يتفعّل كمدير تلقائيًا. في هذا التثبيت الجديد، تفعيل المالك يتطلب مراجعة وربط الخادم وقواعد البيانات ثم تهيئة أول مدير بأمان.","The account is not automatically activated as a manager. In this fresh installation, owner activation requires server and database rules review, followed by secure first-manager initialization."],["العودة إلى تسجيل الدخول","Back to sign-in"],["التاريخ","Date"],["الوقت","Time"],["الحالة","Status"],["رقم الهاتف","Phone number"],["الفرع","Branch"],["المواعيد","Appointments"],["الملف الطبي","Medical file"],["يرجى الانتظار","Please wait"],["جاري التحميل...","Loading..."],["جارٍ التحقق...","Verifying..."],["تعذر الاتصال","Connection failed"],["يمكن المحاولة مرة أخرى","Please try again"],["حاول مرة أخرى","Please try again"],["تم إرسال رسالة التأكيد إلى بريدك الإلكتروني.","A verification email has been sent to your email address."],["تم إنشاء الحساب","Account created"],["تم تسجيل الخروج بنجاح.","Signed out successfully."],["الحجز غير متاح مؤقتًا. لم يتم إرسال أي طلب.","Booking is temporarily unavailable. No request was submitted."],["إرسال النموذج هو طلب حجز وليس تأكيدًا نهائيًا.","Submitting this form is a booking request, not a final confirmation."],["يرجى التحقق من البريد الإلكتروني لتأكيد الحساب.","Check your email to verify your account."],["لم يتم ربط الحساب بملف مريض بعد. يرجى التواصل مع الاستقبال للمساعدة.","Your account has not yet been linked to a patient file. Contact reception for assistance."],["تعذر تحميل بياناتك. يرجى التحقق من الاتصال والمحاولة مرة أخرى.","Could not load your data. Check your connection and try again."],["لا توجد مواعيد مرتبطة بملفك حتى الآن.","No appointments are linked to your file yet."],["لا توجد بيانات متابعة متاحة.","No follow-up data is available."],["إعادة إرسال","Resend"],["متابعة","Continue"],["إلغاء","Cancel"],["حفظ","Save"],["تأكيد","Confirm"],["جارٍ الإرسال...","Submitting..."],["التحقق من البريد","Verify email"],["تم التحقق","Verified"],["غير متاح","Unavailable"],["نسخة معاينة غير متصلة ببيانات العيادة. يرجى استخدام الرابط الأساسي RAM CLINICS.","This preview is not connected to clinic data. Use the official RAM CLINICS link."],["نسخة معاينة غير متصلة بنظام الحسابات. يرجى استخدام رابط RAM CLINICS الأساسي.","This preview is not connected to the account system. Use the official RAM CLINICS link."],["نسخة معاينة غير متصلة بنظام الحسابات. لن يتم إنشاء حساب أو إرسال رسالة تأكيد من هذه الصفحة.","This preview is not connected to the account system. No account will be created and no verification email will be sent from this page."],["إعداد هذه النسخة ما زال يشير إلى مشروع Firebase اختباري. تم إيقاف تسجيل الدخول وإنشاء الحسابات حتى يتم تحديد مشروع العيادة المعتمد.","This build still points to a test Firebase project. Sign-in and account creation have been disabled until the approved clinic project is selected."],["إعداد هذه النسخة يشير إلى مشروع Firebase اختباري. لن يتم إنشاء حسابات حتى يتم تحديد مشروع العيادة المعتمد.","This build points to a test Firebase project. Accounts will not be created until the approved clinic project is selected."],["إعداد هذه النسخة ما زال يشير إلى مشروع Firebase اختباري. تم إيقاف إنشاء الحسابات حتى يتم تحديد مشروع العيادة المعتمد.","This build still points to a test Firebase project. Account creation is disabled until the approved clinic project is selected."],["لم يتم اعتماد مشروع Firebase المستخدم لهذه النسخة. تم إيقاف تسجيل الدخول وإنشاء الحسابات حتى يتم تحديد مشروع العيادة المعتمد ومطابقة الإعدادات.","The Firebase project for this build is not approved. Sign-in and account creation are disabled until the approved clinic project and matching configuration are confirmed."],["لم يتم اعتماد مشروع Firebase المستخدم لهذه النسخة. لن يتم إنشاء حسابات حتى يتم تحديد مشروع العيادة المعتمد ومطابقة الإعدادات.","The Firebase project for this build is not approved. Accounts will not be created until the approved clinic project and matching configuration are confirmed."],["لم يتم اعتماد مشروع Firebase المستخدم لهذه النسخة. تم إيقاف إنشاء الحسابات حتى يتم تحديد مشروع العيادة المعتمد ومطابقة الإعدادات.","The Firebase project for this build is not approved. Account creation is disabled until the approved clinic project and matching configuration are confirmed."],["يرجى استخدام كلمة مرور من 8 أحرف على الأقل.","Use a password with at least 8 characters."],["يرجى استخدام كلمة مرور من 12 حرفًا على الأقل.","Use a password with at least 12 characters."],["كلمتا المرور غير متطابقتين.","The passwords do not match."],["جارٍ التحقق من الحساب...","Verifying account..."],["تم إرسال رسالة تأكيد جديدة.","A new verification email has been sent."],["تعذر إرسال رسالة التأكيد. يرجى تسجيل الدخول مرة أخرى أو المحاولة لاحقًا.","Could not send the verification email. Sign in again or try later."],["تعذر التحقق من ربط الحساب الآن. يمكن المحاولة مرة أخرى.","Could not verify the account link right now. Please try again."],["تعذر التحقق من حالة البريد الإلكتروني. يمكن المحاولة مرة أخرى.","Could not verify the email status. Please try again."],["تم تسجيل الخروج.","Signed out."],["جارٍ إرسال طلب الحجز بشكل آمن…","Submitting the booking request securely…"],["تم استلام طلبك. سيتواصل معك الاستقبال لتأكيد الموعد.","Your request was received. Reception will contact you to confirm the appointment."],["جارٍ إنشاء حساب الدخول...","Creating the sign-in account..."],["تم إنشاء حساب الدخول وإرسال رسالة تأكيد البريد. الحساب لا يملك أي دور بعد. بعد تأكيد البريد، يرجى استخدام رمز الدعوة أو التواصل مع مدير العيادة لتعيين الصلاحية.","The sign-in account was created and a verification email was sent. The account has no role yet. After verifying your email, contact the clinic manager to assign the correct role."],["هذا البريد لديه حساب بالفعل. يجب عدم إنشاء حساب ثانٍ؛ يرجى استخدام رمز الدعوة أو التواصل مع المدير.","This email already has an account. Do not create another; contact the manager to approve the role."],["تعذر إنشاء الحساب أو إرسال رسالة التأكيد. يمكن المحاولة مرة أخرى.","Could not create the account or send the verification email. Please try again."],["تم تسجيل الخروج. هذا الحساب لا يزال بلا صلاحية حتى يعتمد المدير البريد والدور.","Signed out. This account still has no permissions until a manager approves the email and role."],["تعذر تسجيل الخروج. يرجى إغلاق هذه الصفحة بعد التأكد من حفظ البريد.","Could not sign out. Close this page after confirming the email was saved."],["يرجى إدخال البريد الإلكتروني وكلمة المرور للحساب.","Enter the email and password for the account you own."],["جارٍ التحقق من الحساب وحالة تأكيد البريد...","Verifying the account and email verification status..."],["بريدك مؤكّد بالفعل. لم تُمنح صلاحية المدير؛ هذا التثبيت الجديد يحتاج إلى تهيئة أول مدير بعد اكتمال ربط الخادم وقواعد البيانات.","Your email is already verified. No manager permissions were granted; this new installation needs first-manager initialization after server and database connections are completed."],["تم إرسال رسالة تأكيد جديدة إلى البريد الإلكتروني. يرجى فتح الرسالة لإتمام التأكيد. لم تُمنح صلاحية المدير؛ تهيئة المالك ستتم بعد استكمال مراجعة وربط الخادم وقواعد البيانات.","A new verification email was sent. Open it to verify your email. No manager permissions were granted; owner activation will follow server and database review and connection."],["تم طلب محاولات كثيرة. يرجى الانتظار قليلًا ثم المحاولة مرة أخرى.","Too many attempts were made. Wait a little and try again."],["تعذر تسجيل الدخول. يرجى مراجعة البريد وكلمة المرور والمحاولة مرة أخرى.","Sign-in failed. Check the email and password, then try again."],["تم التحقق من الحساب لكن تعذر إرسال رسالة التأكيد. الحساب لم يحصل على صلاحية؛ يمكن المحاولة لاحقًا.","The account was verified, but the verification email could not be sent. The account was not granted permissions; try later."],["تعذر التحقق من الحساب. يرجى مراجعة الاتصال ثم المحاولة مرة أخرى.","Could not verify the account. Check your connection and try again."],["يرجى استخدام كلمة مرور من 12 حرفًا على الأقل.","Use a password with at least 12 characters."],["جارٍ إنشاء هوية الدخول وإرسال رسالة تأكيد البريد...","Creating sign-in credentials and sending a verification email..."],["الحساب لم يحصل على صلاحية المدير.","The account has not been granted manager permissions."],["لم يتم ربط الحساب بملف مريض بعد. يرجى التواصل مع الاستقبال للمساعدة.","The account has not yet been linked to a patient file. Contact reception for help."],["تعذر تحميل بياناتك الآن. يمكن المحاولة مرة أخرى.","Could not load your data right now. Please try again."],["تم تأكيد البريد الإلكتروني، لكن الحساب غير مرتبط بملف مريض بعد. يمكن إدخال رمز الربط من العيادة أو التواصل مع الاستقبال، ثم إعادة التحقق.","Your email is verified, but the clinic has not linked your account to a patient file. Contact reception; no data will be shown until the link is approved. Once linked, select Check again."],["هذا الحساب لا يملك صلاحية بوابة مريض. يرجى التواصل مع العيادة؛ لم تُعرض أي بيانات.","This account does not have patient-portal access. Contact the clinic; no data was displayed."],["جارٍ التحقق من الحساب...","Verifying account..."],["تم إنشاء الحساب وإرسال رسالة تأكيد. يرجى فتح البريد الإلكتروني أولًا؛ لن يُعرض أي ملف قبل إتمام الربط.","The account was created and a verification email was sent. Check your email first; no file will be shown until the clinic approves the link."],["تم استلام طلبك. سيتواصل معك الاستقبال لتأكيد الموعد.","Your request was received. Reception will contact you to confirm the appointment."],["جارٍ إرسال الطلب…","Submitting request…"]];
+["اللغة / Language","Language"],["بوابة المريض — دخول آمن إلى بياناتك الشخصية","Patient portal — secure access to your personal data"],["تسجيل دخول المريض","Patient sign-in"],["تسجيل الدخول لا يربط الحساب بملف طبي تلقائيًا. العيادة تتحقق من هويتك وتربط حسابك بالملف الصحيح.","Signing in does not automatically link your account to a medical file. The clinic verifies your identity and links your account to the correct file."],["البريد الإلكتروني","Email address"],["كلمة المرور","Password"],["دخول","Sign in"],["إنشاء كلمة مرور (8 أحرف على الأقل)","Create a password (at least 8 characters)"],["تأكيد كلمة المرور","Confirm password"],["إنشاء حساب وإرسال رسالة تأكيد","Create account and send verification email"],["إنشاء حساب جديد","Create a new account"],["حجز موعد بدون حساب","Book an appointment without an account"],["إذا كان لديك حساب مريض مرتبط بالعيادة، يرجى تسجيل الدخول بالبريد وكلمة المرور.","If you have a patient account linked to the clinic, sign in with your email and password."],["إعادة إرسال رسالة التأكيد","Resend verification email"],["تم تأكيد البريد — إعادة التحقق","I've verified my email — check again"],["التحقق من ربط الملف مرة أخرى","Check file link again"],["تسجيل الخروج","Sign out"],["ملفي في RAM CLINICS","My RAM CLINICS file"],["المعلومات المعروضة مرتبطة بملفك المعتمد فقط. لا تظهَر هنا الملاحظات الداخلية أو تفاصيل الحسابات المالية.","Only information linked to your approved file is shown here. Internal notes and financial account details are not displayed."],["خطة المتابعة","Follow-up plan"],["لا توجد خطة متابعة مسجلة حاليًا.","No follow-up plan is currently on file."],["مواعيدي","My appointments"],["المواعيد التي ربطها الاستقبال بملفك فقط. طلب الحجز العام يظل غير مؤكد حتى تتواصل العيادة معك.","Only appointments linked to your file by reception appear here. Public booking requests remain unconfirmed until the clinic contacts you."],["طلب موعد جديد","Request a new appointment"],["تحديث البيانات","Refresh data"],["سياسة الخصوصية","Privacy policy"],["دخول إدارة العيادة","Clinic administration sign-in"],["طلب حذف الحساب أو تعطيله / Request account deletion or deactivation","Request account deletion or deactivation"],["يرجى عدم إرسال بيانات طبية عبر البريد. / Do not send medical information by email.","Do not send medical information by email."],["طلب حجز موعد أونلاين","Request an appointment online"],["حجز موعد","Book your appointment"],["يرجى ملء البيانات الأساسية وسيتواصل معك الاستقبال لتأكيد الموعد. إرسال النموذج هو طلب حجز وليس تأكيدًا نهائيًا.","Fill in the basic details and reception will contact you to confirm the time. Submitting this form is a booking request, not a final confirmation."],["الاسم *","Name *"],["رقم الهاتف أو واتساب *","Phone or WhatsApp *"],["الفرع المطلوب *","Preferred branch *"],["الفرع الرئيسي","Main branch"],["فرع التغذية العلاجية","Therapeutic nutrition branch"],["فرع العلاج الطبيعي","Physiotherapy branch"],["نوع الزيارة *","Visit type *"],["كشف جديد","New examination"],["متابعة","Follow-up"],["جلسة علاج طبيعي","Physiotherapy session"],["التاريخ المفضّل *","Preferred date *"],["الوقت المفضّل *","Preferred time *"],["اختيار الوقت","Select a time"],["يرجى ترك هذا الحقل فارغًا","Leave this field blank"],["أوافق على استخدام اسمي ورقم هاتفي للتواصل معي بخصوص طلب الحجز فقط. *","I agree that my name and phone number may be used only to contact me about this booking request. *"],["يرجى مراجعة","Review"],["قبل إرسال الطلب.","before submitting the request."],["إرسال طلب الحجز","Submit booking request"],["لن تُطلب منك كلمة مرور أو بيانات دخول.","You will not be asked for a password or login credentials."],["RAM CLINICS — بوابة حجز عامة منفصلة عن لوحة إدارة العيادة.","RAM CLINICS — public booking portal, separate from the clinic dashboard."],["لدي حساب مريض وأريد الدخول إلى ملفي","I have a patient account and want to open my file"],["طلب حساب موظف — صلاحياتك لا تُفعّل تلقائيًا","Staff account request — permissions are not activated automatically"],["إنشاء حساب وتأكيد البريد","Create account and verify email"],["هذه الخطوة تنشئ هوية دخول فقط. لا يتم اختيار الدور ذاتيًا؛ يتم تفعيل الصلاحية المعتمدة (استقبال، طبيب، تمريض، متدرب) عبر رمز الدعوة أو اعتماد المدير. قبل التفعيل لا يمكن فتح سجلات العيادة.","This step creates sign-in credentials only. Do not choose your own role; a manager verifies your email and assigns reception, doctor, nursing or intern permissions. You cannot access clinic records before approval."],["كلمة المرور (8 أحرف على الأقل)","Password (at least 8 characters)"],["تسجيل الخروج من طلب الحساب","Sign out of account request"],["يجب عدم إدخال كلمة المرور عبر رابط خارجي. يرجى استخدام بريد إلكتروني موثوق.","Never enter your password on a link sent by someone else. Use an email account you control."],["بوابة المريض","Patient portal"],["إنشاء حساب مالك العيادة وتأكيد البريد","Create the clinic owner's account and verify email"],["الحساب باسم صاحبه","The account belongs to its owner"],["يرجى استخدام جهاز شخصي وبريد إلكتروني موثوق. ستُرسل رسالة تأكيد إلى هذا البريد. يجب عدم مشاركة كلمة المرور مع المطوّر أو البائع.","Use your personal device and an email account you control. A verification email will be sent. Do not share your password with the developer or seller."],["إنشاء الحساب وتأكيد البريد لا يمنحان صلاحية المدير ولا يفتحان ملفات العيادة. هذا تثبيت جديد بلا مدير سابق؛ لن تُفعّل صلاحية المالك إلا بعد مراجعة وربط خدمات الخادم وقواعد Firestore وتشغيل إجراء تهيئة أول مدير المعتمد. يجب عدم استخدام هذه الصفحة من معاينة أو مشروع Firebase اختباري.","Creating an account and verifying email does not grant manager permissions or open clinic records. This is a fresh installation with no previous manager; owner access stays disabled until server services and Firestore rules are reviewed and the approved first-manager initialization is completed. Do not use this page from a preview or test Firebase project."],["بريد مالك العيادة","Clinic owner's email"],["كلمة المرور (12 حرفًا على الأقل)","Password (at least 12 characters)"],["لدي حساب بالفعل — متابعة تأكيد البريد","I already have an account — continue email verification"],["بريد حساب مالك العيادة","Clinic owner's account email"],["تسجيل الدخول وإعادة إرسال رسالة التحقق عند الحاجة","Sign in and resend verification email if needed"],["العودة إلى إنشاء حساب جديد","Back to new account creation"],["الحساب لا يتفعّل كمدير تلقائيًا. في هذا التثبيت الجديد، تفعيل المالك يتطلب مراجعة وربط الخادم وقواعد البيانات ثم تهيئة أول مدير بأمان.","The account is not automatically activated as a manager. In this fresh installation, owner activation requires server and database rules review, followed by secure first-manager initialization."],["العودة إلى تسجيل الدخول","Back to sign-in"],["التاريخ","Date"],["الوقت","Time"],["الحالة","Status"],["رقم الهاتف","Phone number"],["الفرع","Branch"],["المواعيد","Appointments"],["الملف الطبي","Medical file"],["يرجى الانتظار","Please wait"],["جاري التحميل...","Loading..."],["جارٍ التحقق...","Verifying..."],["تعذر الاتصال","Connection failed"],["يمكن المحاولة مرة أخرى","Please try again"],["حاول مرة أخرى","Please try again"],["تم إرسال رسالة التأكيد إلى بريدك الإلكتروني.","A verification email has been sent to your email address."],["تم إنشاء الحساب","Account created"],["تم تسجيل الخروج بنجاح.","Signed out successfully."],["الحجز غير متاح مؤقتًا. لم يتم إرسال أي طلب.","Booking is temporarily unavailable. No request was submitted."],["إرسال النموذج هو طلب حجز وليس تأكيدًا نهائيًا.","Submitting this form is a booking request, not a final confirmation."],["يرجى التحقق من البريد الإلكتروني لتأكيد الحساب.","Check your email to verify your account."],["لم يتم ربط الحساب بملف مريض بعد. يرجى التواصل مع الاستقبال للمساعدة.","Your account has not yet been linked to a patient file. Contact reception for assistance."],["تعذر تحميل بياناتك. يرجى التحقق من الاتصال والمحاولة مرة أخرى.","Could not load your data. Check your connection and try again."],["لا توجد مواعيد مرتبطة بملفك حتى الآن.","No appointments are linked to your file yet."],["لا توجد بيانات متابعة متاحة.","No follow-up data is available."],["إعادة إرسال","Resend"],["متابعة","Continue"],["إلغاء","Cancel"],["حفظ","Save"],["تأكيد","Confirm"],["جارٍ الإرسال...","Submitting..."],["التحقق من البريد","Verify email"],["تم التحقق","Verified"],["غير متاح","Unavailable"],["نسخة معاينة غير متصلة ببيانات العيادة. يرجى استخدام الرابط الأساسي RAM CLINICS.","This preview is not connected to clinic data. Use the official RAM CLINICS link."],["نسخة معاينة غير متصلة بنظام الحسابات. يرجى استخدام رابط RAM CLINICS الأساسي.","This preview is not connected to the account system. Use the official RAM CLINICS link."],["نسخة معاينة غير متصلة بنظام الحسابات. لن يتم إنشاء حساب أو إرسال رسالة تأكيد من هذه الصفحة.","This preview is not connected to the account system. No account will be created and no verification email will be sent from this page."],["إعداد هذه النسخة ما زال يشير إلى مشروع Firebase اختباري. تم إيقاف تسجيل الدخول وإنشاء الحسابات حتى يتم تحديد مشروع العيادة المعتمد.","This build still points to a test Firebase project. Sign-in and account creation have been disabled until the approved clinic project is selected."],["إعداد هذه النسخة يشير إلى مشروع Firebase اختباري. لن يتم إنشاء حسابات حتى يتم تحديد مشروع العيادة المعتمد.","This build points to a test Firebase project. Accounts will not be created until the approved clinic project is selected."],["إعداد هذه النسخة ما زال يشير إلى مشروع Firebase اختباري. تم إيقاف إنشاء الحسابات حتى يتم تحديد مشروع العيادة المعتمد.","This build still points to a test Firebase project. Account creation is disabled until the approved clinic project is selected."],["لم يتم اعتماد مشروع Firebase المستخدم لهذه النسخة. تم إيقاف تسجيل الدخول وإنشاء الحسابات حتى يتم تحديد مشروع العيادة المعتمد ومطابقة الإعدادات.","The Firebase project for this build is not approved. Sign-in and account creation are disabled until the approved clinic project and matching configuration are confirmed."],["لم يتم اعتماد مشروع Firebase المستخدم لهذه النسخة. لن يتم إنشاء حسابات حتى يتم تحديد مشروع العيادة المعتمد ومطابقة الإعدادات.","The Firebase project for this build is not approved. Accounts will not be created until the approved clinic project and matching configuration are confirmed."],["لم يتم اعتماد مشروع Firebase المستخدم لهذه النسخة. تم إيقاف إنشاء الحسابات حتى يتم تحديد مشروع العيادة المعتمد ومطابقة الإعدادات.","The Firebase project for this build is not approved. Account creation is disabled until the approved clinic project and matching configuration are confirmed."],["يرجى استخدام كلمة مرور من 8 أحرف على الأقل.","Use a password with at least 8 characters."],["يرجى استخدام كلمة مرور من 12 حرفًا على الأقل.","Use a password with at least 12 characters."],["كلمتا المرور غير متطابقتين.","The passwords do not match."],["جارٍ التحقق من الحساب...","Verifying account..."],["تم إرسال رسالة تأكيد جديدة.","A new verification email has been sent."],["تعذر إرسال رسالة التأكيد. يرجى تسجيل الدخول مرة أخرى أو المحاولة لاحقًا.","Could not send the verification email. Sign in again or try later."],["تعذر التحقق من ربط الحساب الآن. يمكن المحاولة مرة أخرى.","Could not verify the account link right now. Please try again."],["تعذر التحقق من حالة البريد الإلكتروني. يمكن المحاولة مرة أخرى.","Could not verify the email status. Please try again."],["تم تسجيل الخروج.","Signed out."],["جارٍ إرسال طلب الحجز بشكل آمن…","Submitting the booking request securely…"],["تم استلام طلبك. سيتواصل معك الاستقبال لتأكيد الموعد.","Your request was received. Reception will contact you to confirm the appointment."],["جارٍ إنشاء حساب الدخول...","Creating the sign-in account..."],["تم إنشاء حساب الدخول وإرسال رسالة تأكيد البريد. الحساب لا يملك أي دور بعد. بعد تأكيد البريد، يرجى استخدام رمز الدعوة أو التواصل مع مدير العيادة لتعيين الصلاحية.","The sign-in account was created and a verification email was sent. The account has no role yet. After verifying your email, contact the clinic manager to assign the correct role."],["هذا البريد لديه حساب بالفعل. يجب عدم إنشاء حساب ثانٍ؛ يرجى استخدام رمز الدعوة أو التواصل مع المدير.","This email already has an account. Do not create another; contact the manager to approve the role."],["تعذر إنشاء الحساب أو إرسال رسالة التأكيد. يمكن المحاولة مرة أخرى.","Could not create the account or send the verification email. Please try again."],["تم تسجيل الخروج. هذا الحساب لا يزال بلا صلاحية حتى يعتمد المدير البريد والدور.","Signed out. This account still has no permissions until a manager approves the email and role."],["تعذر تسجيل الخروج. يرجى إغلاق هذه الصفحة بعد التأكد من حفظ البريد.","Could not sign out. Close this page after confirming the email was saved."],["يرجى إدخال البريد الإلكتروني وكلمة المرور للحساب.","Enter the email and password for the account you own."],["جارٍ التحقق من الحساب وحالة تأكيد البريد...","Verifying the account and email verification status..."],["بريدك مؤكّد بالفعل. لم تُمنح صلاحية المدير؛ هذا التثبيت الجديد يحتاج إلى تهيئة أول مدير بعد اكتمال ربط الخادم وقواعد البيانات.","Your email is already verified. No manager permissions were granted; this new installation needs first-manager initialization after server and database connections are completed."],["تم إرسال رسالة تأكيد جديدة إلى البريد الإلكتروني. يرجى فتح الرسالة لإتمام التأكيد. لم تُمنح صلاحية المدير؛ تهيئة المالك ستتم بعد استكمال مراجعة وربط الخادم وقواعد البيانات.","A new verification email was sent. Open it to verify your email. No manager permissions were granted; owner activation will follow server and database review and connection."],["تم طلب محاولات كثيرة. يرجى الانتظار قليلًا ثم المحاولة مرة أخرى.","Too many attempts were made. Wait a little and try again."],["تعذر تسجيل الدخول. يرجى مراجعة البريد وكلمة المرور والمحاولة مرة أخرى.","Sign-in failed. Check the email and password, then try again."],["تم التحقق من الحساب لكن تعذر إرسال رسالة التأكيد. الحساب لم يحصل على صلاحية؛ يمكن المحاولة لاحقًا.","The account was verified, but the verification email could not be sent. The account was not granted permissions; try later."],["تعذر التحقق من الحساب. يرجى مراجعة الاتصال ثم المحاولة مرة أخرى.","Could not verify the account. Check your connection and try again."],["يرجى استخدام كلمة مرور من 12 حرفًا على الأقل.","Use a password with at least 12 characters."],["جارٍ إنشاء هوية الدخول وإرسال رسالة تأكيد البريد...","Creating sign-in credentials and sending a verification email..."],["الحساب لم يحصل على صلاحية المدير.","The account has not been granted manager permissions."],["لم يتم ربط الحساب بملف مريض بعد. يرجى التواصل مع الاستقبال للمساعدة.","The account has not yet been linked to a patient file. Contact reception for help."],["تعذر تحميل بياناتك الآن. يمكن المحاولة مرة أخرى.","Could not load your data right now. Please try again."],["تم تأكيد البريد الإلكتروني، لكن الحساب غير مرتبط بملف مريض بعد. يمكن إدخال رمز الربط من العيادة أو التواصل مع الاستقبال، ثم إعادة التحقق.","Your email is verified, but the clinic has not linked your account to a patient file. Contact reception; no data will be shown until the link is approved. Once linked, select Check again."],["هذا الحساب لا يملك صلاحية بوابة مريض. يرجى التواصل مع العيادة؛ لم تُعرض أي بيانات.","This account does not have patient-portal access. Contact the clinic; no data was displayed."],["جارٍ التحقق من الحساب...","Verifying account..."],["تم إنشاء الحساب وإرسال رسالة تأكيد. يرجى فتح البريد الإلكتروني أولًا؛ لن يُعرض أي ملف قبل إتمام الربط.","The account was created and a verification email was sent. Check your email first; no file will be shown until the clinic approves the link."],["تم استلام طلبك. سيتواصل معك الاستقبال لتأكيد الموعد.","Your request was received. Reception will contact you to confirm the appointment."],["جارٍ إرسال الطلب…","Submitting request…"],
+      ["الدخول برقم الموبايل ورمز SMS","Sign in with mobile number and SMS code"],
+      ["العودة للدخول بالبريد","Back to email sign-in"],
+      ["رقم الموبايل المصري","Egyptian mobile number"],
+      ["استخدم رقمًا مرتبطًا بحساب المريض نفسه. قد تصلك رسالة SMS بتكلفة حسب باقة الهاتف.","Use a number linked to this patient account. SMS charges may depend on your mobile plan."],
+      ["استخدم رقمًا مرتبطًا بحساب المريض نفسه. إذا لم تربط الهاتف سابقًا، ارجع للدخول بالبريد أولًا.","Use the number linked to this patient account. If it is not linked yet, return to email sign-in first."],
+      ["إرسال رمز التحقق","Send verification code"],
+      ["إرسال رمز التحقق لربط الهاتف","Send a verification code to link the phone"],
+      ["تأكيد الرمز والدخول","Verify code and sign in"],
+      ["رمز التحقق المكوّن من 6 أرقام","6-digit verification code"],
+      ["تأكيد وربط رقم الموبايل","Verify and link mobile number"],
+      ["ربط رقم الموبايل لتسجيل الدخول","Link a mobile number for sign-in"],
+      ["بعد الدخول بحساب البريد المؤكد، اربط رقمك المملوك لك. سيظل الحساب نفسه مرتبطًا بملفك المعتمد، ولن تتغير بياناتك الطبية أو صلاحياتك.","After signing in with your verified email, link your own mobile number. The same account remains linked to your approved patient file; medical data and permissions do not change."],
+      ["ربط الهاتف لا يغيّر دور الحساب أو صلاحياته.","Linking a phone does not change the account role or permissions."],
+      ["جارٍ تجهيز التحقق وإرسال رمز SMS...","Preparing verification and sending an SMS code..."],
+      ["تم إرسال رمز SMS. أدخل الرمز المكوّن من 6 أرقام لتأكيد الدخول.","An SMS code was sent. Enter the 6-digit code to sign in."],
+      ["تم إرسال رمز SMS. أدخل الرمز لإضافة الهاتف إلى حسابك الحالي.","An SMS code was sent. Enter it to add the phone to your current account."],
+      ["اطلب رمز تحقق جديدًا أولًا.","Request a new verification code first."],
+      ["أدخل رمز التحقق المكوّن من 6 أرقام.","Enter the 6-digit verification code."],
+      ["تم التحقق من رقم الهاتف؛ جاري تحميل ملف المريض المرتبط بحسابك.","Phone verified; loading the patient file linked to your account."],
+      ["تم ربط رقم الهاتف بحسابك الحالي. يمكنك الآن استخدام البريد أو الهاتف لتسجيل الدخول.","The phone number is linked to your existing account. You can now sign in with either email or phone."],
+      ["رقم الهاتف غير مربوط بحسابك. استخدم البريد وكلمة المرور أولًا، ثم اربط رقم الموبايل من ملفك.","This phone is not linked to your account. Sign in with email and password first, then link the mobile number from your profile."],
+      ["تسجيل الدخول بالموبايل لم يتم تفعيله في Firebase Authentication بعد.","Phone sign-in is not enabled in Firebase Authentication yet."],
+      ["تم تجاوز عدد محاولات SMS. انتظر قليلًا قبل المحاولة مرة أخرى.","Too many SMS attempts. Wait a little before trying again."],
+      ["رمز التحقق غير صحيح.","The verification code is incorrect."],
+      ["انتهت صلاحية رمز التحقق. اطلب رمزًا جديدًا.","The verification code expired. Request a new code."],
+      ["رقم الهاتف مرتبط بحساب آخر. لم يتم نقل الحساب أو تغيير أي صلاحية؛ تواصل مع دعم العيادة.","This phone is linked to another account. No account or permissions were changed; contact clinic support."],
+      ["تعذر التحقق من أمان طلب SMS. أعد تحميل الصفحة وحاول مرة أخرى.","SMS security verification failed. Reload the page and try again."],
+      ["سجّل الدخول بالبريد المؤكد أولًا قبل ربط الهاتف.","Sign in with your verified email first before linking a phone."]
+    ];
     const dict=new Map(pairs);
     const fragments=pairs.filter(([a])=>a.includes(" ")||a.length>=9).sort((a,b)=>b[0].length-a[0].length);
     const originals=new WeakMap(), attrs=new WeakMap();

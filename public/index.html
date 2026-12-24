@@ -294,12 +294,28 @@
       </div>
       <h2 id="ramLoginTitle">تسجيل الدخول إلى RAM CLINICS</h2>
       <p>تظهر لكل حساب الواجهة والصلاحيات المعتمدة له. المرضى لهم بوابة منفصلة ولا يمكنهم فتح لوحة إدارة العيادة.</p>
+      <div class="button-row" style="margin:10px 0;">
+        <button class="secondary" id="ramShowPhoneLogin" type="button">الدخول برقم الموبايل ورمز SMS</button>
+        <button class="secondary hidden" id="ramShowEmailLogin" type="button">العودة للدخول بالبريد</button>
+      </div>
       <form id="ramLoginForm" autocomplete="on">
         <label for="ramLoginEmail">البريد الإلكتروني</label>
         <input id="ramLoginEmail" type="email" autocomplete="username" required />
         <label for="ramLoginPassword">كلمة المرور</label>
         <input id="ramLoginPassword" type="password" autocomplete="current-password" required />
         <button id="ramLoginSubmit" type="submit" disabled>تسجيل الدخول</button>
+      </form>
+      <form id="ramPhoneLoginForm" class="hidden" autocomplete="on">
+        <label for="ramPhoneLoginNumber">رقم الموبايل المصري</label>
+        <input id="ramPhoneLoginNumber" type="tel" inputmode="tel" autocomplete="tel" maxlength="24" placeholder="01012345678" required />
+        <p class="muted">أدخل الرقم المرتبط بحساب العيادة بالفعل. ستصلك رسالة SMS برمز تحقق.</p>
+        <div id="ramPhoneLoginRecaptcha" style="margin:10px 0;"></div>
+        <button class="secondary" id="ramPhoneLoginSendCode" type="button" disabled>إرسال رمز التحقق</button>
+        <div id="ramPhoneLoginCodeArea" class="hidden" style="margin-top:12px;">
+          <label for="ramPhoneLoginCode">رمز التحقق المكوّن من 6 أرقام</label>
+          <input id="ramPhoneLoginCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" />
+          <button id="ramPhoneLoginVerify" type="button" disabled>تأكيد الرمز والدخول</button>
+        </div>
       </form>
       <a class="public-booking-link" href="./booking.html">أنا مريض وأريد حجز موعد بدون تسجيل دخول</a>
       <a class="public-booking-link" href="./patient.html">أنا مريض ولدي حساب — الدخول إلى ملفي</a>
@@ -1020,6 +1036,22 @@
 
   <!-- الملف الشخصي: اختيار اختياري للمظهر بعد تسجيل الدخول، ولا تُفتح هذه الشاشة تلقائيًا. -->
   <div id="tabProfile" class="tab-section" aria-labelledby="ramProfileHeading">
+    <section class="panel" id="ramPhoneLinkPanel">
+      <h2>ربط رقم الموبايل بالحساب</h2>
+      <p class="muted">سجّل الدخول بالبريد أولًا، ثم اربط رقمك المملوك لك بعد التحقق برسالة SMS. بعد الربط يمكنك استخدام البريد أو رقم الموبايل للدخول إلى الحساب نفسه.</p>
+      <form id="ramPhoneLinkForm" autocomplete="off">
+        <label for="ramPhoneLinkNumber">رقم الموبايل المصري</label>
+        <input id="ramPhoneLinkNumber" type="tel" inputmode="tel" autocomplete="tel" maxlength="24" placeholder="01012345678" required />
+        <div id="ramPhoneLinkRecaptcha" style="margin:10px 0;"></div>
+        <button class="secondary" id="ramPhoneLinkSendCode" type="button" disabled>إرسال رمز التحقق لربط الهاتف</button>
+        <div id="ramPhoneLinkCodeArea" class="hidden" style="margin-top:12px;">
+          <label for="ramPhoneLinkCode">رمز التحقق المكوّن من 6 أرقام</label>
+          <input id="ramPhoneLinkCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" />
+          <button id="ramPhoneLinkVerify" type="button" disabled>تأكيد وربط رقم الموبايل</button>
+        </div>
+      </form>
+      <div id="ramPhoneLinkMessage" class="notice" role="status" aria-live="polite">ربط الهاتف لا يغيّر دور الحساب أو صلاحياته.</div>
+    </section>
     <section class="panel theme-profile-panel">
       <h2 id="ramProfileHeading">الملف الشخصي والمظهر</h2>
       <p class="muted">يمكن اختيار المظهر المناسب. يتغير شكل التطبيق فقط، ولا تتغير بيانات المرضى أو صلاحيات الحساب.</p>
@@ -1220,8 +1252,10 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
     import {
       getAuth, getIdTokenResult, onAuthStateChanged, signInWithEmailAndPassword, signOut,
-      setPersistence, browserLocalPersistence
+      setPersistence, browserLocalPersistence, PhoneAuthProvider, RecaptchaVerifier,
+      signInWithCredential, linkWithCredential, deleteUser, getAdditionalUserInfo
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { normalizeEgyptPhone } from "./ram-clinics-phone-utils.mjs";
 
     const firebaseConfig = {
       apiKey: "AIzaSyC0QPL0q0maH7L51DvDKwomW9o4BH6j96s",
@@ -1467,7 +1501,25 @@
     const loginPassword = document.getElementById("ramLoginPassword");
     const loginMessage = document.getElementById("ramLoginMessage");
     const loginSubmit = document.getElementById("ramLoginSubmit");
+    const phoneLoginForm = document.getElementById("ramPhoneLoginForm");
+    const phoneLoginNumber = document.getElementById("ramPhoneLoginNumber");
+    const phoneLoginCode = document.getElementById("ramPhoneLoginCode");
+    const phoneLoginCodeArea = document.getElementById("ramPhoneLoginCodeArea");
+    const phoneLoginSendCode = document.getElementById("ramPhoneLoginSendCode");
+    const phoneLoginVerify = document.getElementById("ramPhoneLoginVerify");
+    const phoneLinkNumber = document.getElementById("ramPhoneLinkNumber");
+    const phoneLinkCode = document.getElementById("ramPhoneLinkCode");
+    const phoneLinkCodeArea = document.getElementById("ramPhoneLinkCodeArea");
+    const phoneLinkSendCode = document.getElementById("ramPhoneLinkSendCode");
+    const phoneLinkVerify = document.getElementById("ramPhoneLinkVerify");
+    const phoneLinkMessage = document.getElementById("ramPhoneLinkMessage");
     const logoutBtn = document.getElementById("ramLogoutBtn");
+    let phoneLoginVerificationId = "";
+    let phoneLinkVerificationId = "";
+    let phoneLoginRecaptcha = null;
+    let phoneLinkRecaptcha = null;
+    let phoneAuthTransition = null;
+    const unlinkedPhoneAuthUids = new Set();
 
     // Keep the dashboard fully non-interactive and out of the accessibility tree
     // until a server-validated account role has passed the auth gate.
@@ -2456,8 +2508,171 @@
         firestoreUnsubscribers.push(unsub);
       }
     }
-    // Enable login only after all host/project guards and Firebase initialization passed.
+    function clearPhoneVerifier(verifier, containerId) {
+      if (verifier) { try { verifier.clear(); } catch (_) {} }
+      const container = document.getElementById(containerId);
+      if (container) container.replaceChildren();
+      return null;
+    }
+    async function createPhoneVerifier(containerId) {
+      const container = document.getElementById(containerId);
+      if (!container) throw new Error("تعذر تجهيز خطوة التحقق من الهاتف.");
+      container.replaceChildren();
+      const verifier = new RecaptchaVerifier(auth, container, { size: "normal" });
+      await verifier.render();
+      return verifier;
+    }
+    function phoneErrorMessage(error) {
+      if (error?.code === "ram/phone-not-linked") {
+        return "رقم الهاتف غير مربوط بحساب العيادة. سجّل الدخول بالبريد أولًا، ثم اربط الرقم من الملف الشخصي.";
+      }
+      if (error?.code === "auth/operation-not-allowed") {
+        return "تسجيل الدخول بالموبايل لم يتم تفعيله في Firebase Authentication بعد.";
+      }
+      if (error?.code === "auth/too-many-requests") {
+        return "تم تجاوز عدد محاولات SMS. انتظر قليلًا قبل المحاولة مرة أخرى.";
+      }
+      if (error?.code === "auth/invalid-verification-code") return "رمز التحقق غير صحيح.";
+      if (error?.code === "auth/code-expired") return "انتهت صلاحية رمز التحقق. اطلب رمزًا جديدًا.";
+      if (error?.code === "auth/credential-already-in-use" || error?.code === "auth/account-exists-with-different-credential") {
+        return "رقم الهاتف مرتبط بحساب آخر. لم يتم نقل الحساب أو تغيير أي صلاحية؛ تواصل مع دعم العيادة.";
+      }
+      if (error?.code === "auth/captcha-check-failed" || error?.code === "auth/missing-app-credential" || error?.code === "auth/invalid-app-credential") {
+        return "تعذر التحقق من أمان طلب SMS. أعد تحميل الصفحة وحاول مرة أخرى.";
+      }
+      return error?.message || "تعذر إكمال تسجيل الدخول برقم الموبايل. يمكن المحاولة مرة أخرى.";
+    }
+    function switchDashboardLogin(method) {
+      const usePhone = method === "phone";
+      loginForm.classList.toggle("hidden", usePhone);
+      phoneLoginForm.classList.toggle("hidden", !usePhone);
+      document.getElementById("ramShowPhoneLogin").classList.toggle("hidden", usePhone);
+      document.getElementById("ramShowEmailLogin").classList.toggle("hidden", !usePhone);
+      loginMessage.textContent = usePhone
+        ? "استخدم رقمًا مربوطًا بحساب العيادة؛ إذا لم تربطه سابقًا، ادخل بالبريد أولًا ثم افتح الملف الشخصي."
+        : "يمكنك الدخول بالبريد وكلمة المرور، أو بالموبايل بعد ربطه بالحساب.";
+    }
+    document.getElementById("ramShowPhoneLogin").addEventListener("click", () => switchDashboardLogin("phone"));
+    document.getElementById("ramShowEmailLogin").addEventListener("click", () => switchDashboardLogin("email"));
+
+    // Enable login methods only after the production-host and Firebase-project guards passed.
     loginSubmit.disabled = false;
+    phoneLoginSendCode.disabled = false;
+
+    phoneLoginSendCode.addEventListener("click", async () => {
+      phoneLoginSendCode.disabled = true;
+      loginMessage.textContent = "جارٍ تجهيز التحقق وإرسال رمز SMS...";
+      try {
+        const phoneNumber = normalizeEgyptPhone(phoneLoginNumber.value);
+        auth.languageCode = document.documentElement.lang === "en" ? "en" : "ar";
+        phoneLoginRecaptcha = clearPhoneVerifier(phoneLoginRecaptcha, "ramPhoneLoginRecaptcha");
+        phoneLoginRecaptcha = await createPhoneVerifier("ramPhoneLoginRecaptcha");
+        phoneLoginVerificationId = await new PhoneAuthProvider(auth).verifyPhoneNumber(phoneNumber, phoneLoginRecaptcha);
+        phoneLoginCodeArea.classList.remove("hidden");
+        phoneLoginVerify.disabled = false;
+        loginMessage.textContent = "تم إرسال رمز SMS. أدخل الرمز المكوّن من 6 أرقام لتأكيد الدخول.";
+      } catch (error) {
+        phoneLoginVerificationId = "";
+        phoneLoginRecaptcha = clearPhoneVerifier(phoneLoginRecaptcha, "ramPhoneLoginRecaptcha");
+        loginMessage.textContent = phoneErrorMessage(error);
+      } finally {
+        phoneLoginSendCode.disabled = false;
+      }
+    });
+
+    phoneLoginVerify.addEventListener("click", async () => {
+      const code = phoneLoginCode.value.trim();
+      if (!phoneLoginVerificationId) {
+        loginMessage.textContent = "اطلب رمز تحقق جديدًا أولًا.";
+        return;
+      }
+      if (!/^[0-9]{6}$/.test(code)) {
+        loginMessage.textContent = "أدخل رمز التحقق المكوّن من 6 أرقام.";
+        return;
+      }
+      phoneLoginVerify.disabled = true;
+      let releaseTransition;
+      phoneAuthTransition = new Promise(resolve => { releaseTransition = resolve; });
+      try {
+        const result = await signInWithCredential(auth, PhoneAuthProvider.credential(phoneLoginVerificationId, code));
+        const user = result.user;
+        const hasExistingAccountProvider = Boolean(user.email)
+          && user.providerData.some(provider => provider.providerId !== "phone");
+        if (!hasExistingAccountProvider) {
+          unlinkedPhoneAuthUids.add(user.uid);
+          const additionalInfo = getAdditionalUserInfo(result);
+          if (additionalInfo?.isNewUser === true) {
+            try { await deleteUser(user); }
+            catch (_) { try { await signOut(auth); } catch (_) {} }
+          } else {
+            try { await signOut(auth); } catch (_) {}
+          }
+          throw Object.assign(new Error("Phone sign-in requires an existing email-linked clinic account."), { code: "ram/phone-not-linked" });
+        }
+        loginMessage.textContent = "تم التحقق من رقم الهاتف؛ جاري التحقق من الدور وصلاحيات الحساب.";
+      } catch (error) {
+        console.error("Phone login failed:", error);
+        loginMessage.textContent = phoneErrorMessage(error);
+      } finally {
+        phoneAuthTransition = null;
+        releaseTransition?.();
+        phoneLoginVerify.disabled = false;
+      }
+    });
+
+    phoneLinkSendCode.disabled = false;
+    phoneLinkSendCode.addEventListener("click", async () => {
+      phoneLinkSendCode.disabled = true;
+      phoneLinkMessage.textContent = "جارٍ تجهيز التحقق وإرسال رمز SMS...";
+      try {
+        const user = auth.currentUser;
+        if (!user || user.emailVerified !== true || !user.providerData.some(provider => provider.providerId !== "phone")) {
+          throw Object.assign(new Error("سجّل الدخول بالبريد المؤكد أولًا قبل ربط الهاتف."), { code: "ram/phone-link-requires-email" });
+        }
+        const phoneNumber = normalizeEgyptPhone(phoneLinkNumber.value);
+        auth.languageCode = document.documentElement.lang === "en" ? "en" : "ar";
+        phoneLinkRecaptcha = clearPhoneVerifier(phoneLinkRecaptcha, "ramPhoneLinkRecaptcha");
+        phoneLinkRecaptcha = await createPhoneVerifier("ramPhoneLinkRecaptcha");
+        phoneLinkVerificationId = await new PhoneAuthProvider(auth).verifyPhoneNumber(phoneNumber, phoneLinkRecaptcha);
+        phoneLinkCodeArea.classList.remove("hidden");
+        phoneLinkVerify.disabled = false;
+        phoneLinkMessage.textContent = "تم إرسال رمز SMS. أدخل الرمز لإضافة الهاتف إلى حسابك الحالي.";
+      } catch (error) {
+        phoneLinkVerificationId = "";
+        phoneLinkRecaptcha = clearPhoneVerifier(phoneLinkRecaptcha, "ramPhoneLinkRecaptcha");
+        phoneLinkMessage.textContent = error?.code === "ram/phone-link-requires-email" ? error.message : phoneErrorMessage(error);
+      } finally {
+        phoneLinkSendCode.disabled = false;
+      }
+    });
+    phoneLinkVerify.addEventListener("click", async () => {
+      const code = phoneLinkCode.value.trim();
+      if (!phoneLinkVerificationId) {
+        phoneLinkMessage.textContent = "اطلب رمز تحقق جديدًا أولًا.";
+        return;
+      }
+      if (!/^[0-9]{6}$/.test(code)) {
+        phoneLinkMessage.textContent = "أدخل رمز التحقق المكوّن من 6 أرقام.";
+        return;
+      }
+      phoneLinkVerify.disabled = true;
+      try {
+        const user = auth.currentUser;
+        if (!user || user.emailVerified !== true || !user.providerData.some(provider => provider.providerId !== "phone")) {
+          throw Object.assign(new Error("سجّل الدخول بالبريد المؤكد أولًا قبل ربط الهاتف."), { code: "ram/phone-link-requires-email" });
+        }
+        await linkWithCredential(user, PhoneAuthProvider.credential(phoneLinkVerificationId, code));
+        phoneLinkVerificationId = "";
+        phoneLinkCodeArea.classList.add("hidden");
+        phoneLinkCode.value = "";
+        phoneLinkMessage.textContent = "تم ربط رقم الهاتف بحسابك الحالي. يمكنك الآن استخدام البريد أو الهاتف لتسجيل الدخول.";
+      } catch (error) {
+        phoneLinkMessage.textContent = error?.code === "ram/phone-link-requires-email" ? error.message : phoneErrorMessage(error);
+      } finally {
+        phoneLinkVerify.disabled = false;
+      }
+    });
+
     loginForm.addEventListener("submit", async e => {
       e.preventDefault();
       loginSubmit.disabled = true;
@@ -2542,6 +2757,13 @@
       }
     });
     onAuthStateChanged(auth, async user => {
+      if (user && phoneAuthTransition) {
+        const transition = phoneAuthTransition;
+        await transition;
+        if (unlinkedPhoneAuthUids.has(user.uid) || auth.currentUser?.uid !== user.uid) return;
+      } else if (user && unlinkedPhoneAuthUids.has(user.uid)) {
+        return;
+      }
       setLanguageUser(user?.uid || null);
       const generation = ++authStateGeneration;
       if (!user) {
@@ -4672,7 +4894,37 @@
       ["تم حفظ الجهاز لهذا الحساب. ستصل فقط الإشعارات العامة المسموح بها.","This device is registered for this account. Only permitted general notifications will be delivered."],
       ["تعذر تفعيل إشعارات الهاتف. يلزم إعداد Firebase لتطبيق Android/ iOS ثم إعادة بناء التطبيق.","Could not enable phone notifications. Firebase must be configured for Android/iOS, then the app rebuilt."],
       ["تعذر تحديث تسجيل جهاز الإشعارات. يرجى فتح مركز الإشعارات وإعادة المحاولة.","Could not refresh this device's notification registration. Open the notification center and try again."],
-      ["09:00 م","09:00 PM"]
+      ["09:00 م","09:00 PM"],
+      ["الدخول برقم الموبايل ورمز SMS","Sign in with mobile number and SMS code"],
+      ["العودة للدخول بالبريد","Back to email sign-in"],
+      ["رقم الموبايل المصري","Egyptian mobile number"],
+      ["أدخل الرقم المرتبط بحساب العيادة بالفعل. ستصلك رسالة SMS برمز تحقق.","Enter the mobile number already linked to your clinic account. You will receive a verification code by SMS."],
+      ["إرسال رمز التحقق","Send verification code"],
+      ["إرسال رمز التحقق لربط الهاتف","Send a verification code to link the phone"],
+      ["تأكيد الرمز والدخول","Verify code and sign in"],
+      ["رمز التحقق المكوّن من 6 أرقام","6-digit verification code"],
+      ["تأكيد وربط رقم الموبايل","Verify and link mobile number"],
+      ["ربط رقم الموبايل بالحساب","Link a mobile number to the account"],
+      ["سجّل الدخول بالبريد أولًا، ثم اربط رقمك المملوك لك بعد التحقق برسالة SMS. بعد الربط يمكنك استخدام البريد أو رقم الموبايل للدخول إلى الحساب نفسه.","Sign in with email first, then verify and link your own mobile number by SMS. After linking, either method opens the same account."],
+      ["ربط الهاتف لا يغيّر دور الحساب أو صلاحياته.","Linking a phone does not change the account role or permissions."],
+      ["استخدم رقمًا مربوطًا بحساب العيادة؛ إذا لم تربطه سابقًا، ادخل بالبريد أولًا ثم افتح الملف الشخصي.","Use a number linked to a clinic account. If not linked yet, sign in with email first and open Profile."],
+      ["يمكنك الدخول بالبريد وكلمة المرور، أو بالموبايل بعد ربطه بالحساب.","You can sign in with email and password, or with mobile after linking it to the account."],
+      ["جارٍ تجهيز التحقق وإرسال رمز SMS...","Preparing verification and sending an SMS code..."],
+      ["تم إرسال رمز SMS. أدخل الرمز المكوّن من 6 أرقام لتأكيد الدخول.","An SMS code was sent. Enter the 6-digit code to sign in."],
+      ["تم إرسال رمز SMS. أدخل الرمز لإضافة الهاتف إلى حسابك الحالي.","An SMS code was sent. Enter it to add the phone to your current account."],
+      ["اطلب رمز تحقق جديدًا أولًا.","Request a new verification code first."],
+      ["أدخل رمز التحقق المكوّن من 6 أرقام.","Enter the 6-digit verification code."],
+      ["تم التحقق من رقم الهاتف؛ جاري التحقق من الدور وصلاحيات الحساب.","Phone verified; checking account role and permissions."],
+      ["تم ربط رقم الهاتف بحسابك الحالي. يمكنك الآن استخدام البريد أو الهاتف لتسجيل الدخول.","The phone number is linked to your existing account. You can now sign in with either email or phone."],
+      ["رقم الهاتف غير مربوط بحساب العيادة. سجّل الدخول بالبريد أولًا، ثم اربط الرقم من الملف الشخصي.","This phone is not linked to a clinic account. Sign in with email first, then link the number in Profile."],
+      ["تسجيل الدخول بالموبايل لم يتم تفعيله في Firebase Authentication بعد.","Phone sign-in is not enabled in Firebase Authentication yet."],
+      ["تم تجاوز عدد محاولات SMS. انتظر قليلًا قبل المحاولة مرة أخرى.","Too many SMS attempts. Wait a little before trying again."],
+      ["رمز التحقق غير صحيح.","The verification code is incorrect."],
+      ["انتهت صلاحية رمز التحقق. اطلب رمزًا جديدًا.","The verification code expired. Request a new code."],
+      ["رقم الهاتف مرتبط بحساب آخر. لم يتم نقل الحساب أو تغيير أي صلاحية؛ تواصل مع دعم العيادة.","This phone is linked to another account. No account or permissions were changed; contact clinic support."],
+      ["تعذر التحقق من أمان طلب SMS. أعد تحميل الصفحة وحاول مرة أخرى.","SMS security verification failed. Reload the page and try again."],
+      ["لم يتم فتح أي بيانات. إذا استمرت المشكلة، تواصل مع دعم العيادة.","No clinic data was opened. Contact clinic support if the issue continues."],
+      ["سجّل الدخول بالبريد المؤكد أولًا قبل ربط الهاتف.","Sign in with your verified email first before linking a phone."]
     ];
     const ramArabicToEnglish = new Map(ramLanguagePairs);
     const ramLanguageFragments = [...ramLanguagePairs]

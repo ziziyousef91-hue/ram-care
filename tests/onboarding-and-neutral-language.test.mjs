@@ -130,6 +130,34 @@ test("user-facing Arabic copy avoids feminine-addressed second-person imperative
   assert.deepEqual(violations, [], `Found gendered Arabic phrasing:\n${violations.join("\n")}`);
 });
 
+test("email and SMS phone sign-in reuse one verified account and keep clinic role guards", async () => {
+  const dashboard = read("public/index.html");
+  const patient = read("public/patient.html");
+  const phoneUtils = await import("../public/ram-clinics-phone-utils.mjs");
+  const iosWorkflow = read(".github/workflows/ios-simulator-build.yml");
+
+  for (const [name, html] of [["dashboard", dashboard], ["patient portal", patient]]) {
+    assert.match(html, /PhoneAuthProvider/);
+    assert.match(html, /RecaptchaVerifier/);
+    assert.match(html, /signInWithCredential\(auth,\s*PhoneAuthProvider\.credential/);
+    assert.match(html, /linkWithCredential\(user,\s*PhoneAuthProvider\.credential/);
+    assert.match(html, /getAdditionalUserInfo\(result\)/);
+    assert.match(html, /unlinkedPhoneAuthUids\.add\(user\.uid\)/);
+    assert.match(html, /phoneAuthTransition/);
+    assert.match(html, /ram-clinics-phone-utils\.mjs/);
+    assert.ok(html.includes("رقم الموبايل المصري"), `${name} must label the phone input in Arabic`);
+  }
+
+  assert.equal(phoneUtils.normalizeEgyptPhone("01012345678"), "+201012345678");
+  assert.equal(phoneUtils.normalizeEgyptPhone("٠١٠١٢٣٤٥٦٧٨"), "+201012345678");
+  assert.equal(phoneUtils.normalizeEgyptPhone("+201012345678"), "+201012345678");
+  assert.throws(() => phoneUtils.normalizeEgyptPhone("01234"), TypeError);
+
+  // A public-page change starts the iOS Simulator workflow; this is not an App Store signing workflow.
+  assert.match(iosWorkflow, /paths:[\s\S]*"public\/\*\*"/);
+  assert.match(iosWorkflow, /CODE_SIGNING_ALLOWED=NO/);
+});
+
 test("manager dashboard provides admin-only invite-code generation UI without innerHTML", () => {
   const indexHtml = read("public/index.html");
   assert.ok(indexHtml.includes('id="patientInviteCodePanel"'));
