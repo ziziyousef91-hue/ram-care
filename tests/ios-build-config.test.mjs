@@ -31,6 +31,12 @@ test("notification module selects the matching plugin for iOS and Android shells
   assert.match(source, /https:\/\/cdn\.jsdelivr\.net\/npm\/@capacitor-firebase\/messaging@/);
 });
 
+test("iOS web payload excludes Cloudflare worker and backend source", async () => {
+  const source = await read("scripts/prepare-ios-build.mjs");
+  assert.match(source, /"ram-clinics-api\\.js"/);
+  assert.match(source, /Cloudflare Worker and backend implementation files must not be copied/);
+});
+
 test("iOS preview keeps the approved app identity and official HTTPS origin", async () => {
   const config = JSON.parse(await read("mobile/ios-shell/capacitor.config.json"));
   assert.equal(config.appId, "com.ramclinics.app");
